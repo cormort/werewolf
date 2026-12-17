@@ -2254,7 +2254,60 @@ function ttsRate(pid) {
 // 估計念完要多久（中文約每字 0.21 秒），讓下一句與氣泡等語音念完；ponytail: 字數估算，語音實際快慢依系統而異
 function ttsMs(text, pid) {
   if (!ttsOn()) return 0;
+  const clips = pid == null && narrClips(text);
+  if (clips) return clips.reduce((t, c) => t + NARR.clips[c][1] * 1000, 0) + 300;
   return ttsClean(text).length * 210 / ttsRate(pid) + 350;
+}
+
+// ── 旁白錄音：audio/narrator.mp3（FireRedTTS3 生成，tools/narrator_tts.ipynb）──
+// 所有旁白句子接成一個檔，narrator.json 記每句的 [起點秒, 長度秒]；沒載到或沒有對應句子就用瀏覽器語音
+const NARR = { clips: null, raw: null, buf: null, srcs: [] };
+Promise.all([
+  fetch('audio/narrator.json').then(r => r.ok ? r.json() : Promise.reject()),
+  fetch('audio/narrator.mp3').then(r => r.ok ? r.arrayBuffer() : Promise.reject()),
+]).then(([j, b]) => { NARR.clips = j.clips; NARR.raw = b; narrDecode(); }).catch(() => {});
+function narrDecode() {
+  if (!NARR.raw || !SND.ctx || NARR.decoding) return;
+  NARR.decoding = true;
+  SND.ctx.decodeAudioData(NARR.raw).then(buf => { NARR.buf = buf; NARR.raw = null; }).catch(() => {});
+}
+addEventListener('pointerdown', () => narrDecode());   // audio.js 的解鎖先跑，這時 SND.ctx 已建立
+// 旁白文字 → 句子 id；名字依 CHARS 座位編號
+function narrClips(text) {
+  if (!NARR.buf) return null;
+  const idx = name => CHARS.findIndex(c => c.name === name);
+  const t = String(text);
+  let m, ids = null;
+  if ((m = t.match(/第 (\d+) 夜 · 天黑請閉眼/))) ids = [`night${m[1]}`];
+  else if ((m = t.match(/第 (\d+) 天 · 天亮了/))) ids = [`day${m[1]}`];
+  else if ((m = t.match(/^(\S+) 昨晚倒下了/))) ids = [`dead${idx(m[1])}`];
+  else if ((m = t.match(/^(\S+) 被投票放逐/))) ids = [`out${idx(m[1])}`];
+  else if ((m = t.match(/獵人 (\S+) 開槍帶走了 (\S+?)！/))) ids = [`shoot${idx(m[1])}`, `took${idx(m[2])}`];
+  else if ((m = t.match(/你開槍帶走了 (\S+?)！/))) ids = ['shoot0', `took${idx(m[1])}`];
+  else if ((m = t.match(/獵人 (\S+) 選擇壓槍/))) ids = [`hold${idx(m[1])}`];
+  else if (t.includes('你選擇壓槍')) ids = ['hold0'];
+  else if (t.includes('平安夜')) ids = ['peace'];
+  else if (t.includes('二次平票')) ids = ['pk2'];
+  else if (t.includes('進入平票 PK')) ids = ['pk'];
+  else if (t.includes('全員棄票')) ids = ['abstain'];
+  else if (t.includes('狼人陣營勝利')) ids = ['win_wolf'];
+  else if (t.includes('好人陣營勝利')) ids = ['win_good'];
+  return ids && ids.every(id => NARR.clips[id]) ? ids : null;
+}
+function narrPlay(ids) {
+  const A = SND.ctx;
+  let when = A.currentTime + 0.03;
+  ids.forEach(id => {
+    const [off, dur] = NARR.clips[id];
+    const src = A.createBufferSource();
+    src.buffer = NARR.buf;
+    src.connect(SND.buses.master);
+    src.start(when, off, dur);
+    NARR.srcs.push(src);
+    src.onended = () => { NARR.srcs = NARR.srcs.filter(x => x !== src); if (!NARR.srcs.length && !speechSynthesis.speaking) ttsDuck(false); };
+    when += dur + 0.08;
+  });
+  ttsDuck(true);
 }
 
 // 念的時候把配樂壓低
@@ -2265,6 +2318,8 @@ function ttsDuck(on) {
 
 function ttsSay(pid, text) {
   if (!ttsOn()) return;
+  const clips = pid == null && narrClips(text);
+  if (clips) return narrPlay(clips);
   const clean = ttsClean(text);
   if (!clean) return;
   const u = new SpeechSynthesisUtterance(clean);
@@ -2276,13 +2331,15 @@ function ttsSay(pid, text) {
   u.pitch = Math.min(2, Math.max(0.3, 1 + (p - 1) * 0.8));
   u.rate = ttsRate(pid);
   u.onstart = () => ttsDuck(true);
-  u.onend = u.onerror = () => { if (!speechSynthesis.pending) ttsDuck(false); };
+  u.onend = u.onerror = () => { if (!speechSynthesis.pending && !NARR.srcs.length) ttsDuck(false); };
   speechSynthesis.speak(u);
 }
 
 function ttsStop() {
   if (!TTS.ok) return;
   speechSynthesis.cancel();
+  NARR.srcs.forEach(s => { try { s.stop(); } catch (e) {} });
+  NARR.srcs = [];
   ttsDuck(false);
 }
 
