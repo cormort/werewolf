@@ -1,144 +1,883 @@
-// ── 3D 場景（three.js + Blender 匯出的 models/village.json）──
-const ACC=[['AccScarf'],[],['AccHat'],['AccBeard','AccHat'],['AccScarf'],[],['AccScarf'],['AccHat']];
-const POS=[...Array(8)].map((_,i)=>{const a=i*Math.PI/4;return new THREE.Vector3(2.25*Math.sin(a),0,2.25*Math.cos(a))});
-const stage=document.getElementById('stage'),cv=document.getElementById('cv'),loadEl=document.getElementById('load');
-const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(45,1,0.1,200);
-cam.position.set(0,5.2,7.8);
-let ren=null;
-try{ren=new THREE.WebGLRenderer({canvas:cv,antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.shadowMap.enabled=true;ren.toneMapping=THREE.ACESFilmicToneMapping}
-catch(e){loadEl.textContent='此裝置不支援 WebGL，仍可用名牌遊玩。'}
-const ctl=new OrbitControls(cam,cv);
-Object.assign(ctl,{enablePan:false,minDistance:5,maxDistance:14,maxPolarAngle:1.35,enableDamping:true});
-ctl.target.set(0,0.9,0);
-const hemi=new THREE.HemisphereLight(0x8899ff,0x221122,0.6),sun=new THREE.DirectionalLight(0x9fb4ff,1),candle=new THREE.PointLight(0xff8a2a,8,9,1.6);
-sun.position.set(-8,12,-6);sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-12,right:12,top:12,bottom:-12});sun.shadow.mapSize.set(1024,1024);
-candle.position.set(0,1.35,0);
-scene.background=new THREE.Color(0x0b1024);scene.fog=new THREE.Fog(0x0b1024,14,42);
-const ground=new THREE.Mesh(new THREE.CircleGeometry(60,48),new THREE.MeshStandardMaterial({color:0x34482a}));
-ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;
-const orb=new THREE.Mesh(new THREE.SphereGeometry(2.4,24,16),new THREE.MeshBasicMaterial({color:0xf3ead0,fog:false}));
-orb.position.set(-14,16,-30);
-const sp=[];for(let i=0;i<700;i++){const a=Math.random()*Math.PI*2,b=Math.random()*1.3,r=90;sp.push(r*Math.cos(b)*Math.sin(a),r*Math.sin(b)+3,r*Math.cos(b)*Math.cos(a))}
-const stars=new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(sp,3)),new THREE.PointsMaterial({size:.4,color:0xffffff,fog:false,transparent:true}));
-scene.add(hemi,sun,candle,ground,orb,stars);
-const LOOK={night:{bg:0x111a3a,hemi:1,sun:1.8,sunC:0xaabbff,candle:8,star:1,orb:0xf3ead0},
- day:{bg:0x8ec5ef,hemi:1.5,sun:2.6,sunC:0xffe2b8,candle:0,star:0,orb:0xffd36b}};
-const P3=[];
-let seed=7;const rnd2=()=>(seed=(seed*16807)%2147483647)/2147483647;
-const recolor=(o,name,hex)=>o.traverse(m=>{if(m.isMesh&&m.material.name===name){m.material=m.material.clone();m.material.color.set(hex)}});
-new GLTFLoader().load('models/village.json',g=>{
- const lib=n=>{const o=g.scene.getObjectByName(n).clone(true);o.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true});return o};
- scene.add(lib('Table'));
- for(let k=0;k<11;k++){const a=k/11*Math.PI*2+.3,r=13+(k%3)*2.5,h=lib('House');h.position.set(r*Math.sin(a),0,r*Math.cos(a));h.lookAt(0,0,0);h.scale.setScalar(1+(k*7%3)*.15);scene.add(h)}
- for(let k=0;k<46;k++){const a=rnd2()*Math.PI*2,r=8+rnd2()*24,t=lib('Tree');t.position.set(r*Math.sin(a),0,r*Math.cos(a));t.scale.setScalar(.8+rnd2()*.8);t.rotation.y=rnd2()*6;scene.add(t)}
- POS.forEach((p,i)=>{
-  const root=new THREE.Group(),fig=new THREE.Group();
-  root.position.copy(p);root.lookAt(0,0,0);
-  const vil=lib('Villager');recolor(vil,'Cloak',CLOAK[i]);recolor(vil,'Hair',HAIR[i]);
-  const hp=vil.getObjectByName('HeadPivot'),acc=ACC[i].map(lib),wolf=lib('WolfHead');
-  [...acc,wolf].forEach(o=>{o.position.y-=1.12;hp.add(o)});wolf.visible=false;
-  fig.add(vil);
-  const mixer=new THREE.AnimationMixer(vil),A={};
-  g.animations.forEach(c=>A[c.name]=mixer.clipAction(c));
-  ['Vote','Die','Howl'].forEach(n=>{A[n].setLoop(THREE.LoopOnce);A[n].clampWhenFinished=true});
-  A.Idle.play();A.Idle.time=Math.random()*2;
-  const head=[vil.getObjectByName('VHead'),...acc];
-  const grave=lib('Grave');grave.position.y=-1.3;grave.rotation.y=Math.PI;
-  const ring=new THREE.Mesh(new THREE.RingGeometry(.5,.64,36),new THREE.MeshBasicMaterial({color:0xf0c46a,transparent:true,opacity:0,side:THREE.DoubleSide}));
-  ring.rotation.x=-Math.PI/2;ring.position.y=.03;
-  root.add(fig,grave,ring);root.traverse(o=>o.userData.pid=i);scene.add(root);
-  P3[i]={fig,head,wolf,grave,ring,mixer,A,alive:true,deadAt:0};
- });
- seen=S.log?S.log.length:0;lastPhase=S.phase;
- loadEl.remove();
-},x=>{loadEl.textContent=`載入 3D 模型… ${Math.round(x.loaded/1024)} KB`},()=>{loadEl.textContent='模型載入失敗，仍可用名牌遊玩。'});
+// ── 3D 場景與動畫控制（three.js + Blender 匯出 models/village.json）──
+const stage = document.getElementById('stage');
+const cv = document.getElementById('cv');
+const loadEl = document.getElementById('load');
 
-const want={day:false};
-function sync3d(){want.day=S.phase==='vote'||S.phase==='end';events()}
-// 依新增的紀錄與階段變化觸發 Blender 做的動作片段
-let seen=0,lastPhase='';
-const play=(i,n,dur)=>{const a=P3[i]?.A[n];if(!a)return;a.reset().fadeIn(.15).play();if(dur)setTimeout(()=>a.fadeOut(.3),dur)};
-function events(){
- if(!S.log)return;
- if(S.log.length<seen){seen=0;P3.forEach(o=>{o.mixer.stopAllAction();o.A.Idle.play();o.alive=true})}
- let d=0;const at=(ms,f)=>setTimeout(f,ms);
- S.log.slice(seen).forEach(([t,c])=>{
-  const m=t.match(/^(.+?)：/),i=m?NAMES.indexOf(m[1]):-1;
-  if(i>=0){at(d,()=>{play(i,'Talk',1600);sfx('talk')});d+=900}
-  if(t.startsWith('投票：')){sfx('drum');t.slice(3).split('、').forEach(s=>{const v=NAMES.indexOf(s.split('→')[0]);if(v>=0&&s.includes('→'))play(v,'Vote')})}
-  if(t.includes('天黑請閉眼')){at(d,()=>sfx('owl'));at(d+1200,()=>sfx('howl'));d+=1500}
-  if(t.includes('天亮了')){at(d,()=>sfx('dawn'));d+=700}
-  if(t.startsWith('查驗結果'))sfx('seer');
-  if(t.includes('解藥')||t.startsWith('你毒了'))sfx('potion');
-  if(c==='x'&&/死了|放逐/.test(t)){at(d,()=>sfx('bell'));d+=700}
-  if(t.includes('陣營勝利'))at(d,()=>sfx(S.winner==='wolf'?'wolf':'good'));
- });
- seen=S.log.length;
- if(S.phase===lastPhase)return;
- lastPhase=S.phase;
- if(S.phase==='wolf'&&me().role==='wolf')S.ps.forEach((p,i)=>{if(p.alive&&p.role==='wolf')play(i,'Howl')});
- if(S.phase==='end')S.ps.forEach((p,i)=>{if(p.alive&&(p.role==='wolf')===(S.winner==='wolf'))play(i,p.role==='wolf'?'Howl':'Cheer')});
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(44, 1, 0.1, 220);
+const DEFAULT_CAM = new THREE.Vector3(0.75, 5.45, 8.55);
+const DEFAULT_TGT = new THREE.Vector3(0, 0.92, 0);
+cam.position.copy(DEFAULT_CAM);
+
+let ren = null;
+try {
+  ren = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
+  ren.setPixelRatio(Math.min(devicePixelRatio, 2));
+  ren.shadowMap.enabled = true;
+  ren.shadowMap.type = THREE.PCFSoftShadowMap;
+  ren.toneMapping = THREE.ACESFilmicToneMapping;
+  ren.toneMappingExposure = 1.08;
+} catch (e) {
+  loadEl.textContent = '此裝置不支援 WebGL，仍可使用名牌遊玩。';
 }
-const lerp=(a,b,k)=>a+(b-a)*k,cA=new THREE.Color(),cB=new THREE.Color();
-const labels=[],v3=new THREE.Vector3();
-const clock=new THREE.Clock();
-(function loop(){
- requestAnimationFrame(loop);
- const dt=Math.min(clock.getDelta(),.1),k=Math.min(1,dt*3),t=clock.elapsedTime,L=LOOK[want.day?'day':'night'];
- scene.background.lerp(cA.set(L.bg),k);scene.fog.color.copy(scene.background);
- hemi.intensity=lerp(hemi.intensity,L.hemi,k);sun.intensity=lerp(sun.intensity,L.sun,k);sun.color.lerp(cB.set(L.sunC),k);
- candle.intensity=lerp(candle.intensity,L.candle,k)*(L.candle?.9+.1*Math.sin(t*13)*Math.sin(t*7):1);
- stars.material.opacity=lerp(stars.material.opacity,L.star,k);orb.material.color.lerp(cA.set(L.orb),k);
- if(S.ps)P3.forEach((o,i)=>{
-  const p=S.ps[i],dead=!p.alive,w=p.role==='wolf'&&(S.phase==='end'||i===0||me().role==='wolf');
-  if(dead&&o.alive){o.alive=false;o.deadAt=t;play(i,'Die')}
-  if(!dead&&!o.alive){o.alive=true;o.A.Die.stop()}
-  const buried=dead&&t-o.deadAt>1.4;
-  o.fig.position.y=lerp(o.fig.position.y,buried?-1.9:0,k*.6);
-  o.grave.position.y=lerp(o.grave.position.y,buried?0:-1.3,k*.6);
-  o.head.forEach(h=>h.visible=!w);o.wolf.visible=w;
-  const pk=pickable(p),sl=S.sel===i;
-  o.ring.material.color.set(sl?0xe0414b:0xf0c46a);
-  o.ring.material.opacity=sl?1:pk?.45+.3*Math.sin(t*4):0;
- });
- P3.forEach(o=>o.mixer.update(dt));
- ctl.update();
- if(ren){const w=stage.clientWidth,h=stage.clientHeight;if(cv.width!==Math.floor(w*ren.getPixelRatio())){ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}ren.render(scene,cam)}
- else{cam.aspect=stage.clientWidth/stage.clientHeight;cam.updateProjectionMatrix();cam.updateMatrixWorld()}
- labels.forEach((el,i)=>{
-  v3.copy(POS[i]);v3.y=S.ps&&!S.ps[i].alive?1.25:2.05;v3.project(cam);
-  el.style.visibility=v3.z<1?'':'hidden';
-  el.style.transform=`translate(${(v3.x+1)/2*stage.clientWidth}px,${(1-v3.y)/2*stage.clientHeight}px) translate(-50%,-100%)`;
- });
+
+const ctl = new OrbitControls(cam, cv);
+Object.assign(ctl, {
+  enablePan: false,
+  minDistance: 4.8,
+  maxDistance: 14.5,
+  minPolarAngle: 0.35,
+  maxPolarAngle: 1.32,
+  enableDamping: true,
+  dampingFactor: 0.08,
+});
+ctl.target.copy(DEFAULT_TGT);
+
+// 燈光與天空元素
+const hemi = new THREE.HemisphereLight(0x8899ff, 0x1e1624, 0.8);
+const sun = new THREE.DirectionalLight(0x9fb4ff, 1.4);
+sun.position.set(-8, 13, -7);
+sun.castShadow = true;
+Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 45 });
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.bias = -0.0005;
+
+const candle = new THREE.PointLight(0xff8e36, 9, 11, 1.5);
+candle.position.set(0, 1.55, 0);
+
+const speakLight = new THREE.PointLight(0xffd480, 0, 5.5, 1.6);
+speakLight.position.set(0, 2.8, 0);
+
+scene.background = new THREE.Color(0x0b1024);
+scene.fog = new THREE.Fog(0x0b1024, 14, 46);
+
+// 草地與中央石板圓環
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(65, 48),
+  new THREE.MeshStandardMaterial({ color: 0x2c3f26, roughness: 0.95 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+
+const plaza = new THREE.Mesh(
+  new THREE.CircleGeometry(4.3, 40),
+  new THREE.MeshStandardMaterial({ color: 0x3a3b42, roughness: 0.92 })
+);
+plaza.rotation.x = -Math.PI / 2;
+plaza.position.y = 0.008;
+plaza.receiveShadow = true;
+
+const plazaRim = new THREE.Mesh(
+  new THREE.RingGeometry(4.15, 4.45, 40),
+  new THREE.MeshStandardMaterial({ color: 0x262830, roughness: 0.95 })
+);
+plazaRim.rotation.x = -Math.PI / 2;
+plazaRim.position.y = 0.012;
+
+// 月亮／太陽與光暈
+const orb = new THREE.Mesh(
+  new THREE.SphereGeometry(2.5, 24, 16),
+  new THREE.MeshBasicMaterial({ color: 0xf6eed6, fog: false })
+);
+orb.position.set(-15, 17, -32);
+
+const orbHalo = new THREE.Mesh(
+  new THREE.SphereGeometry(3.8, 24, 16),
+  new THREE.MeshBasicMaterial({ color: 0xd7e4ff, fog: false, transparent: true, opacity: 0.16, depthWrite: false })
+);
+orbHalo.position.copy(orb.position);
+
+// 星空
+const starPos = [];
+for (let i = 0; i < 800; i++) {
+  const a = Math.random() * Math.PI * 2;
+  const b = Math.random() * 1.25 + 0.05;
+  const r = 95;
+  starPos.push(r * Math.cos(b) * Math.sin(a), r * Math.sin(b) + 2, r * Math.cos(b) * Math.cos(a));
+}
+const stars = new THREE.Points(
+  new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3)),
+  new THREE.PointsMaterial({ size: 0.42, color: 0xffffff, fog: false, transparent: true, opacity: 1 })
+);
+
+// 漂浮螢火蟲／燭火星火粒子
+const FF_COUNT = 55;
+const ffBase = [];
+const ffPos = new Float32Array(FF_COUNT * 3);
+for (let i = 0; i < FF_COUNT; i++) {
+  const ang = Math.random() * Math.PI * 2;
+  const rad = 2.6 + Math.random() * 9.5;
+  const y = 0.5 + Math.random() * 2.8;
+  ffBase.push({ ang, rad, y, spd: 0.25 + Math.random() * 0.45, ph: Math.random() * 6.28 });
+  ffPos[i * 3] = rad * Math.sin(ang);
+  ffPos[i * 3 + 1] = y;
+  ffPos[i * 3 + 2] = rad * Math.cos(ang);
+}
+const ffGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
+const fireflies = new THREE.Points(
+  ffGeo,
+  new THREE.PointsMaterial({ size: 0.14, color: 0xffd275, transparent: true, opacity: 0.85, depthWrite: false })
+);
+
+scene.add(hemi, sun, candle, speakLight, ground, plaza, plazaRim, orb, orbHalo, stars, fireflies);
+
+// 四種光影氛圍（夜／日／黃昏投票／結局）
+const LOOK = {
+  night: { bg: 0x0e1633, hemi: 0.95, sun: 1.65, sunC: 0x9cb4ff, candle: 9.5, star: 1.0, ff: 0.85, orb: 0xf4ecd6, halo: 0x9cb8ff, haloOp: 0.16, sunPos: [-10, 14, -8] },
+  day:   { bg: 0x86bee8, hemi: 1.55, sun: 2.60, sunC: 0xffe8c2, candle: 0.4, star: 0.0, ff: 0.0,  orb: 0xffdc78, halo: 0xffe4a0, haloOp: 0.24, sunPos: [10, 18, 6] },
+  vote:  { bg: 0x2b1d36, hemi: 1.15, sun: 2.15, sunC: 0xff9a5a, candle: 5.8, star: 0.35, ff: 0.45, orb: 0xff7e4a, halo: 0xff8a55, haloOp: 0.22, sunPos: [-12, 8, -4] },
+};
+
+const lanternLights = [];
+let gltfCache = null;
+let seatGroup = new THREE.Group();
+scene.add(seatGroup);
+let P3 = [];
+let POS = [];
+let seatRoots = [];
+let currentSeatCount = 0;
+let hoveredPid = null;
+let speakingPid = null;
+let speakingUntil = 0;
+let fastPace = false;
+let camResetting = false;
+
+let seed = 11;
+const rnd2 = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+function recolor(obj, matName, hex) {
+  obj.traverse(m => {
+    if (m.isMesh && m.material && m.material.name === matName) {
+      m.material = m.material.clone();
+      m.material.color.set(hex);
+    }
+  });
+}
+
+function libClone(name) {
+  const src = gltfCache.scene.getObjectByName(name);
+  if (!src) return null;
+  const o = src.clone(true);
+  o.traverse(m => {
+    if (m.isMesh) {
+      m.castShadow = true;
+      m.receiveShadow = true;
+    }
+  });
+  return o;
+}
+
+function computePositions(n) {
+  const rad = n >= 9 ? 2.48 : 2.30;
+  return Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    return new THREE.Vector3(rad * Math.sin(a), 0, rad * Math.cos(a));
+  });
+}
+
+function rebuildSeats(n) {
+  if (!gltfCache || currentSeatCount === n) return;
+  currentSeatCount = n;
+  // 清理舊座位
+  while (seatGroup.children.length) seatGroup.remove(seatGroup.children[0]);
+  P3 = [];
+  seatRoots = [];
+  POS = computePositions(n);
+
+  POS.forEach((p, i) => {
+    const ch = CHARS[i] || CHARS[0];
+    const root = new THREE.Group();
+    const fig = new THREE.Group();
+    root.position.copy(p);
+    root.lookAt(0, 0, 0);
+
+    const vil = libClone('Villager');
+    recolor(vil, 'Cloak', ch.cloak);
+    recolor(vil, 'Trim', ch.trim);
+    recolor(vil, 'Skin', ch.skin);
+
+    const hp = vil.getObjectByName('HeadPivot');
+    const headParts = [vil.getObjectByName('VHead')].filter(Boolean);
+
+    // 髮型
+    const hairMesh = libClone(ch.hair);
+    if (hairMesh) {
+      recolor(hairMesh, 'Hair', ch.hairColor);
+      recolor(hairMesh, 'Trim', ch.trim);
+      hairMesh.position.y -= 1.12;
+      hp.add(hairMesh);
+      headParts.push(hairMesh);
+    }
+
+    // 配件
+    (ch.acc || []).forEach(accName => {
+      const aObj = libClone(accName);
+      if (!aObj) return;
+      recolor(aObj, 'Hat', ch.hatColor);
+      recolor(aObj, 'Scarf', ch.scarfColor);
+      recolor(aObj, 'HatBand', ch.trim);
+      aObj.position.y -= 1.12;
+      hp.add(aObj);
+      headParts.push(aObj);
+    });
+
+    // 狼頭
+    const wolf = libClone('WolfHead');
+    if (wolf) {
+      wolf.position.y -= 1.12;
+      wolf.visible = false;
+      hp.add(wolf);
+    }
+
+    fig.add(vil);
+
+    // 動作混合器
+    const mixer = new THREE.AnimationMixer(vil);
+    const A = {};
+    gltfCache.animations.forEach(clip => {
+      A[clip.name] = mixer.clipAction(clip);
+    });
+    if (A.Vote) { A.Vote.setLoop(THREE.LoopOnce); A.Vote.clampWhenFinished = false; }
+    if (A.Howl) { A.Howl.setLoop(THREE.LoopOnce); A.Howl.clampWhenFinished = false; }
+    if (A.Die) { A.Die.setLoop(THREE.LoopOnce); A.Die.clampWhenFinished = true; }
+    if (A.Idle) { A.Idle.play(); A.Idle.time = Math.random() * 2; }
+
+    // 背後木凳
+    const chair = libClone('Chair');
+    if (chair) {
+      chair.position.set(0, 0, -0.58);
+      root.add(chair);
+    }
+
+    // 墓碑（初始埋於地下）
+    const grave = libClone('Grave');
+    if (grave) {
+      grave.position.y = -1.35;
+      grave.rotation.y = Math.PI;
+      root.add(grave);
+    }
+
+    // 腳下選取光環
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.48, 0.65, 36),
+      new THREE.MeshBasicMaterial({ color: 0xf0c46a, transparent: true, opacity: 0, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.032;
+
+    root.add(fig, ring);
+    root.traverse(o => { o.userData.pid = i; });
+    seatGroup.add(root);
+    seatRoots.push(root);
+
+    P3[i] = { root, fig, vil, head: headParts, wolf, grave, ring, mixer, A, alive: true, deadAt: 0 };
+  });
+}
+
+// 載入模型並布置靜態村莊場景
+new GLTFLoader().load(
+  'models/village.json',
+  g => {
+    gltfCache = g;
+    const table = libClone('Table');
+    if (table) scene.add(table);
+
+    // 外圍中世紀小屋
+    for (let k = 0; k < 11; k++) {
+      const a = (k / 11) * Math.PI * 2 + 0.28;
+      const r = 13.5 + (k % 3) * 2.4;
+      const h = libClone('House');
+      if (h) {
+        h.position.set(r * Math.sin(a), 0, r * Math.cos(a));
+        h.lookAt(0, 0, 0);
+        h.scale.setScalar(1.0 + ((k * 7) % 3) * 0.14);
+        scene.add(h);
+      }
+    }
+
+    // 村莊路燈（4 盞圍繞石板廣場）
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+      const r = 5.6;
+      const lp = libClone('Lantern');
+      if (lp) {
+        lp.position.set(r * Math.sin(a), 0, r * Math.cos(a));
+        lp.lookAt(0, 0, 0);
+        scene.add(lp);
+        const pt = new THREE.PointLight(0xffa94d, 3.2, 7.5, 1.8);
+        pt.position.set((r - 0.35) * Math.sin(a), 2.38, (r - 0.35) * Math.cos(a));
+        scene.add(pt);
+        lanternLights.push(pt);
+      }
+    }
+
+    // 外圍松樹林
+    for (let k = 0; k < 50; k++) {
+      const a = rnd2() * Math.PI * 2;
+      const r = 8.8 + rnd2() * 25;
+      const t = libClone('Tree');
+      if (t) {
+        t.position.set(r * Math.sin(a), 0, r * Math.cos(a));
+        t.scale.setScalar(0.82 + rnd2() * 0.85);
+        t.rotation.y = rnd2() * 6.28;
+        scene.add(t);
+      }
+    }
+
+    const initCount = S.ps ? S.ps.length : MODES[S.mode || 'classic8'].roles.length;
+    rebuildSeats(initCount);
+    seen = S.log ? S.log.length : 0;
+    lastPhase = S.phase;
+    loadEl.remove();
+  },
+  x => {
+    if (x.loaded) loadEl.textContent = `載入 3D 村莊模型… ${Math.round(x.loaded / 1024)} KB`;
+  },
+  () => {
+    loadEl.textContent = '3D 模型載入失敗，仍可使用名牌遊玩。';
+  }
+);
+
+// ── 動畫與事件排程（完整定時器清理，防止重開局殘留）──
+const pendingTimers = new Set();
+function schedule(ms, fn) {
+  const id = setTimeout(() => {
+    pendingTimers.delete(id);
+    fn();
+  }, ms);
+  pendingTimers.add(id);
+  return id;
+}
+function clearScheduled() {
+  pendingTimers.forEach(id => clearTimeout(id));
+  pendingTimers.clear();
+  clearBubbles();
+}
+
+const want = { mood: 'night' };
+let seen = 0;
+let lastPhase = '';
+
+function playAnim(i, name, holdMs = 0) {
+  const o = P3[i];
+  const a = o?.A?.[name];
+  if (!a) return;
+  a.reset().setEffectiveWeight(1).fadeIn(0.14).play();
+  if (holdMs > 0) {
+    schedule(holdMs, () => a.fadeOut(0.3));
+  } else if (name === 'Vote' || name === 'Howl') {
+    const durMs = Math.max(800, (a.getClip().duration * 1000) - 180);
+    schedule(durMs, () => a.fadeOut(0.28));
+  }
+}
+
+function resetAllCharacters() {
+  P3.forEach(o => {
+    o.mixer.stopAllAction();
+    o.vil.rotation.set(0, 0, 0);
+    o.vil.position.set(0, 0, 0);
+    o.fig.position.y = 0;
+    if (o.grave) o.grave.position.y = -1.35;
+    o.alive = true;
+    o.deadAt = 0;
+    if (o.A.Idle) o.A.Idle.reset().play();
+  });
+}
+
+// ── 3D 頭頂對話氣泡 ──
+const activeBubbles = new Map();
+function clearBubbles() {
+  const wrap = document.getElementById('bubbles');
+  if (wrap) wrap.innerHTML = '';
+  activeBubbles.clear();
+  speakingPid = null;
+}
+
+function showBubble(pid, text, durationMs = 2400) {
+  const wrap = document.getElementById('bubbles');
+  if (!wrap || pid == null || !POS[pid]) return;
+  // 限制同時最多顯示 2 個氣泡，避免畫面擁擠重疊
+  while (activeBubbles.size >= 2) {
+    const oldestKey = activeBubbles.keys().next().value;
+    const oldEl = activeBubbles.get(oldestKey);
+    if (oldEl) oldEl.remove();
+    activeBubbles.delete(oldestKey);
+  }
+  let el = activeBubbles.get(pid);
+  if (el) el.remove();
+  el = document.createElement('div');
+  el.className = 'bubble';
+  const shortText = text.length > 44 ? text.slice(0, 43) + '…' : text;
+  el.textContent = shortText;
+  wrap.append(el);
+  activeBubbles.set(pid, el);
+  speakingPid = pid;
+  speakingUntil = clock.elapsedTime + durationMs / 1000;
+
+  schedule(durationMs, () => {
+    if (activeBubbles.get(pid) === el) {
+      el.classList.add('fade');
+      schedule(260, () => {
+        el.remove();
+        if (activeBubbles.get(pid) === el) activeBubbles.delete(pid);
+      });
+    }
+  });
+}
+
+function sync3d() {
+  const targetCount = S.ps ? S.ps.length : MODES[S.mode || 'classic8'].roles.length;
+  rebuildSeats(targetCount);
+
+  if (S.phase === 'vote' || S.phase === 'pk') want.mood = 'vote';
+  else if (S.phase === 'speak' || S.phase === 'hunter') want.mood = 'day';
+  else if (S.phase === 'end') want.mood = S.winner === 'good' ? 'day' : 'night';
+  else want.mood = 'night';
+
+  setMusicMood(S.phase === 'end' ? 'end' : want.mood);
+  handleEvents();
+}
+
+function handleEvents() {
+  if (!S.log) {
+    clearScheduled();
+    seen = 0;
+    lastPhase = S.phase;
+    resetAllCharacters();
+    return;
+  }
+  if (S.log.length < seen) {
+    clearScheduled();
+    seen = 0;
+    resetAllCharacters();
+  }
+
+  let delay = 0;
+  const stepMs = fastPace ? 460 : 980;
+  const bubbleMs = fastPace ? 1900 : 3200;
+
+  S.log.slice(seen).forEach(entry => {
+    const t = entry.t;
+    if (entry.speaker != null && entry.bubble) {
+      const pid = entry.speaker;
+      const pitch = (CHARS[pid] && CHARS[pid].pitch) || 1;
+      schedule(delay, () => {
+        playAnim(pid, 'Talk', fastPace ? 950 : 1550);
+        showBubble(pid, entry.bubble, bubbleMs);
+        sfx('talk', pitch);
+      });
+      delay += stepMs;
+    } else if (entry.votes) {
+      schedule(delay, () => {
+        sfx('drum');
+        Object.values(entry.votes).flat().forEach(voterId => playAnim(voterId, 'Vote'));
+      });
+      delay += 420;
+    } else if (t.includes('天黑請閉眼')) {
+      schedule(delay, () => sfx('owl'));
+      schedule(delay + 950, () => sfx('howl'));
+      delay += 650;
+    } else if (t.includes('天亮了')) {
+      schedule(delay, () => sfx('dawn'));
+      delay += 450;
+    } else if (t.includes('查驗結果')) {
+      sfx('seer');
+    } else if (t.includes('解藥') || t.includes('毒藥')) {
+      sfx('potion');
+    } else if (t.includes('開槍帶走')) {
+      schedule(delay, () => sfx('gunshot'));
+      delay += 520;
+    } else if (t.includes('進入平票 PK')) {
+      schedule(delay, () => sfx('pk'));
+      delay += 480;
+    } else if (entry.c === 'x' && /倒下了|放逐/.test(t)) {
+      schedule(delay, () => sfx('bell'));
+      delay += 460;
+    } else if (t.includes('陣營勝利')) {
+      schedule(delay, () => sfx(S.winner === 'wolf' ? 'wolf' : 'good'));
+    }
+  });
+  seen = S.log.length;
+
+  if (S.phase === lastPhase) return;
+  lastPhase = S.phase;
+  if (S.phase === 'wolf' && me().role === 'wolf') {
+    S.ps.forEach((p, i) => { if (p.alive && p.role === 'wolf') playAnim(i, 'Howl'); });
+  }
+  if (S.phase === 'end') {
+    S.ps.forEach((p, i) => {
+      if (p.alive && (p.role === 'wolf') === (S.winner === 'wolf')) {
+        playAnim(i, p.role === 'wolf' ? 'Howl' : 'Cheer');
+      }
+    });
+  }
+}
+
+// ── 主渲染迴圈 ──
+const lerp = (a, b, k) => a + (b - a) * k;
+const cA = new THREE.Color();
+const cB = new THREE.Color();
+const cC = new THREE.Color();
+const sunTargetPos = new THREE.Vector3();
+const labels = [];
+const v3 = new THREE.Vector3();
+const clock = new THREE.Clock();
+
+(function loop() {
+  requestAnimationFrame(loop);
+  const dt = Math.min(clock.getDelta(), 0.1);
+  const k = Math.min(1, dt * 3.2);
+  const t = clock.elapsedTime;
+  const L = LOOK[want.mood] || LOOK.night;
+
+  // 天空、霧氣與燈光平滑漸變
+  scene.background.lerp(cA.set(L.bg), k);
+  scene.fog.color.copy(scene.background);
+  hemi.intensity = lerp(hemi.intensity, L.hemi, k);
+  sun.intensity = lerp(sun.intensity, L.sun, k);
+  sun.color.lerp(cB.set(L.sunC), k);
+  sunTargetPos.set(...L.sunPos);
+  sun.position.lerp(sunTargetPos, k * 0.5);
+
+  const flicker = 0.90 + 0.10 * Math.sin(t * 13.7) * Math.sin(t * 7.3);
+  candle.intensity = lerp(candle.intensity, L.candle, k) * (L.candle > 1 ? flicker : 1);
+  lanternLights.forEach((pt, idx) => {
+    const fl = 0.92 + 0.08 * Math.sin(t * 9 + idx * 1.7);
+    pt.intensity = lerp(pt.intensity, L.candle > 2 ? 3.2 : 0.25, k) * fl;
+  });
+
+  stars.material.opacity = lerp(stars.material.opacity, L.star, k);
+  orb.material.color.lerp(cC.set(L.orb), k);
+  orbHalo.material.color.lerp(cA.set(L.halo), k);
+  orbHalo.material.opacity = lerp(orbHalo.material.opacity, L.haloOp, k);
+
+  // 螢火蟲漂浮動畫
+  fireflies.material.opacity = lerp(fireflies.material.opacity, L.ff, k);
+  if (fireflies.material.opacity > 0.02) {
+    const arr = ffGeo.attributes.position.array;
+    for (let i = 0; i < FF_COUNT; i++) {
+      const f = ffBase[i];
+      const ang = f.ang + t * f.spd * 0.12;
+      arr[i * 3] = f.rad * Math.sin(ang) + Math.sin(t * f.spd + f.ph) * 0.35;
+      arr[i * 3 + 1] = f.y + Math.sin(t * f.spd * 1.4 + f.ph) * 0.42;
+      arr[i * 3 + 2] = f.rad * Math.cos(ang) + Math.cos(t * f.spd + f.ph) * 0.35;
+    }
+    ffGeo.attributes.position.needsUpdate = true;
+  }
+
+  // 發言聚光燈跟隨
+  if (speakingPid != null && t < speakingUntil && POS[speakingPid]) {
+    speakLight.position.lerp(new THREE.Vector3(POS[speakingPid].x, 2.7, POS[speakingPid].z), k * 2);
+    speakLight.intensity = lerp(speakLight.intensity, 5.2, k * 2);
+  } else {
+    speakLight.intensity = lerp(speakLight.intensity, 0, k * 1.5);
+  }
+
+  // 角色狀態更新（倒地入土、狼頭顯現、腳下光環）
+  P3.forEach((o, i) => {
+    const p = S.ps && S.ps[i];
+    const dead = p ? !p.alive : false;
+    const showWolf = p && p.role === 'wolf' && (S.phase === 'end' || i === 0 || (me() && me().role === 'wolf'));
+
+    if (dead && o.alive) {
+      o.alive = false;
+      o.deadAt = t;
+      playAnim(i, 'Die');
+    }
+    if (!dead && !o.alive) {
+      o.alive = true;
+      if (o.A.Die) o.A.Die.stop();
+    }
+
+    const buried = dead && t - o.deadAt > 1.45;
+    o.fig.position.y = lerp(o.fig.position.y, buried ? -1.95 : 0, k * 0.65);
+    if (o.grave) o.grave.position.y = lerp(o.grave.position.y, buried ? 0 : -1.35, k * 0.65);
+
+    o.head.forEach(h => { h.visible = !showWolf; });
+    if (o.wolf) o.wolf.visible = !!showWolf;
+
+    const pk = p ? pickable(p) : false;
+    const sl = S.sel === i;
+    const hov = hoveredPid === i && pk;
+    const spk = speakingPid === i && t < speakingUntil;
+
+    if (sl) {
+      o.ring.material.color.set(0xe0414b);
+      o.ring.material.opacity = 1;
+    } else if (hov) {
+      o.ring.material.color.set(0xffdf85);
+      o.ring.material.opacity = 0.92;
+    } else if (spk) {
+      o.ring.material.color.set(0x74d4ff);
+      o.ring.material.opacity = 0.72;
+    } else if (pk) {
+      o.ring.material.color.set(0xf0c46a);
+      o.ring.material.opacity = 0.42 + 0.28 * Math.sin(t * 4.2 + i);
+    } else {
+      o.ring.material.opacity = lerp(o.ring.material.opacity, 0, k * 2);
+    }
+    o.mixer.update(dt);
+  });
+
+  // 重置視角平滑歸位
+  if (camResetting) {
+    cam.position.lerp(DEFAULT_CAM, k * 2.2);
+    ctl.target.lerp(DEFAULT_TGT, k * 2.2);
+    if (cam.position.distanceTo(DEFAULT_CAM) < 0.05) {
+      cam.position.copy(DEFAULT_CAM);
+      ctl.target.copy(DEFAULT_TGT);
+      camResetting = false;
+    }
+  }
+  ctl.update();
+
+  // 同時檢查寬度與高度變化，避免視窗縮放拉伸！
+  const w = stage.clientWidth;
+  const h = stage.clientHeight;
+  if (ren && w > 0 && h > 0) {
+    const dpr = ren.getPixelRatio();
+    const tw = Math.floor(w * dpr);
+    const th = Math.floor(h * dpr);
+    if (cv.width !== tw || cv.height !== th) {
+      ren.setSize(w, h, false);
+      cam.aspect = w / h;
+      cam.updateProjectionMatrix();
+    }
+    ren.render(scene, cam);
+  } else if (w > 0 && h > 0) {
+    cam.aspect = w / h;
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+  }
+
+  // 3D 名牌與對話氣泡投影（依深度排序 z-index）
+  labels.forEach((el, i) => {
+    if (!POS[i]) return;
+    const isDead = S.ps && S.ps[i] && !S.ps[i].alive;
+    v3.copy(POS[i]);
+    v3.y = isDead ? 1.25 : (i === 0 ? 1.65 : 2.15);
+    v3.project(cam);
+    const visible = v3.z < 1 && v3.z > -1;
+    el.style.visibility = visible ? '' : 'hidden';
+    const sx = (v3.x + 1) * 0.5 * w;
+    const sy = (1 - v3.y) * 0.5 * h;
+    el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`;
+    el.style.zIndex = String(Math.round((1 - v3.z) * 1000));
+
+    const bub = activeBubbles.get(i);
+    if (bub) {
+      bub.style.visibility = visible ? '' : 'hidden';
+      bub.style.transform = `translate(${sx}px,${sy - 56}px) translate(-50%,-100%)`;
+      bub.style.zIndex = String(Math.round((1 - v3.z) * 1000) + 500);
+    }
+  });
 })();
 
-let down=null;
-cv.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
-cv.addEventListener('pointerup',e=>{
- if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6||!S.ps)return;
- const r=cv.getBoundingClientRect(),ray=new THREE.Raycaster();
- ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},cam);
- const hit=ray.intersectObjects(scene.children,true).find(h=>h.object.userData.pid!=null&&h.object.visible);
- if(!hit)return;const i=hit.object.userData.pid;
- if(pickable(S.ps[i])){S.sel=S.sel===i?null:i;render()}
+// ── 僅對角色群組做 Raycast（效能最佳化 + Hover 游標回饋）──
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+
+function hitSeatAt(clientX, clientY) {
+  if (!seatRoots.length || !S.ps) return null;
+  const r = cv.getBoundingClientRect();
+  pointerNDC.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(pointerNDC, cam);
+  const hit = raycaster.intersectObjects(seatRoots, true).find(h => h.object.userData.pid != null && h.object.visible);
+  return hit ? hit.object.userData.pid : null;
+}
+
+let pointerDownPos = null;
+cv.addEventListener('pointerdown', e => {
+  pointerDownPos = [e.clientX, e.clientY];
+  camResetting = false;
+});
+cv.addEventListener('pointermove', e => {
+  if (!S.ps) return;
+  const pid = hitSeatAt(e.clientX, e.clientY);
+  hoveredPid = pid;
+  cv.style.cursor = pid != null && S.ps[pid] && pickable(S.ps[pid]) ? 'pointer' : 'grab';
+});
+cv.addEventListener('pointerleave', () => { hoveredPid = null; });
+cv.addEventListener('pointerup', e => {
+  if (!pointerDownPos || Math.hypot(e.clientX - pointerDownPos[0], e.clientY - pointerDownPos[1]) > 6 || !S.ps) return;
+  const pid = hitSeatAt(e.clientX, e.clientY);
+  if (pid != null && S.ps[pid] && pickable(S.ps[pid])) {
+    S.sel = S.sel === pid ? null : pid;
+    render();
+  }
 });
 
-function render(){
- const L=document.getElementById('labels');L.innerHTML='';labels.length=0;
- if(S.ps)S.ps.forEach((p,i)=>{
-  const el=document.createElement('button');
-  el.className='seat'+(p.alive?'':' dead')+(i===0?' me':'')+(pickable(p)?' pick':'')+(S.sel===i?' sel':'');
-  el.innerHTML=`<span>${p.name}${p.alive?'':' · 出局'}</span>`+tag(p);
-  el.onclick=()=>{if(pickable(p)){S.sel=S.sel===i?null:i;render()}};
-  L.append(el);labels.push(el);
- });
- const isDay=S.phase==='vote'||S.phase==='end';
- document.getElementById('phase').textContent=S.phase==='start'?'月下村莊 · 按右側開始':
-  S.phase==='end'?(S.winner==='wolf'?'狼人勝利':'好人勝利'):`第 ${S.day} ${isDay?'天':'夜'} · ${alive().length} 人存活`;
- document.getElementById('act').innerHTML=panel();
- document.querySelectorAll('[data-a]').forEach(e=>e.onclick=()=>{ACT[e.dataset.a]();render()});
- const lg=document.getElementById('log');
- lg.innerHTML=(S.log||[['點「開始遊戲」發身份牌。','']]).map(([t,k])=>`<div class="${k}">${t}</div>`).join('');
- lg.scrollTop=lg.scrollHeight;
- sync3d();
+// ── UI 渲染函式 ──
+function renderRoleCard() {
+  const card = document.getElementById('role-card');
+  if (!card) return;
+  if (!S.ps || S.phase === 'start') {
+    card.hidden = true;
+    return;
+  }
+  card.hidden = false;
+  const m = me();
+  const r = ROLES[m.role];
+  const extras = [];
+  if (m.role === 'witch') {
+    extras.push(`<span class="stat${S.pot.save ? ' ok' : ' used'}">💚 解藥 ${S.pot.save}</span>`);
+    extras.push(`<span class="stat${S.pot.poison ? ' ok' : ' used'}">☠️ 毒藥 ${S.pot.poison}</span>`);
+  } else if (m.role === 'seer') {
+    const cnt = Object.keys(S.checks).length;
+    extras.push(`<span class="stat ok">🔮 已查驗 ${cnt} 人</span>`);
+  } else if (m.role === 'wolf') {
+    const mates = S.ps.filter(p => p.id !== 0 && p.role === 'wolf').map(p => p.name + (p.alive ? '' : '(亡)')).join('、');
+    extras.push(`<span class="stat wolf">🐺 隊友：${mates}</span>`);
+  } else if (m.role === 'hunter') {
+    extras.push(`<span class="stat ok">🏹 ${m.alive ? '獵槍就緒' : '已離場'}</span>`);
+  }
+  if (!m.alive) extras.push('<span class="stat used">💀 觀戰中</span>');
+
+  card.className = 'role-card ' + r.side;
+  card.innerHTML = `
+    <div class="rc-top">
+      <span class="rc-ico">${r.icon}</span>
+      <div>
+        <div class="rc-name">${r.name}</div>
+        <div class="rc-sub">${r.side === 'wolf' ? '狼人陣營' : '好人陣營'} · ${MODES[S.mode].short}</div>
+      </div>
+    </div>
+    ${extras.length ? `<div class="rc-stats">${extras.join('')}</div>` : ''}
+  `;
 }
+
+function renderLog() {
+  const lg = document.getElementById('log');
+  if (!lg) return;
+  const entries = S.log || [{ t: '選擇板子並點擊「開始遊戲」，為村莊發下身份牌。', c: '', key: true }];
+  const filtered = S.logFilter === 'key' ? entries.filter(e => e.key) : entries;
+  lg.innerHTML = filtered.map(e => {
+    if (e.votes) {
+      const bars = Object.entries(e.votes)
+        .sort((a, b) => b[1].length - a[1].length)
+        .map(([tid, voters]) => `<span class="vpill"><b>${nm(+tid)}</b> (${voters.length})：${voters.map(nm).join('、')}</span>`)
+        .join('');
+      return `<div class="vote-row"><div class="vt">${e.t}</div><div class="vbars">${bars}</div></div>`;
+    }
+    return `<div class="${e.c || ''}">${e.t}</div>`;
+  }).join('');
+  lg.scrollTop = lg.scrollHeight;
+}
+
+function render() {
+  const L = document.getElementById('labels');
+  L.innerHTML = '';
+  labels.length = 0;
+
+  if (S.ps) {
+    S.ps.forEach((p, i) => {
+      const el = document.createElement('button');
+      const ch = CHARS[i] || CHARS[0];
+      el.className = 'seat'
+        + (p.alive ? '' : ' dead')
+        + (i === 0 ? ' me' : '')
+        + (pickable(p) ? ' pick' : '')
+        + (S.sel === i ? ' sel' : '');
+      el.innerHTML = `<span class="sname"><i class="dot" style="background:${ch.cloak}"></i>${p.name}${p.alive ? '' : ' · 出局'}</span>` + tag(p);
+      el.onclick = () => {
+        if (pickable(p)) {
+          S.sel = S.sel === i ? null : i;
+          render();
+        }
+      };
+      L.append(el);
+      labels.push(el);
+    });
+  } else {
+    // 開始前也顯示預覽名牌
+    const cnt = MODES[S.mode || 'classic8'].roles.length;
+    for (let i = 0; i < cnt; i++) {
+      const ch = CHARS[i];
+      const el = document.createElement('div');
+      el.className = 'seat preview' + (i === 0 ? ' me' : '');
+      el.innerHTML = `<span class="sname"><i class="dot" style="background:${ch.cloak}"></i>${ch.name}</span><span class="tags"><em class="c">${ch.title}</em></span>`;
+      L.append(el);
+      labels.push(el);
+    }
+  }
+
+  const phaseEl = document.getElementById('phase');
+  if (S.phase === 'start') {
+    phaseEl.textContent = `🌙 月下村莊 · ${MODES[S.mode].short}`;
+  } else if (S.phase === 'end') {
+    phaseEl.textContent = S.winner === 'wolf' ? '🐺 狼人陣營勝利' : '✨ 好人陣營勝利';
+  } else {
+    const labelMap = { wolf: '狼人夜襲', seer: '預言家查驗', witch: '女巫用藥', hunter: '獵人開槍', speak: '白天發言', vote: '白天投票', pk: '平票 PK' };
+    const isDay = S.phase === 'speak' || S.phase === 'vote' || S.phase === 'pk' || S.phase === 'hunter';
+    const wolvesLeft = alive().filter(p => p.role === 'wolf').length;
+    phaseEl.textContent = `${isDay ? '☀️' : '🌙'} 第 ${S.day} ${isDay ? '天' : '夜'} · ${labelMap[S.phase] || ''} · 存活 ${alive().length} 人${me().role === 'wolf' ? `（${wolvesLeft}狼）` : ''}`;
+  }
+
+  document.getElementById('act').innerHTML = panel();
+  document.querySelectorAll('[data-a]').forEach(el => {
+    el.onclick = () => {
+      const fn = ACT[el.dataset.a];
+      if (fn) { fn(el); render(); }
+    };
+  });
+  document.querySelectorAll('[data-mode]').forEach(el => {
+    el.onclick = () => {
+      S.mode = el.dataset.mode;
+      if (S.rolePref === 'hunter' && !MODES[S.mode].roles.includes('hunter')) S.rolePref = 'random';
+      render();
+    };
+  });
+  document.querySelectorAll('[data-pref]').forEach(el => {
+    el.onclick = () => {
+      S.rolePref = el.dataset.pref;
+      render();
+    };
+  });
+
+  document.querySelectorAll('[data-filter]').forEach(el => {
+    el.classList.toggle('on', el.dataset.filter === (S.logFilter || 'all'));
+  });
+
+  renderRoleCard();
+  renderLog();
+  sync3d();
+}
+
+// ── 工具列與規則視窗綁定 ──
+function bindStageUI() {
+  bindAudioControls();
+
+  const camBtn = document.getElementById('btn-cam');
+  if (camBtn) camBtn.onclick = () => { camResetting = true; };
+
+  const paceBtn = document.getElementById('btn-pace');
+  if (paceBtn) {
+    paceBtn.onclick = () => {
+      fastPace = !fastPace;
+      paceBtn.textContent = fastPace ? '⏩ 語速：快' : '⏩ 語速：正常';
+      paceBtn.setAttribute('aria-pressed', String(fastPace));
+    };
+  }
+
+  const modal = document.getElementById('rules-modal');
+  const openRules = document.getElementById('btn-rules');
+  const closeRules = document.getElementById('rules-close');
+  if (openRules && modal) openRules.onclick = () => { modal.hidden = false; };
+  if (closeRules && modal) closeRules.onclick = () => { modal.hidden = true; };
+  if (modal) {
+    modal.addEventListener('click', e => { if (e.target === modal) modal.hidden = true; });
+  }
+  addEventListener('keydown', e => {
+    if (e.key === 'Escape' && modal && !modal.hidden) modal.hidden = true;
+  });
+
+  document.querySelectorAll('[data-filter]').forEach(el => {
+    el.onclick = () => {
+      S.logFilter = el.dataset.filter;
+      render();
+    };
+  });
+}
+
+bindStageUI();
+render();

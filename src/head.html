@@ -3,50 +3,229 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>狼人殺</title>
-<meta name="claude:search" content="3D 單人狼人殺網頁遊戲：你和七名電腦村民圍著燭光圓桌站在月夜村莊裡，可旋轉視角。隨機分到狼人、預言家、女巫或村民，夜晚襲擊、查驗、用藥，白天投票放逐，出局者倒地沉入地底留下墓碑，日夜有不同配樂與狼嚎、鐘聲等音效。低多邊形 3D 風格，類似 Mafia 或 Werewolf 派對遊戲。">
+<title>狼人殺 3D · 月下燭光圓桌</title>
+<meta name="claude:search" content="3D 單人狼人殺網頁遊戲：你和七至八名電腦村民圍著燭光圓桌站在月夜村莊裡，可旋轉視角。支援 8 人預女獵／9 人標準局，隨機或指定體驗狼人、預言家、女巫、獵人與村民，含白天發言互動、3D 對話氣泡、平票 PK、遺言與多情緒即時合成配樂。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <style>
-:root{color-scheme:dark;--bg:#0b0f1e;--pan:#161b30;--line:#2c3454;--ink:#eef0f7;--mute:#a7aec8;--red:#e0414b;--gold:#f0c46a}
+:root{
+  color-scheme:dark;
+  --bg:#090d1a;
+  --pan:#141a2e;
+  --pan-hi:#1c2440;
+  --line:#2b3556;
+  --ink:#f2f3f9;
+  --mute:#9ea8c7;
+  --red:#e04450;
+  --red-hi:#f25c66;
+  --gold:#f0c46a;
+  --good:#42c88e;
+  --seer:#62b8ff;
+  --witch:#52d69a;
+  --glass:rgba(12,16,32,.78);
+  --shadow:0 10px 30px rgba(0,0,0,.45);
+}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
-main{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(320px,1fr);height:100vh;height:100dvh}
-#stage{position:relative;overflow:hidden;background:#0b1024}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);height:100vh;height:100dvh}
+
+/* ── 3D 舞台區 ── */
+#stage{position:relative;overflow:hidden;background:#0a1024;isolation:isolate}
 #cv{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
-#hud{position:absolute;left:16px;top:14px;pointer-events:none;text-shadow:0 2px 12px #000}
-#hud h1{font:900 40px/1.05 "Noto Serif TC",serif;margin:0}
-#mute{pointer-events:auto;margin-top:8px;min-height:40px;font-size:14px;background:#0d1022aa;border-color:#ffffff44}
-#hud p{margin:4px 0 0;color:#dfe3f3;font-weight:700}
-#load{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--mute);pointer-events:none}
-#labels{position:absolute;inset:0;pointer-events:none}
-.seat{position:absolute;left:0;top:0;pointer-events:auto;min-height:44px;padding:4px 12px;border-radius:12px;border:2px solid #ffffff22;
- background:#0d1022cc;color:var(--ink);font:700 14px/1.2 "Noto Sans TC",sans-serif;text-align:center;cursor:default;white-space:nowrap;backdrop-filter:blur(4px)}
-.seat em{display:block;font-style:normal;color:var(--gold);font-size:13px}.seat em.w{color:#ff6b6b}
-.seat.me{border-color:#ffffff88}
+#cv:active{cursor:grabbing}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:6}
+#bubbles{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:10}
+#load{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--gold);font-weight:700;background:radial-gradient(circle,rgba(14,20,44,.7),rgba(9,13,26,.92));pointer-events:none;z-index:20}
+
+/* ── 左上 HUD 與工具列 ── */
+#hud{position:absolute;left:16px;top:14px;right:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none;z-index:15}
+.hud-title{pointer-events:auto;background:var(--glass);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:10px 16px;box-shadow:var(--shadow)}
+.hud-title h1{font:900 30px/1.05 "Noto Serif TC",serif;margin:0;letter-spacing:.04em;background:linear-gradient(135deg,#fff8e6,var(--gold));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+#phase{margin:4px 0 0;color:#e5eaf7;font-size:13px;font-weight:700}
+
+.toolbar{display:flex;flex-wrap:wrap;gap:6px;pointer-events:auto}
+.tbtn{min-height:36px;padding:0 12px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:var(--glass);backdrop-filter:blur(8px);color:var(--ink);font:700 13px "Noto Sans TC",sans-serif;cursor:pointer;transition:transform .12s,border-color .15s,background .15s}
+.tbtn:hover{border-color:var(--gold);background:rgba(28,36,64,.88);transform:translateY(-1px)}
+.tbtn.off{opacity:.65}
+
+/* ── 左下角色身份卡 ── */
+.role-card{position:absolute;left:16px;bottom:16px;z-index:15;min-width:220px;max-width:290px;padding:12px 14px;border-radius:16px;background:var(--glass);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.15);box-shadow:var(--shadow)}
+.role-card.wolf{border-color:rgba(224,68,80,.6);box-shadow:0 10px 28px rgba(180,28,44,.28)}
+.role-card.good{border-color:rgba(240,196,106,.45)}
+.rc-top{display:flex;align-items:center;gap:10px}
+.rc-ico{font-size:28px;line-height:1}
+.rc-name{font:900 18px/1.15 "Noto Serif TC",serif;color:#fff}
+.rc-sub{font-size:12px;color:var(--mute);margin-top:2px}
+.rc-stats{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.1)}
+.stat{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.08);color:var(--ink)}
+.stat.ok{background:rgba(66,200,142,.18);color:#8af0c0}
+.stat.wolf{background:rgba(224,68,80,.22);color:#ff9ba3}
+.stat.used{opacity:.55;text-decoration:line-through}
+
+/* ── 3D 名牌與頭頂對話氣泡 ── */
+.seat{position:absolute;left:0;top:0;pointer-events:auto;min-height:38px;padding:5px 11px;border-radius:12px;border:1.5px solid rgba(255,255,255,.18);background:rgba(10,14,28,.82);color:var(--ink);font:700 13px/1.25 "Noto Sans TC",sans-serif;text-align:center;cursor:default;white-space:nowrap;backdrop-filter:blur(6px);box-shadow:0 4px 14px rgba(0,0,0,.45);transition:border-color .15s,background .15s,box-shadow .15s}
+.seat .sname{display:inline-flex;align-items:center;gap:6px}
+.seat .dot{width:8px;height:8px;border-radius:50%;display:inline-block;border:1px solid rgba(255,255,255,.5);flex-shrink:0}
+.seat .tags{display:flex;justify-content:center;flex-wrap:wrap;gap:4px;margin-top:3px}
+.seat em{font-style:normal;font-size:11px;font-weight:700;padding:1px 6px;border-radius:99px;background:rgba(240,196,106,.16);color:var(--gold)}
+.seat em.w{background:rgba(224,68,80,.26);color:#ff8690}
+.seat em.g{background:rgba(66,200,142,.20);color:#8cf0c2}
+.seat em.c{background:rgba(98,184,255,.18);color:#9cd4ff}
+.seat em.v{background:rgba(255,154,90,.28);color:#ffd0a1}
+.seat.me{border-color:rgba(255,255,255,.68);box-shadow:0 0 0 2px rgba(255,255,255,.16),0 6px 16px rgba(0,0,0,.5)}
 .seat.pick{cursor:pointer;border-color:var(--gold)}
-.seat.pick:hover,.seat.sel{border-color:var(--red);background:#4a1622dd;box-shadow:0 0 0 3px #e0414b66}
-.seat.dead{opacity:.55}
-#side{display:flex;flex-direction:column;gap:12px;padding:14px;background:#0f1326;overflow:hidden}
-#act{background:var(--pan);border-radius:16px;padding:18px;border-top:4px solid var(--red)}
-#act h2{font:900 24px/1.2 "Noto Serif TC",serif;margin:0 0 6px}
-#act p{margin:0 0 12px;color:var(--mute)}
-.btns{display:flex;flex-wrap:wrap;gap:10px}
-button.b{min-height:44px;padding:0 18px;border-radius:10px;border:0;font:700 16px "Noto Sans TC",sans-serif;background:var(--red);color:#fff;cursor:pointer}
-button.b.alt{background:transparent;color:var(--ink);border:2px solid var(--line)}
-button.b:disabled{opacity:.4;cursor:not-allowed}
-button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-#log{flex:1;background:#090c19;border-radius:16px;padding:12px 16px;overflow-y:auto;font-size:15px}
-#log div{padding:3px 0;border-bottom:1px solid #1a2038}
-#log .n{color:#9fb3ff}#log .d{color:var(--gold)}#log .x{color:#ff6b6b;font-weight:700}#log .s{color:#9fe3b8}
-.tip{font-size:13px;color:var(--mute);margin:0}
-@media(max-width:820px){main{grid-template-columns:minmax(0,1fr);height:auto}#stage{height:62vh;height:62dvh}#hud h1{font-size:32px}#log{max-height:320px}#side{overflow:visible}}
+.seat.pick:hover,.seat.sel{border-color:var(--red-hi);background:rgba(82,22,34,.92);box-shadow:0 0 0 3px rgba(224,68,80,.48)}
+.seat.dead{opacity:.52;filter:saturate(.4)}
+.seat.preview{pointer-events:none}
+
+.bubble{position:absolute;left:0;top:0;max-width:210px;padding:7px 11px;border-radius:12px;background:rgba(250,245,232,.96);color:#1d1924;font:700 12.5px/1.38 "Noto Sans TC",sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.5);border:1.5px solid var(--gold);transition:opacity .25s;word-break:break-word;text-align:left}
+.bubble::after{content:"";position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);border:7px solid transparent;border-top-color:rgba(250,245,232,.96);border-bottom:0}
+.bubble.fade{opacity:0}
+
+/* ── 右側操作與戰報區 ── */
+#side{display:flex;flex-direction:column;gap:12px;padding:14px;background:linear-gradient(180deg,#0e1326,#090d1a);border-left:1px solid var(--line);overflow:hidden}
+#act{background:var(--pan);border-radius:16px;padding:16px 18px;border:1px solid var(--line);border-top:4px solid var(--red);box-shadow:var(--shadow)}
+.phead{display:flex;flex-direction:column;gap:5px;margin-bottom:6px}
+.badge{align-self:flex-start;font-size:12px;font-weight:700;padding:2px 10px;border-radius:99px;letter-spacing:.03em;background:rgba(255,255,255,.1);color:var(--ink)}
+.badge.night{background:rgba(130,158,255,.2);color:#b7c9ff}
+.badge.day{background:rgba(240,196,106,.22);color:var(--gold)}
+.badge.red{background:rgba(224,68,80,.24);color:#ff8f98}
+.badge.seer{background:rgba(98,184,255,.22);color:#9ed5ff}
+.badge.witch{background:rgba(82,214,154,.22);color:#8bf2c2}
+.badge.good{background:rgba(66,200,142,.24);color:#8bf2c2}
+#act h2{font:900 22px/1.2 "Noto Serif TC",serif;margin:0}
+#act p{margin:0 0 12px;color:var(--mute);font-size:14px}
+#act p b{color:var(--ink)}
+
+.grp{margin:0 0 11px}
+.grp label{display:block;font-size:12px;font-weight:700;color:var(--gold);margin-bottom:6px;letter-spacing:.05em}
+.chips{display:grid;grid-template-columns:1fr;gap:6px}
+.chip{text-align:left;padding:8px 12px;border-radius:11px;border:1.5px solid var(--line);background:rgba(9,13,26,.55);color:var(--ink);cursor:pointer;transition:border-color .15s,background .15s}
+.chip strong{display:block;font-size:13.5px}
+.chip small{display:block;font-size:11.5px;color:var(--mute);margin-top:2px}
+.chip.on{border-color:var(--gold);background:rgba(240,196,106,.12)}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pill{padding:5px 10px;border-radius:99px;border:1.5px solid var(--line);background:rgba(9,13,26,.55);color:var(--mute);font:700 12.5px "Noto Sans TC",sans-serif;cursor:pointer}
+.pill.on{border-color:var(--red-hi);background:rgba(224,68,80,.2);color:#fff}
+
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button.b{min-height:42px;padding:0 15px;border-radius:11px;border:0;font:700 14.5px "Noto Sans TC",sans-serif;background:var(--red);color:#fff;cursor:pointer;transition:transform .1s,filter .15s,opacity .15s}
+button.b:hover:not(:disabled){filter:brightness(1.1);transform:translateY(-1px)}
+button.b.primary{background:linear-gradient(135deg,#e04450,#bf2937);box-shadow:0 4px 14px rgba(224,68,80,.35)}
+button.b.good{background:linear-gradient(135deg,#2fa876,#217f58);box-shadow:0 4px 14px rgba(47,168,118,.3)}
+button.b.alt{background:rgba(255,255,255,.04);color:var(--ink);border:1.5px solid var(--line)}
+button.b.alt:hover:not(:disabled){border-color:var(--gold);background:rgba(240,196,106,.08)}
+button.b:disabled{opacity:.38;cursor:not-allowed}
+button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
+
+/* ── 戰報紀錄 ── */
+#log-wrap{flex:1;display:flex;flex-direction:column;min-height:0;background:#080b16;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.log-head{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid #1a213b;background:rgba(20,26,46,.65)}
+.log-head span{font-size:12.5px;font-weight:700;color:var(--mute);letter-spacing:.05em}
+.tabs{display:flex;gap:4px}
+.tab{padding:3px 9px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--mute);font:700 12px "Noto Sans TC",sans-serif;cursor:pointer}
+.tab.on{background:rgba(240,196,106,.16);border-color:rgba(240,196,106,.4);color:var(--gold)}
+
+#log{flex:1;padding:10px 14px;overflow-y:auto;font-size:14px}
+#log>div{padding:5px 0;border-bottom:1px solid #151c33;line-height:1.5}
+#log .n{color:#9ab2ff;font-weight:700;text-align:center;background:rgba(130,158,255,.08);border-radius:8px;padding:5px 8px;margin:4px 0;border:0}
+#log .d{color:var(--gold);font-weight:700;text-align:center;background:rgba(240,196,106,.08);border-radius:8px;padding:5px 8px;margin:4px 0;border:0}
+#log .x{color:#ff7882;font-weight:700}
+#log .s{color:#8be8bc}
+#log .k{color:#ffe19c;font-weight:700}
+.vote-row .vt{font-size:12.5px;color:var(--mute);margin-bottom:5px}
+.vbars{display:flex;flex-wrap:wrap;gap:5px}
+.vpill{font-size:12px;padding:2px 8px;border-radius:8px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:#e7ecf7}
+.vpill b{color:var(--gold)}
+
+.tip{font-size:12.5px;color:var(--mute);margin:0;text-align:center}
+
+/* ── 規則彈窗 ── */
+#rules-modal{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:16px;background:rgba(5,8,18,.78);backdrop-filter:blur(6px)}
+#rules-modal[hidden]{display:none}
+.modal-card{width:min(620px,100%);max-height:85vh;overflow-y:auto;background:#13192d;border:1px solid var(--line);border-top:4px solid var(--gold);border-radius:18px;padding:20px 22px;box-shadow:0 24px 60px rgba(0,0,0,.65)}
+.modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.modal-head h2{margin:0;font:900 22px "Noto Serif TC",serif;color:var(--gold)}
+.modal-card h3{margin:14px 0 6px;font-size:15px;color:#fff;border-left:3px solid var(--red);padding-left:8px}
+.modal-card ul{margin:0;padding-left:18px;color:var(--mute);font-size:14px}
+.modal-card li{margin:4px 0}
+.modal-card li b{color:var(--ink)}
+
+@media(max-width:860px){
+  main{grid-template-columns:minmax(0,1fr);height:auto}
+  #stage{height:58vh;height:58dvh;min-height:360px}
+  .hud-title h1{font-size:24px}
+  .role-card{left:10px;bottom:10px;min-width:185px;padding:9px 11px}
+  #side{overflow:visible;border-left:0;border-top:1px solid var(--line)}
+  #log-wrap{max-height:360px}
+}
 </style>
 </head>
 <body>
 <main>
- <div id="stage"><canvas id="cv" aria-label="3D 村莊圓桌，可拖曳旋轉"></canvas><div id="labels"></div>
-  <div id="hud"><h1>狼人殺</h1><p id="phase">月下村莊</p><button id="mute" class="b alt" aria-pressed="true">配樂：開</button></div><div id="load">載入 3D 模型…</div></div>
- <div id="side"><section id="act"></section><section id="log" aria-live="polite"></section><p class="tip">拖曳畫面旋轉視角、滾輪縮放；點人物或名牌選目標。</p></div>
+  <div id="stage">
+    <canvas id="cv" aria-label="3D 村莊圓桌，可拖曳旋轉"></canvas>
+    <div id="labels"></div>
+    <div id="bubbles"></div>
+    <div id="hud">
+      <div class="hud-title">
+        <h1>狼人殺 3D</h1>
+        <p id="phase">🌙 月下村莊</p>
+      </div>
+      <div class="toolbar">
+        <button id="btn-music" class="tbtn" aria-pressed="true">🎵 配樂：開</button>
+        <button id="btn-sfx" class="tbtn" aria-pressed="true">🔊 音效：開</button>
+        <button id="btn-pace" class="tbtn" aria-pressed="false">⏩ 語速：正常</button>
+        <button id="btn-cam" class="tbtn">🎯 重置視角</button>
+        <button id="btn-rules" class="tbtn">📖 規則</button>
+      </div>
+    </div>
+    <div id="role-card" class="role-card" hidden></div>
+    <div id="load">載入 3D 村莊模型…</div>
+  </div>
+
+  <div id="side">
+    <section id="act"></section>
+    <section id="log-wrap">
+      <div class="log-head">
+        <span>📜 圓桌紀錄</span>
+        <div class="tabs">
+          <button class="tab on" data-filter="all">全部</button>
+          <button class="tab" data-filter="key">關鍵情報</button>
+        </div>
+      </div>
+      <div id="log" aria-live="polite"></div>
+    </section>
+    <p class="tip">拖曳旋轉視角、滾輪縮放；點擊 3D 角色或名牌選擇目標。</p>
+  </div>
 </main>
+
+<div id="rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-title" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="rules-title">📖 狼人殺規則手冊</h2>
+      <button id="rules-close" class="tbtn">✕ 關閉</button>
+    </div>
+    <h3>🎭 角色能力</h3>
+    <ul>
+      <li><b>🐺 狼人</b>：每夜與隊友共同決定襲擊目標（可選擇自刀戰術）；白天可偽裝好人或悍跳預言家混淆視聽。</li>
+      <li><b>🔮 預言家</b>：每夜查驗一名存活玩家，得知其為「好人（金水）」或「狼人（查殺）」。</li>
+      <li><b>🧪 女巫</b>：擁有一瓶解藥與一瓶毒藥，<b>每夜最多使用一瓶</b>。<b>首夜可自救，次夜起不可自救</b>；解藥用盡後無法再得知狼刀目標。</li>
+      <li><b>🏹 獵人</b>：遭狼人襲擊或白天被放逐出局時，可開槍帶走一名存活玩家；若遭女巫毒殺則無法開槍。</li>
+      <li><b>🛡️ 村民</b>：沒有特殊夜晚能力，透過聽取發言、分析票型與平票 PK 揪出狼人。</li>
+    </ul>
+    <h3>🌙 回合流程</h3>
+    <ul>
+      <li><b>夜晚</b>：狼人襲擊 → 預言家查驗 → 女巫用藥 → 天亮公告。首夜出局者可留下遺言。</li>
+      <li><b>白天發言</b>：AI 村民會依邏輯表態，輪到你時可報查驗、報銀水、亮牌、悍跳，或指定「懷疑／力保」對象直接影響 AI 投票判斷！</li>
+      <li><b>投票與平票 PK</b>：最高票者放逐並留遺言；若兩人以上平票，將進入 <b>PK 辯論與決選投票</b>，二次平票則當日無人出局。</li>
+    </ul>
+    <h3>🏆 勝利條件</h3>
+    <ul>
+      <li><b>好人陣營勝利</b>：所有狼人全數出局。</li>
+      <li><b>狼人陣營勝利</b>：存活狼人數量達到或超過存活好人數量（掌控局勢）。</li>
+    </ul>
+  </div>
+</div>

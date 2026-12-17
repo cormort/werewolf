@@ -3,420 +3,2498 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>狼人殺</title>
-<meta name="claude:search" content="3D 單人狼人殺網頁遊戲：你和七名電腦村民圍著燭光圓桌站在月夜村莊裡，可旋轉視角。隨機分到狼人、預言家、女巫或村民，夜晚襲擊、查驗、用藥，白天投票放逐，出局者倒地沉入地底留下墓碑，日夜有不同配樂與狼嚎、鐘聲等音效。低多邊形 3D 風格，類似 Mafia 或 Werewolf 派對遊戲。">
+<title>狼人殺 3D · 月下燭光圓桌</title>
+<meta name="claude:search" content="3D 單人狼人殺網頁遊戲：你和七至八名電腦村民圍著燭光圓桌站在月夜村莊裡，可旋轉視角。支援 8 人預女獵／9 人標準局，隨機或指定體驗狼人、預言家、女巫、獵人與村民，含白天發言互動、3D 對話氣泡、平票 PK、遺言與多情緒即時合成配樂。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <style>
-:root{color-scheme:dark;--bg:#0b0f1e;--pan:#161b30;--line:#2c3454;--ink:#eef0f7;--mute:#a7aec8;--red:#e0414b;--gold:#f0c46a}
+:root{
+  color-scheme:dark;
+  --bg:#090d1a;
+  --pan:#141a2e;
+  --pan-hi:#1c2440;
+  --line:#2b3556;
+  --ink:#f2f3f9;
+  --mute:#9ea8c7;
+  --red:#e04450;
+  --red-hi:#f25c66;
+  --gold:#f0c46a;
+  --good:#42c88e;
+  --seer:#62b8ff;
+  --witch:#52d69a;
+  --glass:rgba(12,16,32,.78);
+  --shadow:0 10px 30px rgba(0,0,0,.45);
+}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
-main{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(320px,1fr);height:100vh;height:100dvh}
-#stage{position:relative;overflow:hidden;background:#0b1024}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);height:100vh;height:100dvh}
+
+/* ── 3D 舞台區 ── */
+#stage{position:relative;overflow:hidden;background:#0a1024;isolation:isolate}
 #cv{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
-#hud{position:absolute;left:16px;top:14px;pointer-events:none;text-shadow:0 2px 12px #000}
-#hud h1{font:900 40px/1.05 "Noto Serif TC",serif;margin:0}
-#mute{pointer-events:auto;margin-top:8px;min-height:40px;font-size:14px;background:#0d1022aa;border-color:#ffffff44}
-#hud p{margin:4px 0 0;color:#dfe3f3;font-weight:700}
-#load{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--mute);pointer-events:none}
-#labels{position:absolute;inset:0;pointer-events:none}
-.seat{position:absolute;left:0;top:0;pointer-events:auto;min-height:44px;padding:4px 12px;border-radius:12px;border:2px solid #ffffff22;
- background:#0d1022cc;color:var(--ink);font:700 14px/1.2 "Noto Sans TC",sans-serif;text-align:center;cursor:default;white-space:nowrap;backdrop-filter:blur(4px)}
-.seat em{display:block;font-style:normal;color:var(--gold);font-size:13px}.seat em.w{color:#ff6b6b}
-.seat.me{border-color:#ffffff88}
+#cv:active{cursor:grabbing}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:6}
+#bubbles{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:10}
+#load{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--gold);font-weight:700;background:radial-gradient(circle,rgba(14,20,44,.7),rgba(9,13,26,.92));pointer-events:none;z-index:20}
+
+/* ── 左上 HUD 與工具列 ── */
+#hud{position:absolute;left:16px;top:14px;right:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none;z-index:15}
+.hud-title{pointer-events:auto;background:var(--glass);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:10px 16px;box-shadow:var(--shadow)}
+.hud-title h1{font:900 30px/1.05 "Noto Serif TC",serif;margin:0;letter-spacing:.04em;background:linear-gradient(135deg,#fff8e6,var(--gold));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+#phase{margin:4px 0 0;color:#e5eaf7;font-size:13px;font-weight:700}
+
+.toolbar{display:flex;flex-wrap:wrap;gap:6px;pointer-events:auto}
+.tbtn{min-height:36px;padding:0 12px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:var(--glass);backdrop-filter:blur(8px);color:var(--ink);font:700 13px "Noto Sans TC",sans-serif;cursor:pointer;transition:transform .12s,border-color .15s,background .15s}
+.tbtn:hover{border-color:var(--gold);background:rgba(28,36,64,.88);transform:translateY(-1px)}
+.tbtn.off{opacity:.65}
+
+/* ── 左下角色身份卡 ── */
+.role-card{position:absolute;left:16px;bottom:16px;z-index:15;min-width:220px;max-width:290px;padding:12px 14px;border-radius:16px;background:var(--glass);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.15);box-shadow:var(--shadow)}
+.role-card.wolf{border-color:rgba(224,68,80,.6);box-shadow:0 10px 28px rgba(180,28,44,.28)}
+.role-card.good{border-color:rgba(240,196,106,.45)}
+.rc-top{display:flex;align-items:center;gap:10px}
+.rc-ico{font-size:28px;line-height:1}
+.rc-name{font:900 18px/1.15 "Noto Serif TC",serif;color:#fff}
+.rc-sub{font-size:12px;color:var(--mute);margin-top:2px}
+.rc-stats{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.1)}
+.stat{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.08);color:var(--ink)}
+.stat.ok{background:rgba(66,200,142,.18);color:#8af0c0}
+.stat.wolf{background:rgba(224,68,80,.22);color:#ff9ba3}
+.stat.used{opacity:.55;text-decoration:line-through}
+
+/* ── 3D 名牌與頭頂對話氣泡 ── */
+.seat{position:absolute;left:0;top:0;pointer-events:auto;min-height:38px;padding:5px 11px;border-radius:12px;border:1.5px solid rgba(255,255,255,.18);background:rgba(10,14,28,.82);color:var(--ink);font:700 13px/1.25 "Noto Sans TC",sans-serif;text-align:center;cursor:default;white-space:nowrap;backdrop-filter:blur(6px);box-shadow:0 4px 14px rgba(0,0,0,.45);transition:border-color .15s,background .15s,box-shadow .15s}
+.seat .sname{display:inline-flex;align-items:center;gap:6px}
+.seat .dot{width:8px;height:8px;border-radius:50%;display:inline-block;border:1px solid rgba(255,255,255,.5);flex-shrink:0}
+.seat .tags{display:flex;justify-content:center;flex-wrap:wrap;gap:4px;margin-top:3px}
+.seat em{font-style:normal;font-size:11px;font-weight:700;padding:1px 6px;border-radius:99px;background:rgba(240,196,106,.16);color:var(--gold)}
+.seat em.w{background:rgba(224,68,80,.26);color:#ff8690}
+.seat em.g{background:rgba(66,200,142,.20);color:#8cf0c2}
+.seat em.c{background:rgba(98,184,255,.18);color:#9cd4ff}
+.seat em.v{background:rgba(255,154,90,.28);color:#ffd0a1}
+.seat.me{border-color:rgba(255,255,255,.68);box-shadow:0 0 0 2px rgba(255,255,255,.16),0 6px 16px rgba(0,0,0,.5)}
 .seat.pick{cursor:pointer;border-color:var(--gold)}
-.seat.pick:hover,.seat.sel{border-color:var(--red);background:#4a1622dd;box-shadow:0 0 0 3px #e0414b66}
-.seat.dead{opacity:.55}
-#side{display:flex;flex-direction:column;gap:12px;padding:14px;background:#0f1326;overflow:hidden}
-#act{background:var(--pan);border-radius:16px;padding:18px;border-top:4px solid var(--red)}
-#act h2{font:900 24px/1.2 "Noto Serif TC",serif;margin:0 0 6px}
-#act p{margin:0 0 12px;color:var(--mute)}
-.btns{display:flex;flex-wrap:wrap;gap:10px}
-button.b{min-height:44px;padding:0 18px;border-radius:10px;border:0;font:700 16px "Noto Sans TC",sans-serif;background:var(--red);color:#fff;cursor:pointer}
-button.b.alt{background:transparent;color:var(--ink);border:2px solid var(--line)}
-button.b:disabled{opacity:.4;cursor:not-allowed}
-button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-#log{flex:1;background:#090c19;border-radius:16px;padding:12px 16px;overflow-y:auto;font-size:15px}
-#log div{padding:3px 0;border-bottom:1px solid #1a2038}
-#log .n{color:#9fb3ff}#log .d{color:var(--gold)}#log .x{color:#ff6b6b;font-weight:700}#log .s{color:#9fe3b8}
-.tip{font-size:13px;color:var(--mute);margin:0}
-@media(max-width:820px){main{grid-template-columns:minmax(0,1fr);height:auto}#stage{height:62vh;height:62dvh}#hud h1{font-size:32px}#log{max-height:320px}#side{overflow:visible}}
+.seat.pick:hover,.seat.sel{border-color:var(--red-hi);background:rgba(82,22,34,.92);box-shadow:0 0 0 3px rgba(224,68,80,.48)}
+.seat.dead{opacity:.52;filter:saturate(.4)}
+.seat.preview{pointer-events:none}
+
+.bubble{position:absolute;left:0;top:0;max-width:210px;padding:7px 11px;border-radius:12px;background:rgba(250,245,232,.96);color:#1d1924;font:700 12.5px/1.38 "Noto Sans TC",sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.5);border:1.5px solid var(--gold);transition:opacity .25s;word-break:break-word;text-align:left}
+.bubble::after{content:"";position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);border:7px solid transparent;border-top-color:rgba(250,245,232,.96);border-bottom:0}
+.bubble.fade{opacity:0}
+
+/* ── 右側操作與戰報區 ── */
+#side{display:flex;flex-direction:column;gap:12px;padding:14px;background:linear-gradient(180deg,#0e1326,#090d1a);border-left:1px solid var(--line);overflow:hidden}
+#act{background:var(--pan);border-radius:16px;padding:16px 18px;border:1px solid var(--line);border-top:4px solid var(--red);box-shadow:var(--shadow)}
+.phead{display:flex;flex-direction:column;gap:5px;margin-bottom:6px}
+.badge{align-self:flex-start;font-size:12px;font-weight:700;padding:2px 10px;border-radius:99px;letter-spacing:.03em;background:rgba(255,255,255,.1);color:var(--ink)}
+.badge.night{background:rgba(130,158,255,.2);color:#b7c9ff}
+.badge.day{background:rgba(240,196,106,.22);color:var(--gold)}
+.badge.red{background:rgba(224,68,80,.24);color:#ff8f98}
+.badge.seer{background:rgba(98,184,255,.22);color:#9ed5ff}
+.badge.witch{background:rgba(82,214,154,.22);color:#8bf2c2}
+.badge.good{background:rgba(66,200,142,.24);color:#8bf2c2}
+#act h2{font:900 22px/1.2 "Noto Serif TC",serif;margin:0}
+#act p{margin:0 0 12px;color:var(--mute);font-size:14px}
+#act p b{color:var(--ink)}
+
+.grp{margin:0 0 11px}
+.grp label{display:block;font-size:12px;font-weight:700;color:var(--gold);margin-bottom:6px;letter-spacing:.05em}
+.chips{display:grid;grid-template-columns:1fr;gap:6px}
+.chip{text-align:left;padding:8px 12px;border-radius:11px;border:1.5px solid var(--line);background:rgba(9,13,26,.55);color:var(--ink);cursor:pointer;transition:border-color .15s,background .15s}
+.chip strong{display:block;font-size:13.5px}
+.chip small{display:block;font-size:11.5px;color:var(--mute);margin-top:2px}
+.chip.on{border-color:var(--gold);background:rgba(240,196,106,.12)}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pill{padding:5px 10px;border-radius:99px;border:1.5px solid var(--line);background:rgba(9,13,26,.55);color:var(--mute);font:700 12.5px "Noto Sans TC",sans-serif;cursor:pointer}
+.pill.on{border-color:var(--red-hi);background:rgba(224,68,80,.2);color:#fff}
+
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button.b{min-height:42px;padding:0 15px;border-radius:11px;border:0;font:700 14.5px "Noto Sans TC",sans-serif;background:var(--red);color:#fff;cursor:pointer;transition:transform .1s,filter .15s,opacity .15s}
+button.b:hover:not(:disabled){filter:brightness(1.1);transform:translateY(-1px)}
+button.b.primary{background:linear-gradient(135deg,#e04450,#bf2937);box-shadow:0 4px 14px rgba(224,68,80,.35)}
+button.b.good{background:linear-gradient(135deg,#2fa876,#217f58);box-shadow:0 4px 14px rgba(47,168,118,.3)}
+button.b.alt{background:rgba(255,255,255,.04);color:var(--ink);border:1.5px solid var(--line)}
+button.b.alt:hover:not(:disabled){border-color:var(--gold);background:rgba(240,196,106,.08)}
+button.b:disabled{opacity:.38;cursor:not-allowed}
+button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
+
+/* ── 戰報紀錄 ── */
+#log-wrap{flex:1;display:flex;flex-direction:column;min-height:0;background:#080b16;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.log-head{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid #1a213b;background:rgba(20,26,46,.65)}
+.log-head span{font-size:12.5px;font-weight:700;color:var(--mute);letter-spacing:.05em}
+.tabs{display:flex;gap:4px}
+.tab{padding:3px 9px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--mute);font:700 12px "Noto Sans TC",sans-serif;cursor:pointer}
+.tab.on{background:rgba(240,196,106,.16);border-color:rgba(240,196,106,.4);color:var(--gold)}
+
+#log{flex:1;padding:10px 14px;overflow-y:auto;font-size:14px}
+#log>div{padding:5px 0;border-bottom:1px solid #151c33;line-height:1.5}
+#log .n{color:#9ab2ff;font-weight:700;text-align:center;background:rgba(130,158,255,.08);border-radius:8px;padding:5px 8px;margin:4px 0;border:0}
+#log .d{color:var(--gold);font-weight:700;text-align:center;background:rgba(240,196,106,.08);border-radius:8px;padding:5px 8px;margin:4px 0;border:0}
+#log .x{color:#ff7882;font-weight:700}
+#log .s{color:#8be8bc}
+#log .k{color:#ffe19c;font-weight:700}
+.vote-row .vt{font-size:12.5px;color:var(--mute);margin-bottom:5px}
+.vbars{display:flex;flex-wrap:wrap;gap:5px}
+.vpill{font-size:12px;padding:2px 8px;border-radius:8px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:#e7ecf7}
+.vpill b{color:var(--gold)}
+
+.tip{font-size:12.5px;color:var(--mute);margin:0;text-align:center}
+
+/* ── 規則彈窗 ── */
+#rules-modal{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:16px;background:rgba(5,8,18,.78);backdrop-filter:blur(6px)}
+#rules-modal[hidden]{display:none}
+.modal-card{width:min(620px,100%);max-height:85vh;overflow-y:auto;background:#13192d;border:1px solid var(--line);border-top:4px solid var(--gold);border-radius:18px;padding:20px 22px;box-shadow:0 24px 60px rgba(0,0,0,.65)}
+.modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.modal-head h2{margin:0;font:900 22px "Noto Serif TC",serif;color:var(--gold)}
+.modal-card h3{margin:14px 0 6px;font-size:15px;color:#fff;border-left:3px solid var(--red);padding-left:8px}
+.modal-card ul{margin:0;padding-left:18px;color:var(--mute);font-size:14px}
+.modal-card li{margin:4px 0}
+.modal-card li b{color:var(--ink)}
+
+@media(max-width:860px){
+  main{grid-template-columns:minmax(0,1fr);height:auto}
+  #stage{height:58vh;height:58dvh;min-height:360px}
+  .hud-title h1{font-size:24px}
+  .role-card{left:10px;bottom:10px;min-width:185px;padding:9px 11px}
+  #side{overflow:visible;border-left:0;border-top:1px solid var(--line)}
+  #log-wrap{max-height:360px}
+}
 </style>
 </head>
 <body>
 <main>
- <div id="stage"><canvas id="cv" aria-label="3D 村莊圓桌，可拖曳旋轉"></canvas><div id="labels"></div>
-  <div id="hud"><h1>狼人殺</h1><p id="phase">月下村莊</p><button id="mute" class="b alt" aria-pressed="true">配樂：開</button></div><div id="load">載入 3D 模型…</div></div>
- <div id="side"><section id="act"></section><section id="log" aria-live="polite"></section><p class="tip">拖曳畫面旋轉視角、滾輪縮放；點人物或名牌選目標。</p></div>
+  <div id="stage">
+    <canvas id="cv" aria-label="3D 村莊圓桌，可拖曳旋轉"></canvas>
+    <div id="labels"></div>
+    <div id="bubbles"></div>
+    <div id="hud">
+      <div class="hud-title">
+        <h1>狼人殺 3D</h1>
+        <p id="phase">🌙 月下村莊</p>
+      </div>
+      <div class="toolbar">
+        <button id="btn-music" class="tbtn" aria-pressed="true">🎵 配樂：開</button>
+        <button id="btn-sfx" class="tbtn" aria-pressed="true">🔊 音效：開</button>
+        <button id="btn-pace" class="tbtn" aria-pressed="false">⏩ 語速：正常</button>
+        <button id="btn-cam" class="tbtn">🎯 重置視角</button>
+        <button id="btn-rules" class="tbtn">📖 規則</button>
+      </div>
+    </div>
+    <div id="role-card" class="role-card" hidden></div>
+    <div id="load">載入 3D 村莊模型…</div>
+  </div>
+
+  <div id="side">
+    <section id="act"></section>
+    <section id="log-wrap">
+      <div class="log-head">
+        <span>📜 圓桌紀錄</span>
+        <div class="tabs">
+          <button class="tab on" data-filter="all">全部</button>
+          <button class="tab" data-filter="key">關鍵情報</button>
+        </div>
+      </div>
+      <div id="log" aria-live="polite"></div>
+    </section>
+    <p class="tip">拖曳旋轉視角、滾輪縮放；點擊 3D 角色或名牌選擇目標。</p>
+  </div>
 </main>
+
+<div id="rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-title" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="rules-title">📖 狼人殺規則手冊</h2>
+      <button id="rules-close" class="tbtn">✕ 關閉</button>
+    </div>
+    <h3>🎭 角色能力</h3>
+    <ul>
+      <li><b>🐺 狼人</b>：每夜與隊友共同決定襲擊目標（可選擇自刀戰術）；白天可偽裝好人或悍跳預言家混淆視聽。</li>
+      <li><b>🔮 預言家</b>：每夜查驗一名存活玩家，得知其為「好人（金水）」或「狼人（查殺）」。</li>
+      <li><b>🧪 女巫</b>：擁有一瓶解藥與一瓶毒藥，<b>每夜最多使用一瓶</b>。<b>首夜可自救，次夜起不可自救</b>；解藥用盡後無法再得知狼刀目標。</li>
+      <li><b>🏹 獵人</b>：遭狼人襲擊或白天被放逐出局時，可開槍帶走一名存活玩家；若遭女巫毒殺則無法開槍。</li>
+      <li><b>🛡️ 村民</b>：沒有特殊夜晚能力，透過聽取發言、分析票型與平票 PK 揪出狼人。</li>
+    </ul>
+    <h3>🌙 回合流程</h3>
+    <ul>
+      <li><b>夜晚</b>：狼人襲擊 → 預言家查驗 → 女巫用藥 → 天亮公告。首夜出局者可留下遺言。</li>
+      <li><b>白天發言</b>：AI 村民會依邏輯表態，輪到你時可報查驗、報銀水、亮牌、悍跳，或指定「懷疑／力保」對象直接影響 AI 投票判斷！</li>
+      <li><b>投票與平票 PK</b>：最高票者放逐並留遺言；若兩人以上平票，將進入 <b>PK 辯論與決選投票</b>，二次平票則當日無人出局。</li>
+    </ul>
+    <h3>🏆 勝利條件</h3>
+    <ul>
+      <li><b>好人陣營勝利</b>：所有狼人全數出局。</li>
+      <li><b>狼人陣營勝利</b>：存活狼人數量達到或超過存活好人數量（掌控局勢）。</li>
+    </ul>
+  </div>
+</div>
 <script type="module">
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 {
-const R={wolf:'狼人',seer:'預言家',witch:'女巫',vil:'村民'};
-const NAMES=['你','阿明','小美','老王','阿珍','大雄','小芳','阿杰'];
-const HAIR=['#2b1a12','#7a3b1c','#111','#b5651d','#3d2b5c','#d9b26a','#5c1f1f','#444'];
-const CLOAK=['#8a2b33','#2f5d50','#55407a','#7a5a2a','#2c4a73','#6b3046','#3f6b3a','#7a6d5c'];
-const LINES=['我昨晚睡得很好，什麼都沒聽到。','我是好人，先聽聽大家怎麼說。','有人講話太少了，我覺得可疑。','今天先別亂投，看看預言家怎麼說。','我覺得狼人就在我旁邊這幾位。','我一個平民，沒什麼資訊。'];
-const rnd=a=>a[Math.floor(Math.random()*a.length)];
-const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
-let S={phase:'start'};
-const P=i=>S.ps[i], me=()=>S.ps[0];
-const alive=()=>S.ps.filter(p=>p.alive);
-const good=p=>p.role!=='wolf';
-const say=(t,c='')=>S.log.push([t,c]);
-const nm=i=>i===0?'你':P(i).name;
-
-
-function start(){
- const roles=shuffle(['wolf','wolf','seer','witch','vil','vil','vil','vil']);
- S={phase:'',day:1,ps:roles.map((r,i)=>({id:i,name:NAMES[i],role:r,alive:true})),log:[],checks:{},pot:{save:1,poison:1},kill:null,poisonT:null,claims:[],sel:null};
- say(`你的身份是【${R[me().role]}】`,'s');
- if(me().role==='wolf')say(`你的狼隊友是 ${S.ps.find(p=>p.id&&p.role==='wolf').name}`,'s');
- night();
-}
-
-function night(){
- S.kill=null;S.poisonT=null;S.sel=null;
- say(`── 第 ${S.day} 夜，天黑請閉眼 ──`,'n');
- S.phase='wolf';
- if(!(me().alive&&me().role==='wolf')){autoWolf();toSeer()}
-}
-function autoWolf(){
- const c=S.claims.find(c=>P(c.by).alive&&P(c.by).role==='seer');
- S.kill=c?c.by:rnd(alive().filter(good)).id;
-}
-function toSeer(){
- S.phase='seer';S.sel=null;
- const s=S.ps.find(p=>p.role==='seer');
- if(s.alive&&s.id===0)return;
- if(s.alive){const t=alive().filter(p=>p.id!==s.id&&!(p.id in S.checks));if(t.length){const x=rnd(t);S.checks[x.id]=x.role==='wolf'}}
- toWitch();
-}
-function toWitch(){
- S.phase='witch';S.sel=null;
- const w=S.ps.find(p=>p.role==='witch');
- if(w.alive&&w.id===0)return;
- if(w.alive){
-  if(S.pot.save&&S.kill!=null&&Math.random()<(S.day===1?.7:.35)){S.pot.save=0;S.kill=null}
-  else if(S.pot.poison){
-   const acc=S.claims.filter(c=>P(c.by).alive&&P(c.t).alive&&c.t!==w.id);
-   if(acc.length&&Math.random()<.6){S.poisonT=rnd(acc).t;S.pot.poison=0}
-   else if(S.day>1&&Math.random()<.15){S.poisonT=rnd(alive().filter(p=>p.id!==w.id)).id;S.pot.poison=0}
-  }
- }
- dawn();
-}
-function dawn(){
- const dead=[...new Set([S.kill,S.poisonT].filter(x=>x!=null))];
- say(`── 第 ${S.day} 天，天亮了 ──`,'d');
- if(!dead.length)say('昨晚是平安夜。','d');
- dead.forEach(i=>{P(i).alive=false;say(`${nm(i)} 昨晚死了。`,'x')});
- if(win())return;
- talk();
- S.phase='vote';S.sel=null;
-}
-function talk(){
- const s=S.ps.find(p=>p.role==='seer');
- if(s.alive&&s.id!==0&&!S.claims.some(c=>c.by===s.id&&P(c.t).alive)){
-  const w=Object.keys(S.checks).map(Number).find(i=>S.checks[i]&&P(i).alive);
-  if(w!=null){S.claims.push({by:s.id,t:w});say(`${s.name}：我是預言家，查驗 ${nm(w)} 是狼人！`);
-   const fw=alive().filter(p=>p.role==='wolf'&&p.id!==0);
-   if(fw.length&&Math.random()<.5){const f=rnd(fw),t=rnd(alive().filter(p=>good(p)&&p.id!==s.id));S.claims.push({by:f.id,t:t.id});say(`${f.name}：他才是假的！我是預言家，${nm(t.id)} 是狼人！`)}
-  }
- }
- shuffle(alive().filter(p=>p.id!==0)).slice(0,2).forEach(p=>say(`${p.name}：${rnd(LINES)}`));
-}
-function vote(mine){
- const al=alive(),tally={};
- const acc=S.claims.filter(c=>P(c.by).alive&&P(c.t).alive);
- const wolfT=(()=>{const a=acc.find(c=>P(c.t).role==='wolf'&&good(P(c.by)));return a?a.by:rnd(al.filter(good)).id})();
- const lines=[];
- al.forEach(p=>{
-  let t;
-  if(p.id===0)t=mine;
-  else if(p.role==='wolf')t=wolfT;
-  else{const o=acc.filter(c=>c.t!==p.id&&c.by!==p.id);t=o.length?rnd(o).t:rnd(al.filter(q=>q.id!==p.id)).id}
-  if(t==null){lines.push(`${nm(p.id)} 棄票`);return}
-  tally[t]=(tally[t]||0)+1;lines.push(`${nm(p.id)}→${nm(t)}`);
- });
- say('投票：'+lines.join('、'));
- const max=Math.max(0,...Object.values(tally)),top=Object.keys(tally).filter(k=>tally[k]===max);
- if(top.length!==1)say('平票，今天無人出局。','d');
- else{const o=+top[0];P(o).alive=false;say(`${nm(o)} 被投票放逐（${max} 票）。`,'x')}
- if(win())return;
- S.day++;night();
-}
-function win(){
- const w=alive().filter(p=>p.role==='wolf').length,g=alive().length-w;
- if(w&&w<g)return false;
- S.phase='end';S.winner=w?'wolf':'good';
- say(w?'狼人屠城，狼人陣營勝利！':'狼人全數出局，好人陣營勝利！','x');
- return true;
-}
-
-const pickable=p=>{
- if(!p.alive||!me().alive)return false;
- if(S.phase==='wolf')return good(p);
- if(S.phase==='seer')return p.id!==0&&!(p.id in S.checks);
- if(S.phase==='witch')return p.id!==0&&S.pot.poison;
- if(S.phase==='vote')return p.id!==0;
- return false;
+// ── 遊戲核心引擎：角色設定、規則（預女獵/女巫自救/平票PK/遺言/白天發言）與推理 AI ──
+const ROLES = {
+  wolf:   { name: '狼人',   icon: '🐺', side: 'wolf', desc: '夜晚與隊友襲擊一名玩家；白天偽裝身份，混淆視聽。' },
+  seer:   { name: '預言家', icon: '🔮', side: 'good', desc: '每夜查驗一名玩家的陣營（好人／狼人），白天引導村莊投票。' },
+  witch:  { name: '女巫',   icon: '🧪', side: 'good', desc: '擁有一瓶解藥與一瓶毒藥，每夜限用一瓶；首夜可自救，次夜起不可自救。解藥用盡後無法再得知夜襲目標。' },
+  hunter: { name: '獵人',   icon: '🏹', side: 'good', desc: '被狼人襲擊或白天投票放逐時，可開槍帶走一名存活玩家（被女巫毒殺則無法開槍）。' },
+  vil:    { name: '村民',   icon: '🛡️', side: 'good', desc: '沒有特殊技能，透過發言、票型與邏輯推理找出潛伏的狼人。' },
 };
 
-function tag(p){
- if(S.phase==='end'||S.phase==='start'&&!S.ps)return p.role?`<em class="${p.role==='wolf'?'w':''}">${R[p.role]}</em>`:'';
- if(p.id===0)return `<em class="${p.role==='wolf'?'w':''}">${R[p.role]}</em>`;
- if(me().role==='wolf'&&p.role==='wolf')return '<em class="w">狼隊友</em>';
- if(me().role==='seer'&&p.id in S.checks)return S.checks[p.id]?'<em class="w">查殺</em>':'<em>金水</em>';
- return '';
+const MODES = {
+  classic8: {
+    id: 'classic8', label: '8人經典（預女獵）', short: '8人·預女獵',
+    roles: ['wolf', 'wolf', 'seer', 'witch', 'hunter', 'vil', 'vil', 'vil'],
+    summary: '2 狼人 · 預言家 · 女巫 · 獵人 · 3 村民'
+  },
+  pure8: {
+    id: 'pure8', label: '8人純粹（預女）', short: '8人·預女',
+    roles: ['wolf', 'wolf', 'seer', 'witch', 'vil', 'vil', 'vil', 'vil'],
+    summary: '2 狼人 · 預言家 · 女巫 · 4 村民'
+  },
+  std9: {
+    id: 'std9', label: '9人標準（3狼·預女獵）', short: '9人·3狼預女獵',
+    roles: ['wolf', 'wolf', 'wolf', 'seer', 'witch', 'hunter', 'vil', 'vil', 'vil'],
+    summary: '3 狼人 · 預言家 · 女巫 · 獵人 · 3 村民'
+  },
+};
+
+const CHARS = [
+  { name: '你',   title: '旅人',     trait: 'calm',    cloak: '#982c38', trim: '#e6be6c', hairColor: '#251710', skin: '#efc5a2', hair: 'HairShort', acc: ['AccScarf'],               hatColor: '#2c1f1a', scarfColor: '#d49a3a', pitch: 1.00 },
+  { name: '阿明', title: '學者',     trait: 'sharp',   cloak: '#2a5f54', trim: '#c9b37c', hairColor: '#3a2214', skin: '#ecc09d', hair: 'HairShort', acc: ['AccGlasses'],             hatColor: '#283c36', scarfColor: '#5c8f7d', pitch: 0.94 },
+  { name: '小美', title: '占星少女', trait: 'keen',    cloak: '#554082', trim: '#d7b2ff', hairColor: '#171522', skin: '#f4cfb3', hair: 'HairLong',  acc: ['AccWitchHat'],            hatColor: '#352659', scarfColor: '#a67ce0', pitch: 1.24 },
+  { name: '老王', title: '村中長老', trait: 'elder',   cloak: '#7b5528', trim: '#d8b46e', hairColor: '#c8c4bc', skin: '#e1b08c', hair: 'HairShort', acc: ['AccBeard', 'AccHat'],     hatColor: '#4c341d', scarfColor: '#9c6e38', pitch: 0.78 },
+  { name: '阿珍', title: '守望者',   trait: 'calm',    cloak: '#284a78', trim: '#9bc4f0', hairColor: '#3b254f', skin: '#f0c6a4', hair: 'HairBun',   acc: ['AccScarf'],               hatColor: '#233b5c', scarfColor: '#c97c4b', pitch: 1.16 },
+  { name: '大雄', title: '鐵匠學徒', trait: 'bold',    cloak: '#7c3248', trim: '#e09a68', hairColor: '#9b5822', skin: '#e5b38c', hair: 'HairSpiky', acc: ['AccCap'],                 hatColor: '#4e2431', scarfColor: '#c95c5c', pitch: 0.88 },
+  { name: '小芳', title: '藥草師',   trait: 'warm',    cloak: '#3c6e3c', trim: '#c7df8d', hairColor: '#5e2220', skin: '#f2ccb0', hair: 'HairBob',   acc: ['AccHeadband'],            hatColor: '#2e512e', scarfColor: '#e0a94c', pitch: 1.28 },
+  { name: '阿杰', title: '巡林客',   trait: 'skeptic', cloak: '#4d5364', trim: '#b8c0d4', hairColor: '#2d2d34', skin: '#e6b895', hair: 'HairShort', acc: ['AccHat', 'AccScarf'],     hatColor: '#2e313d', scarfColor: '#7a3b3b', pitch: 0.90 },
+  { name: '林伯', title: '老旅商',   trait: 'witty',   cloak: '#265c66', trim: '#dfb86c', hairColor: '#b7b3ab', skin: '#dfa985', hair: 'HairShort', acc: ['AccBeard', 'AccGlasses', 'AccCap'], hatColor: '#243d44', scarfColor: '#c9974c', pitch: 0.82 },
+];
+
+const TRAIT_LINES = {
+  calm:    ['先別急著跟票，仔細看看前後矛盾的人。', '資訊還不夠多，我傾向穩健出票。', '把邏輯捋順再投，別被節奏帶跑。'],
+  sharp:   ['我一直在記票型，待會投票就能看出狼坑。', '剛才的發言藏著破綻，大家多留個心眼。', '好人要集中票權，分票只會讓狼人漁翁得利。'],
+  keen:    ['我有種不太好的預感，今晚的氣氛太安靜了。', '某幾個人的眼神一直在躲，真的沒問題嗎？', '聽完預言家和大家的表水再決定吧。'],
+  elder:   ['老夫在村裡待了這麼多年，狼人最愛混在沉默裡。', '沉住氣，年輕人，看清楚誰在刻意轉移焦點。', '這局神職很關鍵，大家保護好資訊源。'],
+  bold:    ['別囉嗦了，誰最像狼今天直接把票掛上去！', '我一張鐵好人牌，有懷疑我儘管查驗！', '躲在後面不表態的最可疑，亮明立場吧！'],
+  warm:    ['昨晚還好沒有更多人出事，我們要互相照應。', '希望大家理性討論，別冤枉了好人呀。', '我只是一張平民牌，會全力配合真預言家。'],
+  skeptic: ['嘴上說自己是好人的，往往最不能輕信。', '這場發言太工整了，反而像是提前編好的劇本。', '先別急著站邊，等兩邊都說完再判斷。'],
+  witty:   ['嘿，看誰笑得最僵硬，八成就是披著羊皮的！', '這桌氣氛比寒風還冷，我看狼人早就坐不住了。', '我就站個邊看戲——當然，該出票時我絕不手軟。'],
+};
+
+const rnd = a => a[Math.floor(Math.random() * a.length)];
+const shuffle = a => {
+  const b = [...a];
+  for (let i = b.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [b[i], b[j]] = [b[j], b[i]];
+  }
+  return b;
+};
+
+let S = { phase: 'start', mode: 'classic8', rolePref: 'random', logFilter: 'all' };
+const P = i => S.ps[i];
+const me = () => S.ps[0];
+const alive = () => S.ps.filter(p => p.alive);
+const good = p => p.role !== 'wolf';
+const nm = i => (i === 0 ? '你' : P(i).name);
+
+function say(t, c = '', opts = {}) {
+  S.log.push({
+    t, c,
+    day: S.day || 0,
+    key: !!opts.key || c === 'x' || c === 's' || c === 'n' || c === 'd' || c === 'k',
+    speaker: opts.speaker != null ? opts.speaker : null,
+    bubble: opts.bubble || null,
+    votes: opts.votes || null,
+  });
 }
 
-// ── 3D 場景（three.js + Blender 匯出的 models/village.json）──
-const ACC=[['AccScarf'],[],['AccHat'],['AccBeard','AccHat'],['AccScarf'],[],['AccScarf'],['AccHat']];
-const POS=[...Array(8)].map((_,i)=>{const a=i*Math.PI/4;return new THREE.Vector3(2.25*Math.sin(a),0,2.25*Math.cos(a))});
-const stage=document.getElementById('stage'),cv=document.getElementById('cv'),loadEl=document.getElementById('load');
-const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(45,1,0.1,200);
-cam.position.set(0,5.2,7.8);
-let ren=null;
-try{ren=new THREE.WebGLRenderer({canvas:cv,antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.shadowMap.enabled=true;ren.toneMapping=THREE.ACESFilmicToneMapping}
-catch(e){loadEl.textContent='此裝置不支援 WebGL，仍可用名牌遊玩。'}
-const ctl=new OrbitControls(cam,cv);
-Object.assign(ctl,{enablePan:false,minDistance:5,maxDistance:14,maxPolarAngle:1.35,enableDamping:true});
-ctl.target.set(0,0.9,0);
-const hemi=new THREE.HemisphereLight(0x8899ff,0x221122,0.6),sun=new THREE.DirectionalLight(0x9fb4ff,1),candle=new THREE.PointLight(0xff8a2a,8,9,1.6);
-sun.position.set(-8,12,-6);sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-12,right:12,top:12,bottom:-12});sun.shadow.mapSize.set(1024,1024);
-candle.position.set(0,1.35,0);
-scene.background=new THREE.Color(0x0b1024);scene.fog=new THREE.Fog(0x0b1024,14,42);
-const ground=new THREE.Mesh(new THREE.CircleGeometry(60,48),new THREE.MeshStandardMaterial({color:0x34482a}));
-ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;
-const orb=new THREE.Mesh(new THREE.SphereGeometry(2.4,24,16),new THREE.MeshBasicMaterial({color:0xf3ead0,fog:false}));
-orb.position.set(-14,16,-30);
-const sp=[];for(let i=0;i<700;i++){const a=Math.random()*Math.PI*2,b=Math.random()*1.3,r=90;sp.push(r*Math.cos(b)*Math.sin(a),r*Math.sin(b)+3,r*Math.cos(b)*Math.cos(a))}
-const stars=new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(sp,3)),new THREE.PointsMaterial({size:.4,color:0xffffff,fog:false,transparent:true}));
-scene.add(hemi,sun,candle,ground,orb,stars);
-const LOOK={night:{bg:0x111a3a,hemi:1,sun:1.8,sunC:0xaabbff,candle:8,star:1,orb:0xf3ead0},
- day:{bg:0x8ec5ef,hemi:1.5,sun:2.6,sunC:0xffe2b8,candle:0,star:0,orb:0xffd36b}};
-const P3=[];
-let seed=7;const rnd2=()=>(seed=(seed*16807)%2147483647)/2147483647;
-const recolor=(o,name,hex)=>o.traverse(m=>{if(m.isMesh&&m.material.name===name){m.material=m.material.clone();m.material.color.set(hex)}});
-new GLTFLoader().load('models/village.json',g=>{
- const lib=n=>{const o=g.scene.getObjectByName(n).clone(true);o.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true});return o};
- scene.add(lib('Table'));
- for(let k=0;k<11;k++){const a=k/11*Math.PI*2+.3,r=13+(k%3)*2.5,h=lib('House');h.position.set(r*Math.sin(a),0,r*Math.cos(a));h.lookAt(0,0,0);h.scale.setScalar(1+(k*7%3)*.15);scene.add(h)}
- for(let k=0;k<46;k++){const a=rnd2()*Math.PI*2,r=8+rnd2()*24,t=lib('Tree');t.position.set(r*Math.sin(a),0,r*Math.cos(a));t.scale.setScalar(.8+rnd2()*.8);t.rotation.y=rnd2()*6;scene.add(t)}
- POS.forEach((p,i)=>{
-  const root=new THREE.Group(),fig=new THREE.Group();
-  root.position.copy(p);root.lookAt(0,0,0);
-  const vil=lib('Villager');recolor(vil,'Cloak',CLOAK[i]);recolor(vil,'Hair',HAIR[i]);
-  const hp=vil.getObjectByName('HeadPivot'),acc=ACC[i].map(lib),wolf=lib('WolfHead');
-  [...acc,wolf].forEach(o=>{o.position.y-=1.12;hp.add(o)});wolf.visible=false;
-  fig.add(vil);
-  const mixer=new THREE.AnimationMixer(vil),A={};
-  g.animations.forEach(c=>A[c.name]=mixer.clipAction(c));
-  ['Vote','Die','Howl'].forEach(n=>{A[n].setLoop(THREE.LoopOnce);A[n].clampWhenFinished=true});
-  A.Idle.play();A.Idle.time=Math.random()*2;
-  const head=[vil.getObjectByName('VHead'),...acc];
-  const grave=lib('Grave');grave.position.y=-1.3;grave.rotation.y=Math.PI;
-  const ring=new THREE.Mesh(new THREE.RingGeometry(.5,.64,36),new THREE.MeshBasicMaterial({color:0xf0c46a,transparent:true,opacity:0,side:THREE.DoubleSide}));
-  ring.rotation.x=-Math.PI/2;ring.position.y=.03;
-  root.add(fig,grave,ring);root.traverse(o=>o.userData.pid=i);scene.add(root);
-  P3[i]={fig,head,wolf,grave,ring,mixer,A,alive:true,deadAt:0};
- });
- seen=S.log?S.log.length:0;lastPhase=S.phase;
- loadEl.remove();
-},x=>{loadEl.textContent=`載入 3D 模型… ${Math.round(x.loaded/1024)} KB`},()=>{loadEl.textContent='模型載入失敗，仍可用名牌遊玩。'});
-
-const want={day:false};
-function sync3d(){want.day=S.phase==='vote'||S.phase==='end';events()}
-// 依新增的紀錄與階段變化觸發 Blender 做的動作片段
-let seen=0,lastPhase='';
-const play=(i,n,dur)=>{const a=P3[i]?.A[n];if(!a)return;a.reset().fadeIn(.15).play();if(dur)setTimeout(()=>a.fadeOut(.3),dur)};
-function events(){
- if(!S.log)return;
- if(S.log.length<seen){seen=0;P3.forEach(o=>{o.mixer.stopAllAction();o.A.Idle.play();o.alive=true})}
- let d=0;const at=(ms,f)=>setTimeout(f,ms);
- S.log.slice(seen).forEach(([t,c])=>{
-  const m=t.match(/^(.+?)：/),i=m?NAMES.indexOf(m[1]):-1;
-  if(i>=0){at(d,()=>{play(i,'Talk',1600);sfx('talk')});d+=900}
-  if(t.startsWith('投票：')){sfx('drum');t.slice(3).split('、').forEach(s=>{const v=NAMES.indexOf(s.split('→')[0]);if(v>=0&&s.includes('→'))play(v,'Vote')})}
-  if(t.includes('天黑請閉眼')){at(d,()=>sfx('owl'));at(d+1200,()=>sfx('howl'));d+=1500}
-  if(t.includes('天亮了')){at(d,()=>sfx('dawn'));d+=700}
-  if(t.startsWith('查驗結果'))sfx('seer');
-  if(t.includes('解藥')||t.startsWith('你毒了'))sfx('potion');
-  if(c==='x'&&/死了|放逐/.test(t)){at(d,()=>sfx('bell'));d+=700}
-  if(t.includes('陣營勝利'))at(d,()=>sfx(S.winner==='wolf'?'wolf':'good'));
- });
- seen=S.log.length;
- if(S.phase===lastPhase)return;
- lastPhase=S.phase;
- if(S.phase==='wolf'&&me().role==='wolf')S.ps.forEach((p,i)=>{if(p.alive&&p.role==='wolf')play(i,'Howl')});
- if(S.phase==='end')S.ps.forEach((p,i)=>{if(p.alive&&(p.role==='wolf')===(S.winner==='wolf'))play(i,p.role==='wolf'?'Howl':'Cheer')});
+function speakLine(id, text, cls = '', key = false) {
+  say(`${nm(id)}：${text}`, cls, { speaker: id, bubble: text, key });
 }
-const lerp=(a,b,k)=>a+(b-a)*k,cA=new THREE.Color(),cB=new THREE.Color();
-const labels=[],v3=new THREE.Vector3();
-const clock=new THREE.Clock();
-(function loop(){
- requestAnimationFrame(loop);
- const dt=Math.min(clock.getDelta(),.1),k=Math.min(1,dt*3),t=clock.elapsedTime,L=LOOK[want.day?'day':'night'];
- scene.background.lerp(cA.set(L.bg),k);scene.fog.color.copy(scene.background);
- hemi.intensity=lerp(hemi.intensity,L.hemi,k);sun.intensity=lerp(sun.intensity,L.sun,k);sun.color.lerp(cB.set(L.sunC),k);
- candle.intensity=lerp(candle.intensity,L.candle,k)*(L.candle?.9+.1*Math.sin(t*13)*Math.sin(t*7):1);
- stars.material.opacity=lerp(stars.material.opacity,L.star,k);orb.material.color.lerp(cA.set(L.orb),k);
- if(S.ps)P3.forEach((o,i)=>{
-  const p=S.ps[i],dead=!p.alive,w=p.role==='wolf'&&(S.phase==='end'||i===0||me().role==='wolf');
-  if(dead&&o.alive){o.alive=false;o.deadAt=t;play(i,'Die')}
-  if(!dead&&!o.alive){o.alive=true;o.A.Die.stop()}
-  const buried=dead&&t-o.deadAt>1.4;
-  o.fig.position.y=lerp(o.fig.position.y,buried?-1.9:0,k*.6);
-  o.grave.position.y=lerp(o.grave.position.y,buried?0:-1.3,k*.6);
-  o.head.forEach(h=>h.visible=!w);o.wolf.visible=w;
-  const pk=pickable(p),sl=S.sel===i;
-  o.ring.material.color.set(sl?0xe0414b:0xf0c46a);
-  o.ring.material.opacity=sl?1:pk?.45+.3*Math.sin(t*4):0;
- });
- P3.forEach(o=>o.mixer.update(dt));
- ctl.update();
- if(ren){const w=stage.clientWidth,h=stage.clientHeight;if(cv.width!==Math.floor(w*ren.getPixelRatio())){ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}ren.render(scene,cam)}
- else{cam.aspect=stage.clientWidth/stage.clientHeight;cam.updateProjectionMatrix();cam.updateMatrixWorld()}
- labels.forEach((el,i)=>{
-  v3.copy(POS[i]);v3.y=S.ps&&!S.ps[i].alive?1.25:2.05;v3.project(cam);
-  el.style.visibility=v3.z<1?'':'hidden';
-  el.style.transform=`translate(${(v3.x+1)/2*stage.clientWidth}px,${(1-v3.y)/2*stage.clientHeight}px) translate(-50%,-100%)`;
- });
-})();
 
-let down=null;
-cv.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
-cv.addEventListener('pointerup',e=>{
- if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6||!S.ps)return;
- const r=cv.getBoundingClientRect(),ray=new THREE.Raycaster();
- ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},cam);
- const hit=ray.intersectObjects(scene.children,true).find(h=>h.object.userData.pid!=null&&h.object.visible);
- if(!hit)return;const i=hit.object.userData.pid;
- if(pickable(S.ps[i])){S.sel=S.sel===i?null:i;render()}
+// ── AI 懷疑度矩陣 ──
+function initSuspicion(n) {
+  return Array.from({ length: n }, (_, i) =>
+    Array.from({ length: n }, (__, j) => (i === j ? -999 : (Math.random() - 0.5) * 0.6))
+  );
+}
+
+function adjustSus(targetId, delta, filterFn = () => true) {
+  if (!S.suspicion) return;
+  S.ps.forEach(p => {
+    if (p.id === 0 || p.id === targetId || !p.alive) return;
+    if (p.role === 'wolf') return; // 狼人自有視角
+    if (filterFn(p)) S.suspicion[p.id][targetId] += delta;
+  });
+}
+
+function getAiSus(aiId, targetId) {
+  let score = S.suspicion[aiId][targetId] || 0;
+  const ai = P(aiId), tgt = P(targetId);
+  if (!tgt || !tgt.alive || aiId === targetId) return -999;
+
+  // 若 AI 本身是真預言家，優先照自己的查驗走
+  if (ai.role === 'seer' && targetId in S.checks) {
+    return S.checks[targetId] ? 100 : -80;
+  }
+  // 若 AI 本身是女巫，對自己救過的銀水大幅降低懷疑
+  if (ai.role === 'witch' && Object.values(S.savedTarget).includes(targetId)) {
+    score -= 4.5;
+  }
+  // 根據公開預言家跳牌與對跳加權
+  const seerClaims = S.claims.filter(c => c.role === 'seer');
+  const claimants = [...new Set(seerClaims.map(c => c.by))];
+  const contested = claimants.length > 1;
+  seerClaims.forEach(c => {
+    const byDeadToWolf = !P(c.by).alive && P(c.by).deathCause === 'wolf';
+    const weight = byDeadToWolf ? 5.5 : (contested ? 1.8 : 3.4);
+    if (c.t === targetId) score += c.isWolf ? weight : -weight * 0.85;
+    // 若有人與真預言家對跳且真預言家倒夜，懷疑對跳者
+    if (contested && byDeadToWolf && c.by !== targetId && claimants.includes(targetId)) {
+      score += 4.2;
+    }
+  });
+  // 女巫銀水公開
+  S.claims.filter(c => c.role === 'witch' && c.t === targetId).forEach(() => { score -= 2.4; });
+  // 獵人亮牌威懾
+  S.claims.filter(c => c.role === 'hunter' && c.by === targetId).forEach(() => { score -= 1.6; });
+  return score;
+}
+
+function topSuspectFor(aiId, candidates) {
+  const list = candidates.filter(p => p.id !== aiId && p.alive);
+  if (!list.length) return null;
+  let best = list[0], bestS = -Infinity;
+  list.forEach(p => {
+    const sc = getAiSus(aiId, p.id) + (Math.random() - 0.5) * 0.9;
+    if (sc > bestS) { bestS = sc; best = p; }
+  });
+  return best;
+}
+
+// ── 開局與發牌 ──
+function start(modeOverride, prefOverride) {
+  const modeKey = modeOverride || S.mode || 'classic8';
+  const mode = MODES[modeKey] || MODES.classic8;
+  const pref = prefOverride !== undefined ? prefOverride : (S.rolePref || 'random');
+  let roles = shuffle(mode.roles);
+
+  // 若玩家選擇指定體驗角色，且此模式含該角色，則交換到 0 號位
+  if (pref && pref !== 'random') {
+    const idx = roles.indexOf(pref);
+    if (idx > 0) [roles[0], roles[idx]] = [roles[idx], roles[0]];
+  }
+
+  const n = roles.length;
+  S = {
+    phase: '',
+    mode: modeKey,
+    rolePref: pref,
+    logFilter: S.logFilter || 'all',
+    day: 1,
+    ps: roles.map((r, i) => ({
+      id: i,
+      name: CHARS[i].name,
+      title: CHARS[i].title,
+      trait: CHARS[i].trait,
+      role: r,
+      alive: true,
+      deathCause: null,
+      deathDay: null,
+    })),
+    log: [],
+    checks: {},
+    announcedChecks: {},
+    pot: { save: 1, poison: 1 },
+    savedTarget: {},
+    kill: null,
+    poisonT: null,
+    wolfSuggest: null,
+    claims: [],
+    publicSus: [],
+    suspicion: initSuspicion(n),
+    pkList: [],
+    hunterQueue: null,
+    spokeToday: false,
+    speechMode: 'none',
+    sel: null,
+    lastVotes: {},
+    voteLog: [],
+    winner: null,
+    nightDeaths: [],
+  };
+
+  say(`新局開始：${mode.label}（${mode.summary}）`, 'k', { key: true });
+  say(`你的身份是【${ROLES[me().role].icon} ${ROLES[me().role].name}】——${ROLES[me().role].desc}`, 's', { key: true });
+  if (me().role === 'wolf') {
+    const mates = S.ps.filter(p => p.id !== 0 && p.role === 'wolf').map(p => p.name);
+    say(`你的狼隊友是：${mates.join('、')}`, 's', { key: true });
+  }
+  night();
+}
+
+// ── 夜晚流程：狼人 → 預言家 → 女巫 → 天亮 ──
+function night() {
+  S.kill = null;
+  S.poisonT = null;
+  S.sel = null;
+  S.pkList = [];
+  S.lastVotes = {};
+  S.spokeToday = false;
+  S.speechMode = 'none';
+  S.wolfSuggest = null;
+  S.nightDeaths = [];
+
+  say(`── 第 ${S.day} 夜 · 天黑請閉眼 ──`, 'n', { key: true });
+  S.phase = 'wolf';
+
+  const wolvesAlive = alive().filter(p => p.role === 'wolf');
+  if (me().alive && me().role === 'wolf') {
+    const mate = wolvesAlive.find(p => p.id !== 0);
+    const sug = pickWolfTarget(true);
+    S.wolfSuggest = sug;
+    if (mate && sug != null) {
+      say(`（狼隊密語）${mate.name} 建議今晚襲擊【${nm(sug)}】。`, 's', { key: true });
+    }
+    return;
+  }
+  S.kill = pickWolfTarget(false);
+  toSeer();
+}
+
+function pickWolfTarget(excludePlayer) {
+  const goods = alive().filter(p => good(p) && (!excludePlayer || p.id !== 0));
+  if (!goods.length) return null;
+  // 優先刀跳出來的真預言家、女巫、或被發金水的核心好人
+  const claimedSeer = S.claims.find(c => c.role === 'seer' && P(c.by).alive && good(P(c.by)));
+  if (claimedSeer && Math.random() < 0.78) return claimedSeer.by;
+  const claimedWitch = S.claims.find(c => c.role === 'witch' && P(c.by).alive && good(P(c.by)));
+  if (claimedWitch && Math.random() < 0.72) return claimedWitch.by;
+  const goldWater = S.claims.find(c => c.role === 'seer' && !c.isWolf && P(c.t).alive && good(P(c.t)));
+  if (goldWater && Math.random() < 0.55) return goldWater.t;
+  // 避免無故刀亮牌獵人
+  const hunterClaimed = new Set(S.claims.filter(c => c.role === 'hunter').map(c => c.by));
+  const safeGoods = goods.filter(p => !hunterClaimed.has(p.id));
+  const pool = safeGoods.length ? safeGoods : goods;
+  return rnd(pool).id;
+}
+
+function toSeer() {
+  S.phase = 'seer';
+  S.sel = null;
+  const seer = S.ps.find(p => p.role === 'seer');
+  if (!seer) return toWitch();
+  if (seer.alive && seer.id === 0) return;
+  if (seer.alive) {
+    const pool = alive().filter(p => p.id !== seer.id && !(p.id in S.checks));
+    if (pool.length) {
+      // AI 預言家優先查驗還沒被驗過、懷疑度最高的人
+      const pick = topSuspectFor(seer.id, pool) || rnd(pool);
+      S.checks[pick.id] = pick.role === 'wolf';
+    }
+  }
+  toWitch();
+}
+
+function canWitchSelfSave() {
+  return S.day === 1;
+}
+
+function canPlayerWitchSave() {
+  if (!S.pot.save || S.kill == null) return false;
+  if (S.kill === 0 && !canWitchSelfSave()) return false;
+  return true;
+}
+
+function toWitch() {
+  S.phase = 'witch';
+  S.sel = null;
+  const witch = S.ps.find(p => p.role === 'witch');
+  if (!witch) return dawn();
+  if (witch.alive && witch.id === 0) return;
+
+  if (witch.alive) {
+    const canSaveTarget = S.pot.save && S.kill != null && (S.kill !== witch.id || canWitchSelfSave());
+    // AI 女巫首夜高機率救人；次夜視對方是否關鍵神職決定
+    const victimClaimedSeer = S.kill != null && S.claims.some(c => c.role === 'seer' && c.by === S.kill);
+    if (canSaveTarget && (S.day === 1 ? Math.random() < 0.82 : (victimClaimedSeer || Math.random() < 0.45))) {
+      S.pot.save = 0;
+      S.savedTarget[S.day] = S.kill;
+      S.kill = null;
+    } else if (S.pot.poison && S.day >= 2) {
+      const pool = alive().filter(p => p.id !== witch.id && !Object.values(S.savedTarget).includes(p.id));
+      const suspect = topSuspectFor(witch.id, pool);
+      if (suspect && getAiSus(witch.id, suspect.id) > 2.4 && Math.random() < 0.72) {
+        S.poisonT = suspect.id;
+        S.pot.poison = 0;
+      }
+    }
+  }
+  dawn();
+}
+
+function dawn() {
+  const deadIds = [...new Set([S.kill, S.poisonT].filter(x => x != null))];
+  S.nightDeaths = deadIds;
+  say(`── 第 ${S.day} 天 · 天亮了 ──`, 'd', { key: true });
+
+  if (!deadIds.length) {
+    say('昨晚是平安夜，無人出局。', 'd', { key: true });
+  } else {
+    // 打亂雙死公告順序，不洩露誰是刀死誰是毒死
+    shuffle(deadIds).forEach(i => {
+      const p = P(i);
+      p.alive = false;
+      p.deathDay = S.day;
+      p.deathCause = (i === S.kill && i === S.poisonT) ? 'both' : (i === S.poisonT ? 'poison' : 'wolf');
+      say(`${nm(i)} 昨晚倒下了。`, 'x', { key: true });
+    });
+
+    // 首夜死亡有遺言
+    if (S.day === 1) {
+      deadIds.forEach(i => {
+        if (i !== 0) leaveLastWords(i, 'night');
+      });
+    }
+
+    // 檢查是否有獵人因狼刀出局（被毒殺不能開槍！）
+    const wolfKilledHunter = deadIds.find(i => P(i).role === 'hunter' && P(i).deathCause === 'wolf');
+    if (wolfKilledHunter != null && alive().length > 1) {
+      return triggerHunter(wolfKilledHunter, 'speak');
+    }
+    const poisonedHunter = deadIds.find(i => P(i).role === 'hunter' && P(i).deathCause === 'poison');
+    if (poisonedHunter != null && poisonedHunter === 0) {
+      say('你遭到女巫毒殺，獵槍無法擊發！', 'x', { key: true });
+    }
+  }
+  afterDawn();
+}
+
+function afterDawn() {
+  if (win()) return;
+  runAiSpeeches();
+  S.phase = me().alive ? 'speak' : 'vote';
+  S.sel = null;
+}
+
+// ── 獵人開槍階段 ──
+function triggerHunter(hunterId, nextPhase) {
+  if (hunterId === 0) {
+    S.hunterQueue = { id: 0, nextPhase };
+    S.phase = 'hunter';
+    S.sel = null;
+    say('【獵人發動技能】你倒下前舉起獵槍！請選擇一名存活玩家帶走，或選擇壓槍。', 'k', { key: true });
+    return;
+  }
+  // AI 獵人開槍
+  const target = topSuspectFor(hunterId, alive());
+  if (target) {
+    target.alive = false;
+    target.deathCause = 'hunter';
+    target.deathDay = S.day;
+    speakLine(hunterId, `我是獵人！走之前我帶走 ${nm(target.id)}！`, 'x', true);
+    say(`💥 獵人 ${nm(hunterId)} 開槍帶走了 ${nm(target.id)}！`, 'x', { key: true });
+  } else {
+    say(`獵人 ${nm(hunterId)} 選擇壓槍，未帶走任何人。`, 'd', { key: true });
+  }
+  if (win()) return;
+  if (nextPhase === 'speak') afterDawn();
+  else { S.day++; night(); }
+}
+
+// ── 遺言系統 ──
+function leaveLastWords(id, reason) {
+  const p = P(id);
+  if (p.role === 'seer') {
+    const unrep = Object.keys(S.checks).map(Number).find(k => !S.announcedChecks[k] && P(k).alive);
+    if (unrep != null) {
+      S.announcedChecks[unrep] = true;
+      S.claims.push({ by: id, role: 'seer', t: unrep, isWolf: !!S.checks[unrep], day: S.day, kind: 'check' });
+      const res = S.checks[unrep] ? '狼人（查殺）' : '好人（金水）';
+      speakLine(id, `【遺言】我是真預言家！我查驗過 ${nm(unrep)}，他是${res}，好人別投錯！`, 'k', true);
+      adjustSus(unrep, S.checks[unrep] ? 5.0 : -4.2);
+      return;
+    }
+    speakLine(id, '【遺言】我是預言家，前面報的查驗都是真的，大家照著走！', 'k', true);
+    return;
+  }
+  if (p.role === 'witch') {
+    const saved = Object.values(S.savedTarget).find(k => P(k) && P(k).alive);
+    if (saved != null) {
+      S.claims.push({ by: id, role: 'witch', t: saved, isWolf: false, day: S.day, kind: 'silver' });
+      speakLine(id, `【遺言】我是女巫，${nm(saved)} 是我用解藥救下來的銀水，可以信任！`, 'k', true);
+      adjustSus(saved, -3.5);
+      return;
+    }
+  }
+  if (p.role === 'wolf') {
+    const goods = alive().filter(good);
+    if (goods.length) {
+      const scapegoat = rnd(goods);
+      speakLine(id, `【遺言】我真是好人啊…我看 ${nm(scapegoat.id)} 才最像狼，小心他！`, '', false);
+      return;
+    }
+  }
+  const top = topSuspectFor(id, alive());
+  if (top) {
+    speakLine(id, `【遺言】我是好人，如果我出局了，請大家重點盯緊 ${nm(top.id)}！`, '', false);
+    adjustSus(top.id, 1.2);
+  } else {
+    speakLine(id, reason === 'night' ? '【遺言】沒想到首夜就倒了，祝好人順利贏下這局！' : '【遺言】你們投錯好人了，加油找出真狼吧！', '', false);
+  }
+}
+
+// ── 白天 AI 發言（動態上下文推理）──
+function runAiSpeeches() {
+  const spoken = new Set();
+
+  // 1. 存活 AI 預言家報查驗（金水或查殺都會報！）
+  const seer = S.ps.find(p => p.role === 'seer');
+  if (seer && seer.alive && seer.id !== 0) {
+    const uncheckedReport = Object.keys(S.checks).map(Number).filter(i => !S.announcedChecks[i] && P(i).alive);
+    // 優先報查殺，其次報金水
+    const wolfFound = uncheckedReport.find(i => S.checks[i]);
+    const targetId = wolfFound != null ? wolfFound : uncheckedReport[0];
+    if (targetId != null) {
+      const isWolf = !!S.checks[targetId];
+      S.announcedChecks[targetId] = true;
+      S.claims.push({ by: seer.id, role: 'seer', t: targetId, isWolf, day: S.day, kind: 'check' });
+      const msg = isWolf
+        ? `我是預言家！昨晚查驗 ${nm(targetId)} 是狼人（查殺），今天全票出他！`
+        : `我是預言家！昨晚查驗 ${nm(targetId)} 是好人（金水），請大家信我！`;
+      speakLine(seer.id, msg, 'k', true);
+      spoken.add(seer.id);
+      adjustSus(targetId, isWolf ? 3.8 : -2.8);
+
+      // AI 狼人視情況悍跳對跳（若場上還沒有狼悍跳過）
+      const wolfAlreadyClaimed = S.claims.some(c => c.role === 'seer' && P(c.by).role === 'wolf');
+      const fakeWolves = alive().filter(p => p.role === 'wolf' && p.id !== 0 && !spoken.has(p.id));
+      if (!wolfAlreadyClaimed && fakeWolves.length && (isWolf || Math.random() < 0.55)) {
+        const fw = rnd(fakeWolves);
+        const fakeTargets = alive().filter(p => good(p) && p.id !== seer.id);
+        if (fakeTargets.length) {
+          const ft = rnd(fakeTargets);
+          const fakeIsWolf = Math.random() < 0.72;
+          S.claims.push({ by: fw.id, role: 'seer', t: ft.id, isWolf: fakeIsWolf, day: S.day, kind: 'check' });
+          const fmsg = fakeIsWolf
+            ? `${seer.name} 才是悍跳狼！我才是真預言家，昨晚驗出 ${nm(ft.id)} 是查殺！`
+            : `別聽 ${seer.name} 亂帶節奏，我才是真預言家，我給 ${nm(ft.id)} 發金水！`;
+          speakLine(fw.id, fmsg, 'k', true);
+          spoken.add(fw.id);
+          adjustSus(ft.id, fakeIsWolf ? 2.2 : -1.5);
+        }
+      }
+    }
+  }
+
+  // 2. 存活 AI 女巫報銀水（若救過的人還活著且尚未公布，或被踩）
+  const witch = S.ps.find(p => p.role === 'witch');
+  if (witch && witch.alive && witch.id !== 0 && !spoken.has(witch.id)) {
+    const savedId = S.savedTarget[S.day];
+    if (savedId != null && P(savedId).alive && savedId !== witch.id && Math.random() < 0.55) {
+      S.claims.push({ by: witch.id, role: 'witch', t: savedId, isWolf: false, day: S.day, kind: 'silver' });
+      speakLine(witch.id, `我是女巫，昨晚我用解藥救了 ${nm(savedId)}（銀水），他應該是好人。`, 'k', true);
+      spoken.add(witch.id);
+      adjustSus(savedId, -2.6);
+    }
+  }
+
+  // 3. 其他存活 AI 村民/狼人發表有根據的發言（2~3 位）
+  const others = shuffle(alive().filter(p => p.id !== 0 && !spoken.has(p.id))).slice(0, 3);
+  others.forEach(p => {
+    spoken.add(p.id);
+    if (p.role === 'wolf') {
+      const seerClaim = S.claims.find(c => c.role === 'seer' && P(c.by).alive && good(P(c.by)));
+      if (seerClaim && Math.random() < 0.65) {
+        speakLine(p.id, `我覺得 ${nm(seerClaim.by)} 的預言家發言有點假，大家別盲從。`);
+        adjustSus(seerClaim.by, 1.0);
+        return;
+      }
+      const goods = alive().filter(good);
+      if (goods.length && Math.random() < 0.6) {
+        const tg = rnd(goods);
+        speakLine(p.id, `我聽下來覺得 ${nm(tg.id)} 最可疑，今天我傾向投他。`);
+        adjustSus(tg.id, 0.9);
+        return;
+      }
+    } else {
+      const sus = topSuspectFor(p.id, alive());
+      if (sus && getAiSus(p.id, sus.id) > 1.8) {
+        const phrases = [
+          `綜合目前資訊，我最懷疑 ${nm(sus.id)}，這輪我準備投給他。`,
+          `大家注意 ${nm(sus.id)}，他這輪的立場非常可疑！`,
+          `我站邊目前較可信的資訊，建議今天先出 ${nm(sus.id)}。`,
+        ];
+        speakLine(p.id, rnd(phrases));
+        adjustSus(sus.id, 0.6);
+        return;
+      }
+    }
+    const pool = TRAIT_LINES[p.trait] || TRAIT_LINES.calm;
+    speakLine(p.id, rnd(pool));
+  });
+}
+
+// ── 玩家白天發言互動 ──
+function playerSpeakSeer(targetId) {
+  const isWolf = !!S.checks[targetId];
+  S.announcedChecks[targetId] = true;
+  S.claims.push({ by: 0, role: 'seer', t: targetId, isWolf, day: S.day, kind: 'check' });
+  const msg = isWolf
+    ? `我是預言家！昨晚查驗 ${nm(targetId)} 是狼人（查殺），請大家跟我出他！`
+    : `我是預言家！昨晚查驗 ${nm(targetId)} 是好人（金水），大家可以保他！`;
+  speakLine(0, msg, 'k', true);
+  adjustSus(targetId, isWolf ? 4.2 : -3.4);
+
+  // 若你是真預言家，存活的 AI 狼人可能跳出來跟你對跳！
+  const wolfAlreadyClaimed = S.claims.some(c => c.role === 'seer' && P(c.by).role === 'wolf');
+  const fakeWolves = alive().filter(p => p.role === 'wolf' && p.id !== 0);
+  if (!wolfAlreadyClaimed && fakeWolves.length && Math.random() < 0.65) {
+    const fw = rnd(fakeWolves);
+    const goodPool = alive().filter(p => good(p) && p.id !== 0);
+    const ft = rnd(goodPool.length ? goodPool : alive().filter(p => p.id !== fw.id));
+    if (ft) {
+      S.claims.push({ by: fw.id, role: 'seer', t: ft.id, isWolf: true, day: S.day, kind: 'check' });
+      speakLine(fw.id, `別信你！我才是真預言家，昨晚驗出 ${nm(ft.id)} 是查殺，你才是悍跳狼！`, 'k', true);
+      adjustSus(0, 1.8);
+      adjustSus(ft.id, 2.0);
+    }
+  }
+  finishPlayerSpeech();
+}
+
+function playerSpeakWitchSilver() {
+  const saved = Object.values(S.savedTarget).reverse().find(id => P(id) && P(id).alive && id !== 0);
+  if (saved == null) return;
+  S.claims.push({ by: 0, role: 'witch', t: saved, isWolf: false, day: S.day, kind: 'silver' });
+  speakLine(0, `我是女巫，我用解藥救過 ${nm(saved)}（銀水），請大家先不要投他！`, 'k', true);
+  adjustSus(saved, -3.2);
+  finishPlayerSpeech();
+}
+
+function playerSpeakHunter() {
+  S.claims.push({ by: 0, role: 'hunter', t: 0, isWolf: false, day: S.day, kind: 'claim' });
+  speakLine(0, '我明牌告訴大家，我是獵人！狼人少來惹我，好人別亂推我！', 'k', true);
+  adjustSus(0, -2.5);
+  finishPlayerSpeech();
+}
+
+function playerSpeakFakeSeer(targetId, fakeIsWolf) {
+  S.claims.push({ by: 0, role: 'seer', t: targetId, isWolf: fakeIsWolf, day: S.day, kind: 'check' });
+  const msg = fakeIsWolf
+    ? `我是預言家！昨晚查驗 ${nm(targetId)} 是狼人（查殺），今天把他投出去！`
+    : `我是預言家！昨晚查驗 ${nm(targetId)} 是好人（金水），請大家信任我！`;
+  speakLine(0, msg, 'k', true);
+  adjustSus(targetId, fakeIsWolf ? 3.2 : -2.4);
+  finishPlayerSpeech();
+}
+
+function playerSpeakAccuse(targetId) {
+  S.publicSus.push({ by: 0, t: targetId, dir: 1, day: S.day });
+  speakLine(0, `我覺得 ${nm(targetId)} 的發言和立場最可疑，建議大家今天重點關注他！`);
+  adjustSus(targetId, 1.9);
+  finishPlayerSpeech();
+}
+
+function playerSpeakDefend(targetId) {
+  S.publicSus.push({ by: 0, t: targetId, dir: -1, day: S.day });
+  speakLine(0, `我聽起來覺得 ${nm(targetId)} 像是好人，今天建議先保他。`);
+  adjustSus(targetId, -1.6);
+  finishPlayerSpeech();
+}
+
+function finishPlayerSpeech() {
+  S.spokeToday = true;
+  S.speechMode = 'none';
+  S.phase = 'vote';
+  S.sel = null;
+}
+
+// ── 投票與平票 PK ──
+function castVote(mine, isPk = false) {
+  const al = alive();
+  const candidates = isPk ? S.pkList.map(P).filter(p => p.alive) : al;
+  const tally = {};
+  const voteDetails = {};
+  const lines = [];
+
+  // 狼隊協同集火目標
+  const wolfGoal = (() => {
+    const goodCands = candidates.filter(good);
+    if (!goodCands.length) return candidates[0] ? candidates[0].id : null;
+    const seerThreat = goodCands.find(p => S.claims.some(c => c.role === 'seer' && c.by === p.id));
+    if (seerThreat) return seerThreat.id;
+    // 或跟投已被懷疑最高的好人
+    let best = goodCands[0], maxS = -Infinity;
+    goodCands.forEach(g => {
+      const avg = al.filter(a => good(a) && a.id !== 0 && a.id !== g.id).reduce((s, a) => s + getAiSus(a.id, g.id), 0);
+      if (avg > maxS) { maxS = avg; best = g; }
+    });
+    return best.id;
+  })();
+
+  al.forEach(p => {
+    let t = null;
+    if (p.id === 0) {
+      t = mine;
+    } else if (isPk && S.pkList.includes(p.id)) {
+      // 平票當事人互投對手
+      const rivals = candidates.filter(c => c.id !== p.id);
+      t = rivals.length ? rnd(rivals).id : null;
+    } else if (p.role === 'wolf') {
+      t = wolfGoal;
+    } else {
+      const pool = candidates.filter(c => c.id !== p.id);
+      const pick = topSuspectFor(p.id, pool);
+      t = pick ? pick.id : null;
+    }
+
+    if (t == null) {
+      lines.push(`${nm(p.id)} 棄票`);
+    } else {
+      tally[t] = (tally[t] || 0) + 1;
+      (voteDetails[t] ||= []).push(p.id);
+      lines.push(`${nm(p.id)}→${nm(t)}`);
+    }
+  });
+
+  S.lastVotes = tally;
+  say(`${isPk ? 'PK 投票' : '投票'}：${lines.join('、')}`, '', { key: true, votes: voteDetails });
+
+  const vals = Object.values(tally);
+  const max = vals.length ? Math.max(...vals) : 0;
+  const top = max > 0 ? Object.keys(tally).map(Number).filter(k => tally[k] === max) : [];
+
+  if (!top.length) {
+    say('全員棄票，今天無人放逐。', 'd', { key: true });
+    S.day++;
+    return night();
+  }
+
+  if (top.length > 1) {
+    if (!isPk) {
+      // 進入平票 PK 輪！
+      S.pkList = top;
+      S.phase = 'pk';
+      S.sel = null;
+      say(`⚖️ ${top.map(nm).join('、')} 同得 ${max} 票，進入平票 PK 辯論！`, 'k', { key: true });
+      top.forEach(id => {
+        if (id !== 0) {
+          const p = P(id);
+          const defense = p.role === 'seer' ? '我是真預言家，出我就崩盤了！'
+            : p.role === 'witch' ? '我是神職女巫，千萬別投錯我！'
+            : p.role === 'hunter' ? '我是帶槍獵人，出我我直接開槍！'
+            : '我真的是好人，請大家改票出另一位！';
+          speakLine(id, `【PK 辯論】${defense}`, '', false);
+        }
+      });
+      return;
+    }
+    say(`二次平票（${top.map(nm).join('、')} 各 ${max} 票），今日無人放逐。`, 'd', { key: true });
+    S.pkList = [];
+    S.day++;
+    return night();
+  }
+
+  // 唯一最高票 → 放逐！
+  const outId = top[0];
+  const outP = P(outId);
+  outP.alive = false;
+  outP.deathCause = 'vote';
+  outP.deathDay = S.day;
+  S.pkList = [];
+  say(`${nm(outId)} 被投票放逐（${max} 票）。`, 'x', { key: true });
+
+  // 根據放逐結果修正 AI 懷疑（若放逐者出局，檢視其與誰對立）
+  if (outId !== 0) leaveLastWords(outId, 'vote');
+
+  // 若放逐者是獵人 → 觸發獵人開槍！
+  if (outP.role === 'hunter' && alive().length > 1) {
+    return triggerHunter(outId, 'night');
+  }
+
+  if (win()) return;
+  S.day++;
+  night();
+}
+
+function win() {
+  const w = alive().filter(p => p.role === 'wolf').length;
+  const g = alive().length - w;
+  if (w > 0 && w < g) return false;
+  S.phase = 'end';
+  S.winner = w > 0 ? 'wolf' : 'good';
+  say(
+    w > 0 ? '🐺 狼人人數已不低於好人，掌控村莊，狼人陣營勝利！' : '✨ 狼人全數出局，村莊重歸平靜，好人陣營勝利！',
+    'x',
+    { key: true }
+  );
+  return true;
+}
+
+// ── 可選目標判定與標籤 ──
+function pickable(p) {
+  if (!S.ps || !p.alive) return false;
+  if (S.phase === 'hunter') return S.hunterQueue && S.hunterQueue.id === 0 && p.id !== 0;
+  if (!me().alive) return false;
+  if (S.phase === 'wolf') return true; // 狼人可刀好人（亦可自刀戰術）
+  if (S.phase === 'seer') return p.id !== 0 && !(p.id in S.checks);
+  if (S.phase === 'witch') return p.id !== 0 && !!S.pot.poison;
+  if (S.phase === 'speak') return p.id !== 0;
+  if (S.phase === 'vote') return p.id !== 0;
+  if (S.phase === 'pk') return S.pkList.includes(p.id) && p.id !== 0;
+  return false;
+}
+
+function tag(p) {
+  const tags = [];
+  if (S.phase === 'end') {
+    const r = ROLES[p.role];
+    tags.push(`<em class="${p.role === 'wolf' ? 'w' : 'g'}">${r.icon} ${r.name}</em>`);
+  } else {
+    if (p.id === 0) {
+      const r = ROLES[p.role];
+      tags.push(`<em class="${p.role === 'wolf' ? 'w' : 'g'}">${r.icon} ${r.name}</em>`);
+    }
+    if (me().role === 'wolf' && p.role === 'wolf' && p.id !== 0) {
+      tags.push('<em class="w">🐺 狼隊友</em>');
+    }
+    if (me().role === 'seer' && p.id in S.checks) {
+      tags.push(S.checks[p.id] ? '<em class="w">查殺</em>' : '<em class="g">金水</em>');
+    }
+    if (me().role === 'witch' && Object.values(S.savedTarget).includes(p.id) && p.id !== 0) {
+      tags.push('<em class="g">銀水</em>');
+    }
+    // 公開跳牌標記
+    const claimedSeer = S.claims.some(c => c.role === 'seer' && c.by === p.id);
+    if (claimedSeer && p.id !== 0) tags.push('<em class="c">跳預</em>');
+    const claimedWitch = S.claims.some(c => c.role === 'witch' && c.by === p.id);
+    if (claimedWitch && p.id !== 0) tags.push('<em class="c">跳女巫</em>');
+    const claimedHunter = S.claims.some(c => c.role === 'hunter' && c.by === p.id);
+    if (claimedHunter && p.id !== 0) tags.push('<em class="c">亮獵</em>');
+  }
+  if (S.phase === 'pk' && S.pkList.includes(p.id)) {
+    tags.push('<em class="w">PK</em>');
+  }
+  if (S.lastVotes && S.lastVotes[p.id]) {
+    tags.push(`<em class="v">${S.lastVotes[p.id]}票</em>`);
+  }
+  return tags.length ? `<span class="tags">${tags.join('')}</span>` : '';
+}
+
+// ── 面板 HTML 產生器 ──
+const btn = (a, t, dis, cls = '', data = '') =>
+  `<button class="b${cls ? ' ' + cls : ''}" data-a="${a}"${data}${dis ? ' disabled' : ''}>${t}</button>`;
+
+function panel() {
+  const s = S.sel;
+  const sn = s != null && S.ps ? P(s).name : '';
+
+  if (S.phase === 'start') {
+    const modeOpts = Object.values(MODES).map(m =>
+      `<button class="chip${S.mode === m.id ? ' on' : ''}" data-mode="${m.id}"><strong>${m.short}</strong><small>${m.summary}</small></button>`
+    ).join('');
+    const prefList = [
+      ['random', '🎲 隨機身份'],
+      ['wolf', '🐺 狼人'],
+      ['seer', '🔮 預言家'],
+      ['witch', '🧪 女巫'],
+      ...(MODES[S.mode].roles.includes('hunter') ? [['hunter', '🏹 獵人']] : []),
+      ['vil', '🛡️ 村民'],
+    ];
+    const prefOpts = prefList.map(([k, lbl]) =>
+      `<button class="pill${S.rolePref === k ? ' on' : ''}" data-pref="${k}">${lbl}</button>`
+    ).join('');
+
+    return `
+      <div class="phead"><span class="badge night">🌙 月下村莊</span><h2>準備入座</h2></div>
+      <p>選擇板子與偏好身份。夜晚依序：狼人襲擊 → 預言家查驗 → 女巫用藥；白天發言推理、平票 PK 放逐。</p>
+      <div class="grp"><label>遊戲板子</label><div class="chips">${modeOpts}</div></div>
+      <div class="grp"><label>體驗身份</label><div class="pills">${prefOpts}</div></div>
+      <div class="btns">${btn('start', '⚔️ 開始遊戲', false, 'primary')}</div>`;
+  }
+
+  if (S.phase === 'wolf') {
+    const warnSelf = s != null && P(s).role === 'wolf' ? '（⚠️ 自刀／刀隊友戰術）' : '';
+    const sugHint = S.wolfSuggest != null ? `隊友建議：<b>${nm(S.wolfSuggest)}</b>。` : '';
+    return `
+      <div class="phead"><span class="badge red">🐺 狼人睜眼</span><h2>選擇今晚的獵物</h2></div>
+      <p>${sugHint}點選 3D 人物或名牌決定襲擊目標。${s != null ? `<br>已選目標：<b>${sn}</b>${warnSelf}` : ''}</p>
+      <div class="btns">${btn('kill', '🩸 確認襲擊', s == null, 'primary')}</div>`;
+  }
+
+  if (S.phase === 'seer') {
+    const anyLeft = S.ps.some(pickable);
+    return `
+      <div class="phead"><span class="badge seer">🔮 預言家睜眼</span><h2>查驗一名玩家</h2></div>
+      <p>選擇一位尚未查驗的存活玩家，窺探其真實陣營。${s != null ? `<br>查驗目標：<b>${sn}</b>` : ''}</p>
+      <div class="btns">
+        ${btn('check', '✨ 開始查驗', s == null, 'primary')}
+        ${anyLeft ? '' : btn('skip', '全都驗過了，略過', false, 'alt')}
+      </div>`;
+  }
+
+  if (S.phase === 'witch') {
+    const canSeeVictim = !!S.pot.save;
+    const selfBlocked = S.kill === 0 && !canWitchSelfSave();
+    const victimText = !canSeeVictim
+      ? '解藥已用盡，無法得知今晚誰被襲擊。'
+      : S.kill != null
+        ? `今晚 <b>${nm(S.kill)}</b> 遭到狼人襲擊！${selfBlocked ? '（次夜起不可自救）' : (S.kill === 0 ? '（首夜可自救）' : '')}`
+        : '今晚無人遭到狼人襲擊。';
+    return `
+      <div class="phead"><span class="badge witch">🧪 女巫睜眼</span><h2>調和魔藥</h2></div>
+      <p>${victimText}<br>每夜限用一瓶藥。${S.pot.poison ? '若要使用毒藥，請先點選目標。' : '毒藥已用盡。'}${s != null ? `<br>毒藥目標：<b>${sn}</b>` : ''}</p>
+      <div class="btns">
+        ${btn('save', `💚 用解藥救人 (${S.pot.save})`, !canPlayerWitchSave(), 'good')}
+        ${btn('poison', `☠️ 用毒藥 (${S.pot.poison})`, !(S.pot.poison && s != null), 'primary')}
+        ${btn('pass', '不用藥，天亮', false, 'alt')}
+      </div>`;
+  }
+
+  if (S.phase === 'hunter') {
+    return `
+      <div class="phead"><span class="badge red">🏹 獵人開槍</span><h2>臨終反擊！</h2></div>
+      <p>你在出局前扣下板機！選擇一名存活玩家帶走，或選擇壓槍不出手。${s != null ? `<br>瞄準目標：<b>${sn}</b>` : ''}</p>
+      <div class="btns">
+        ${btn('shoot', '💥 開槍帶走', s == null, 'primary')}
+        ${btn('holdFire', '壓槍不開', false, 'alt')}
+      </div>`;
+  }
+
+  if (S.phase === 'speak') {
+    const unrepChecks = me().role === 'seer'
+      ? Object.keys(S.checks).map(Number).filter(i => !S.announcedChecks[i] && P(i).alive)
+      : [];
+    const savedAlive = me().role === 'witch'
+      ? Object.values(S.savedTarget).reverse().find(id => P(id) && P(id).alive && id !== 0)
+      : null;
+    const alreadySilver = savedAlive != null && S.claims.some(c => c.by === 0 && c.role === 'witch' && c.t === savedAlive);
+    const alreadyHunter = S.claims.some(c => c.by === 0 && c.role === 'hunter');
+
+    const roleBtns = [];
+    unrepChecks.forEach(id => {
+      const label = S.checks[id] ? `🔮 報查殺：${nm(id)}` : `🔮 發金水：${nm(id)}`;
+      roleBtns.push(btn('speakSeer', label, false, S.checks[id] ? 'primary' : 'good', ` data-t="${id}"`));
+    });
+    if (savedAlive != null && !alreadySilver) {
+      roleBtns.push(btn('speakSilver', `🧪 報銀水：${nm(savedAlive)}`, false, 'good'));
+    }
+    if (me().role === 'hunter' && !alreadyHunter) {
+      roleBtns.push(btn('speakHunter', '🏹 亮獵人牌威懾', false, 'alt'));
+    }
+    if (me().role === 'wolf') {
+      roleBtns.push(btn('fakeKill', `🎭 悍跳發查殺${sn ? '：' + sn : ''}`, s == null, 'alt'));
+      roleBtns.push(btn('fakeGold', `🎭 悍跳發金水${sn ? '：' + sn : ''}`, s == null, 'alt'));
+    }
+
+    return `
+      <div class="phead"><span class="badge day">☀️ 第 ${S.day} 天 · 發言階段</span><h2>輪到你表水發言</h2></div>
+      <p>點選一名玩家後可「懷疑踩人」或「力保認好」，AI 會依你的發言即時調整推理！${s != null ? `<br>目前指定對象：<b>${sn}</b>` : ''}</p>
+      <div class="btns">
+        ${roleBtns.join('')}
+        ${btn('accuse', `👉 懷疑踩人${sn ? '：' + sn : ''}`, s == null, 'alt')}
+        ${btn('defend', `🤝 力保好人${sn ? '：' + sn : ''}`, s == null, 'alt')}
+        ${btn('toVote', '表水過麥 → 進入投票', false, 'primary')}
+      </div>`;
+  }
+
+  if (S.phase === 'vote' || S.phase === 'pk') {
+    const isPk = S.phase === 'pk';
+    if (!me().alive) {
+      return `
+        <div class="phead"><span class="badge day">${isPk ? '⚖️ 平票 PK' : '☀️ 白天投票'}</span><h2>觀戰中</h2></div>
+        <p>你已出局，可持續觀察場上推理與投票結果。</p>
+        <div class="btns">${btn(isPk ? 'watchPk' : 'watch', '▶ 看下一輪', false, 'primary')}</div>`;
+    }
+    const pkHint = isPk ? `平票候選人：<b>${S.pkList.map(nm).join('、')}</b>。只能投給其中一人！` : '綜合發言與票型，選出你認為最像狼人的玩家。';
+    return `
+      <div class="phead"><span class="badge ${isPk ? 'red' : 'day'}">${isPk ? '⚖️ 平票 PK 投票' : `☀️ 第 ${S.day} 天 · 投票放逐`}</span><h2>${isPk ? '最終決選！' : '投出你的關鍵一票'}</h2></div>
+      <p>${pkHint}${s != null ? `<br>準備投給：<b>${sn}</b>` : ''}</p>
+      <div class="btns">
+        ${btn(isPk ? 'votePk' : 'vote', isPk ? '⚖️ 確認 PK 投票' : '🗳️ 確認投票', s == null, 'primary')}
+        ${btn(isPk ? 'abstainPk' : 'abstain', '棄票', false, 'alt')}
+      </div>`;
+  }
+
+  if (S.phase === 'end') {
+    const won = (S.winner === 'wolf') === (me().role === 'wolf');
+    const r = ROLES[me().role];
+    return `
+      <div class="phead"><span class="badge ${S.winner === 'wolf' ? 'red' : 'good'}">${S.winner === 'wolf' ? '🐺 狼人勝利' : '✨ 好人勝利'}</span><h2>${won ? '🎉 你贏得了勝利！' : '💀 遺憾落敗'}</h2></div>
+      <p>你的身份是 <b>${r.icon} ${r.name}</b>，本局歷時 <b>${S.day}</b> 天。所有玩家身份已在 3D 場上公開！</p>
+      <div class="btns">
+        ${btn('start', '🔄 同板子再來一局', false, 'primary')}
+        ${btn('lobby', '⚙️ 更換板子／身份', false, 'alt')}
+      </div>`;
+  }
+
+  return '';
+}
+
+// ── 玩家操作分派 ──
+const ACT = {
+  start() { start(); },
+  lobby() { S = { phase: 'start', mode: S.mode || 'classic8', rolePref: S.rolePref || 'random', logFilter: 'all' }; },
+  kill() {
+    if (S.sel == null) return;
+    S.kill = S.sel;
+    say(`你決定今晚襲擊 ${nm(S.kill)}。`, 's', { key: true });
+    toSeer();
+  },
+  check() {
+    if (S.sel == null) return;
+    const p = P(S.sel);
+    const isWolf = p.role === 'wolf';
+    S.checks[p.id] = isWolf;
+    say(`🔮 查驗結果：${p.name} 是【${isWolf ? '狼人' : '好人'}】！`, 's', { key: true });
+    toWitch();
+  },
+  skip() { toWitch(); },
+  save() {
+    if (!canPlayerWitchSave()) return;
+    const target = S.kill;
+    S.pot.save = 0;
+    S.savedTarget[S.day] = target;
+    S.kill = null;
+    say(`💚 你使用解藥救下了 ${nm(target)}。`, 's', { key: true });
+    dawn();
+  },
+  poison() {
+    if (!S.pot.poison || S.sel == null) return;
+    S.pot.poison = 0;
+    S.poisonT = S.sel;
+    say(`☠️ 你向 ${nm(S.sel)} 投下了毒藥。`, 's', { key: true });
+    dawn();
+  },
+  pass() { dawn(); },
+  shoot() {
+    if (S.sel == null || !S.hunterQueue) return;
+    const t = P(S.sel);
+    t.alive = false;
+    t.deathCause = 'hunter';
+    t.deathDay = S.day;
+    say(`💥 你開槍帶走了 ${nm(t.id)}！`, 'x', { key: true });
+    const next = S.hunterQueue.nextPhase;
+    S.hunterQueue = null;
+    if (win()) return;
+    if (next === 'speak') afterDawn();
+    else { S.day++; night(); }
+  },
+  holdFire() {
+    if (!S.hunterQueue) return;
+    say('你選擇壓槍，未帶走任何人。', 'd', { key: true });
+    const next = S.hunterQueue.nextPhase;
+    S.hunterQueue = null;
+    if (win()) return;
+    if (next === 'speak') afterDawn();
+    else { S.day++; night(); }
+  },
+  speakSeer(el) {
+    const tid = Number(el.dataset.t);
+    if (!Number.isNaN(tid)) playerSpeakSeer(tid);
+  },
+  speakSilver() { playerSpeakWitchSilver(); },
+  speakHunter() { playerSpeakHunter(); },
+  fakeKill() { if (S.sel != null) playerSpeakFakeSeer(S.sel, true); },
+  fakeGold() { if (S.sel != null) playerSpeakFakeSeer(S.sel, false); },
+  accuse() { if (S.sel != null) playerSpeakAccuse(S.sel); },
+  defend() { if (S.sel != null) playerSpeakDefend(S.sel); },
+  toVote() { finishPlayerSpeech(); },
+  vote() { castVote(S.sel, false); },
+  abstain() { castVote(null, false); },
+  watch() { castVote(null, false); },
+  votePk() { castVote(S.sel, true); },
+  abstainPk() { castVote(null, true); },
+  watchPk() { castVote(null, true); },
+};
+
+// ── 配樂與音效引擎：多情緒動態配樂（夜／日／投票緊張）＋防休眠爆音排程＋獨立開關 ──
+const SND = {
+  musicOn: true,
+  sfxOn: true,
+  ctx: null,
+  mood: 'night',
+  timer: null,
+  next: 0,
+  step: 0,
+  bar: 0,
+  buses: null,
+};
+
+try {
+  SND.musicOn = localStorage.getItem('ww-music') !== 'off';
+  SND.sfxOn = localStorage.getItem('ww-sfx') !== 'off';
+} catch (e) {}
+
+const mtof = n => 440 * 2 ** ((n - 69) / 12);
+
+// 4 小節和聲進行（以 D=62 為中心）
+const NIGHT_CHORDS = [
+  [50, 57, 62, 65, 69], // Dm9
+  [46, 53, 58, 62, 65], // Bbmaj7
+  [43, 50, 55, 58, 62], // Gm7
+  [45, 52, 57, 61, 64], // A7
+];
+const NIGHT_ARP = [2, 3, 4, 3, 2, 4, 3, 1];
+
+const DAY_CHORDS = [
+  [50, 57, 62, 66, 69], // D
+  [45, 52, 57, 61, 64], // A
+  [47, 54, 59, 62, 66], // Bm
+  [43, 50, 55, 59, 62], // G
+];
+const DAY_MEL = [
+  [62, 66, 69, 74, 71, 69, 66, 64],
+  [61, 64, 69, 73, 71, 69, 64, 61],
+  [62, 66, 71, 74, 71, 69, 66, 62],
+  [67, 66, 64, 62, 64, 66, 69, 66],
+];
+
+const VOTE_BASS = [38, 38, 41, 38, 36, 36, 39, 36, 34, 34, 38, 34, 33, 33, 37, 40];
+const VOTE_TOP = [62, 65, 69, 65, 60, 64, 67, 64, 58, 62, 65, 62, 57, 61, 64, 69];
+
+function createWarmIR(A, seconds = 2.6) {
+  const len = Math.floor(A.sampleRate * seconds);
+  const ir = A.createBuffer(2, len, A.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c);
+    let lp = 0;
+    for (let i = 0; i < len; i++) {
+      const env = (1 - i / len) ** 2.6;
+      const white = Math.random() * 2 - 1;
+      lp = lp * 0.72 + white * 0.28; // 低通阻尼，讓殘響溫暖不刺耳
+      d[i] = lp * env;
+    }
+  }
+  return ir;
+}
+
+function createNoiseBuffer(A) {
+  const len = A.sampleRate * 1.5;
+  const buf = A.createBuffer(1, len, A.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  return buf;
+}
+
+function audioInit() {
+  if (!SND.musicOn && !SND.sfxOn) return;
+  if (SND.ctx) {
+    if (SND.ctx.state === 'suspended') SND.ctx.resume().catch(() => {});
+    syncAudioGains();
+    return;
+  }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  const A = new AC();
+  SND.ctx = A;
+
+  const comp = A.createDynamicsCompressor();
+  comp.threshold.value = -14;
+  comp.ratio.value = 4;
+  comp.connect(A.destination);
+
+  const master = A.createGain();
+  master.gain.value = 0.55;
+  master.connect(comp);
+
+  const musicMaster = A.createGain();
+  musicMaster.gain.value = SND.musicOn ? 1 : 0;
+  musicMaster.connect(master);
+
+  const rev = A.createConvolver();
+  rev.buffer = createWarmIR(A, 2.5);
+  const wet = A.createGain();
+  wet.gain.value = 0.36;
+  rev.connect(wet);
+  wet.connect(master);
+
+  const makeBus = (target, sendRev, initGain) => {
+    const g = A.createGain();
+    g.gain.value = initGain;
+    g.connect(target);
+    if (sendRev) g.connect(rev);
+    return g;
+  };
+
+  const night = makeBus(musicMaster, true, 1);
+  const day = makeBus(musicMaster, true, 0);
+  const vote = makeBus(musicMaster, true, 0);
+  const fx = makeBus(master, true, SND.sfxOn ? 1 : 0);
+
+  // 夜晚低頻氛圍鋪底（雙失諧暖濾波）
+  const droneLP = A.createBiquadFilter();
+  droneLP.type = 'lowpass';
+  droneLP.frequency.value = 210;
+  droneLP.Q.value = 1.4;
+  const lfo = A.createOscillator(), lg = A.createGain();
+  lfo.frequency.value = 0.08;
+  lg.gain.value = 95;
+  lfo.connect(lg);
+  lg.connect(droneLP.frequency);
+  lfo.start();
+  const dg = A.createGain();
+  dg.gain.value = 0.075;
+  droneLP.connect(dg);
+  dg.connect(night);
+  [38, 38.07, 45].forEach(n => {
+    const o = A.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.value = mtof(n);
+    o.connect(droneLP);
+    o.start();
+  });
+
+  SND.noise = createNoiseBuffer(A);
+  SND.buses = { master, musicMaster, night, day, vote, fx };
+  SND.next = A.currentTime + 0.08;
+  SND.step = 0;
+  SND.bar = 0;
+  syncAudioGains();
+
+  if (!SND.timer) SND.timer = setInterval(audioTick, 85);
+}
+
+function syncAudioGains() {
+  if (!SND.ctx || !SND.buses) return;
+  const t = SND.ctx.currentTime;
+  SND.buses.musicMaster.gain.setTargetAtTime(SND.musicOn ? 1 : 0, t, 0.12);
+  SND.buses.fx.gain.setTargetAtTime(SND.sfxOn ? 1 : 0, t, 0.05);
+}
+
+function setMusicMood(mood) {
+  if (!mood || mood === SND.mood) return;
+  SND.mood = mood;
+  if (!SND.ctx || !SND.buses) return;
+  const t = SND.ctx.currentTime;
+  SND.buses.night.gain.setTargetAtTime(mood === 'night' ? 1 : 0, t, 0.75);
+  SND.buses.day.gain.setTargetAtTime(mood === 'day' ? 1 : 0, t, 0.75);
+  SND.buses.vote.gain.setTargetAtTime(mood === 'vote' ? 1 : 0, t, 0.45);
+}
+
+function pluck(freq, t, bus, { type = 'triangle', vol = 0.1, dur = 0.7, cutoff = 2200, attack = 0.01 } = {}) {
+  const A = SND.ctx;
+  const o = A.createOscillator();
+  const f = A.createBiquadFilter();
+  const g = A.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  f.type = 'lowpass';
+  f.frequency.setValueAtTime(cutoff, t);
+  f.frequency.exponentialRampToValueAtTime(Math.max(260, cutoff * 0.25), t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  g.gain.linearRampToValueAtTime(0, t + dur + 0.02);
+  o.connect(f);
+  f.connect(g);
+  g.connect(bus);
+  o.start(t);
+  o.stop(t + dur + 0.04);
+  return o;
+}
+
+function softPerc(t, bus, vol = 0.08, freq = 950) {
+  const A = SND.ctx;
+  const src = A.createBufferSource();
+  src.buffer = SND.noise;
+  const bp = A.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = freq;
+  bp.Q.value = 3.2;
+  const g = A.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0008, t + 0.055);
+  src.connect(bp);
+  bp.connect(g);
+  g.connect(bus);
+  src.start(t);
+  src.stop(t + 0.07);
+}
+
+function audioTick() {
+  const A = SND.ctx;
+  if (!A || !SND.buses || !SND.musicOn || A.state !== 'running') return;
+  if (SND.mood === 'end') { SND.next = A.currentTime + 0.2; return; }
+
+  // 防分頁休眠回來一次補播幾十顆音造成爆音
+  if (A.currentTime - SND.next > 0.45) {
+    SND.next = A.currentTime + 0.08;
+  }
+
+  while (SND.next < A.currentTime + 0.28) {
+    const t = SND.next;
+    const step = SND.step % 8;
+    const bar = Math.floor(SND.step / 8) % 4;
+
+    if (SND.mood === 'night') {
+      const ch = NIGHT_CHORDS[bar];
+      const note = ch[NIGHT_ARP[step]];
+      pluck(mtof(note), t, SND.buses.night, { type: 'triangle', vol: 0.075, dur: 1.35, cutoff: 1400 });
+      if (step === 0) {
+        pluck(mtof(ch[0]), t, SND.buses.night, { type: 'sine', vol: 0.13, dur: 2.8, cutoff: 700, attack: 0.06 });
+        pluck(mtof(ch[2] + 12), t + 0.18, SND.buses.night, { type: 'sine', vol: 0.032, dur: 2.2, cutoff: 1800, attack: 0.08 });
+      }
+      if (step === 5 && Math.random() < 0.35) {
+        // 極微弱的夜蟲遠鳴
+        pluck(4150 + Math.random() * 250, t, SND.buses.night, { type: 'sine', vol: 0.008, dur: 0.18, cutoff: 5000 });
+      }
+      SND.next += 0.44;
+    } else if (SND.mood === 'day') {
+      const ch = DAY_CHORDS[bar];
+      const mel = DAY_MEL[bar][step];
+      pluck(mtof(mel), t, SND.buses.day, { type: 'triangle', vol: 0.095, dur: 0.55, cutoff: 2600 });
+      if (step % 4 === 0) {
+        pluck(mtof(ch[0]), t, SND.buses.day, { type: 'sine', vol: 0.13, dur: 1.05, cutoff: 900 });
+      }
+      if (step === 2 || step === 6) {
+        pluck(mtof(ch[2]), t, SND.buses.day, { type: 'triangle', vol: 0.045, dur: 0.42, cutoff: 1700 });
+      }
+      SND.next += 0.30;
+    } else if (SND.mood === 'vote') {
+      const idx = SND.step % 16;
+      pluck(mtof(VOTE_BASS[idx]), t, SND.buses.vote, { type: 'sawtooth', vol: 0.075, dur: 0.24, cutoff: 540 });
+      if (idx % 2 === 0) {
+        pluck(mtof(VOTE_TOP[idx]), t, SND.buses.vote, { type: 'triangle', vol: 0.065, dur: 0.42, cutoff: 1650 });
+        softPerc(t, SND.buses.vote, idx % 4 === 0 ? 0.075 : 0.038, idx % 4 === 0 ? 780 : 1450);
+      }
+      SND.next += 0.24;
+    }
+    SND.step++;
+  }
+}
+
+function sfx(kind, pitch = 1) {
+  if (!SND.sfxOn) return;
+  if (!SND.ctx) audioInit();
+  const A = SND.ctx;
+  if (!A || !SND.buses) return;
+  if (A.state === 'suspended') A.resume().catch(() => {});
+  const t = A.currentTime + 0.015;
+  const F = SND.buses.fx;
+
+  if (kind === 'howl') {
+    [1, 1.498].forEach((m, j) => {
+      const o = A.createOscillator(), g = A.createGain();
+      const v = A.createOscillator(), vg = A.createGain();
+      const lp = A.createBiquadFilter();
+      o.type = j ? 'triangle' : 'sine';
+      lp.type = 'lowpass';
+      lp.frequency.value = 1200;
+      v.frequency.value = 5.6;
+      vg.gain.value = 8 * m;
+      v.connect(vg);
+      vg.connect(o.frequency);
+      o.frequency.setValueAtTime(240 * m, t);
+      o.frequency.linearRampToValueAtTime(540 * m, t + 0.55);
+      o.frequency.linearRampToValueAtTime(505 * m, t + 1.55);
+      o.frequency.linearRampToValueAtTime(280 * m, t + 2.25);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(j ? 0.055 : 0.16, t + 0.42);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + 2.35);
+      o.connect(lp); lp.connect(g); g.connect(F);
+      o.start(t); v.start(t); o.stop(t + 2.4); v.stop(t + 2.4);
+    });
+  } else if (kind === 'owl') {
+    [0, 0.44].forEach((d, idx) => {
+      const o = pluck(idx ? 410 : 445, t + d, F, { type: 'sine', vol: 0.11, dur: 0.4, cutoff: 950, attack: 0.04 });
+      o.frequency.linearRampToValueAtTime(idx ? 345 : 385, t + d + 0.36);
+    });
+  } else if (kind === 'dawn') {
+    [62, 66, 69, 74, 78, 81].forEach((n, j) =>
+      pluck(mtof(n), t + j * 0.10, F, { type: 'triangle', vol: 0.10, dur: 1.5, cutoff: 2800 })
+    );
+  } else if (kind === 'bell') {
+    [1, 2.0, 2.76, 5.4].forEach((m, j) =>
+      pluck(196 * m, t, F, { type: 'sine', vol: 0.16 / (j + 1), dur: 3.1 / (j * 0.45 + 1), cutoff: 3400, attack: 0.005 })
+    );
+  } else if (kind === 'drum') {
+    const o = pluck(118, t, F, { type: 'sine', vol: 0.42, dur: 0.42, cutoff: 450, attack: 0.004 });
+    o.frequency.exponentialRampToValueAtTime(42, t + 0.36);
+    softPerc(t, F, 0.12, 620);
+  } else if (kind === 'pk') {
+    [57, 60, 64, 69].forEach((n, j) =>
+      pluck(mtof(n), t + j * 0.07, F, { type: 'sawtooth', vol: 0.08, dur: 0.85, cutoff: 1400 })
+    );
+  } else if (kind === 'gunshot') {
+    // 獵人開槍音效：爆裂白噪 + 低頻重擊
+    const src = A.createBufferSource();
+    src.buffer = SND.noise;
+    const lp = A.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(4200, t);
+    lp.frequency.exponentialRampToValueAtTime(240, t + 0.38);
+    const g = A.createGain();
+    g.gain.setValueAtTime(0.45, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+    src.connect(lp); lp.connect(g); g.connect(F);
+    src.start(t); src.stop(t + 0.45);
+    const sub = pluck(145, t, F, { type: 'sine', vol: 0.48, dur: 0.32, cutoff: 360, attack: 0.002 });
+    sub.frequency.exponentialRampToValueAtTime(34, t + 0.28);
+  } else if (kind === 'seer') {
+    [74, 78, 81, 86, 90, 93].forEach((n, j) =>
+      pluck(mtof(n), t + j * 0.06, F, { type: 'sine', vol: 0.075, dur: 0.85, cutoff: 4200 })
+    );
+  } else if (kind === 'potion') {
+    for (let j = 0; j < 7; j++) {
+      const f0 = 280 + Math.random() * 320;
+      const o = pluck(f0, t + j * 0.075, F, { type: 'sine', vol: 0.095, dur: 0.13, cutoff: 2400 });
+      o.frequency.exponentialRampToValueAtTime(f0 * 2.1, t + j * 0.075 + 0.1);
+    }
+  } else if (kind === 'talk') {
+    for (let j = 0; j < 3; j++) {
+      pluck((290 + Math.random() * 140) * pitch, t + j * 0.095, F, { type: 'triangle', vol: 0.055, dur: 0.11, cutoff: 1600 });
+    }
+  } else if (kind === 'good') {
+    [62, 66, 69, 74, 78, 81, 86].forEach((n, j) =>
+      pluck(mtof(n), t + j * 0.10, F, { type: 'triangle', vol: 0.14, dur: 1.4, cutoff: 3400 })
+    );
+  } else if (kind === 'wolf') {
+    [38, 41, 44, 50, 53].forEach((n, j) =>
+      pluck(mtof(n), t + j * 0.06, F, { type: 'sawtooth', vol: 0.065, dur: 2.6, cutoff: 900, attack: 0.05 })
+    );
+  } else if (kind === 'click') {
+    pluck(660, t, F, { type: 'triangle', vol: 0.04, dur: 0.05, cutoff: 1800, attack: 0.002 });
+  }
+}
+
+// 首次互動喚醒 Web Audio 後自動移除監聽
+function unlockAudio() {
+  audioInit();
+  if (SND.ctx && SND.ctx.state === 'running') {
+    removeEventListener('pointerdown', unlockAudio);
+    removeEventListener('keydown', unlockAudio);
+  }
+}
+addEventListener('pointerdown', unlockAudio);
+addEventListener('keydown', unlockAudio);
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (b && b.id !== 'btn-music' && b.id !== 'btn-sfx') sfx('click');
 });
 
-function render(){
- const L=document.getElementById('labels');L.innerHTML='';labels.length=0;
- if(S.ps)S.ps.forEach((p,i)=>{
-  const el=document.createElement('button');
-  el.className='seat'+(p.alive?'':' dead')+(i===0?' me':'')+(pickable(p)?' pick':'')+(S.sel===i?' sel':'');
-  el.innerHTML=`<span>${p.name}${p.alive?'':' · 出局'}</span>`+tag(p);
-  el.onclick=()=>{if(pickable(p)){S.sel=S.sel===i?null:i;render()}};
-  L.append(el);labels.push(el);
- });
- const isDay=S.phase==='vote'||S.phase==='end';
- document.getElementById('phase').textContent=S.phase==='start'?'月下村莊 · 按右側開始':
-  S.phase==='end'?(S.winner==='wolf'?'狼人勝利':'好人勝利'):`第 ${S.day} ${isDay?'天':'夜'} · ${alive().length} 人存活`;
- document.getElementById('act').innerHTML=panel();
- document.querySelectorAll('[data-a]').forEach(e=>e.onclick=()=>{ACT[e.dataset.a]();render()});
- const lg=document.getElementById('log');
- lg.innerHTML=(S.log||[['點「開始遊戲」發身份牌。','']]).map(([t,k])=>`<div class="${k}">${t}</div>`).join('');
- lg.scrollTop=lg.scrollHeight;
- sync3d();
+function bindAudioControls() {
+  const mBtn = document.getElementById('btn-music');
+  const sBtn = document.getElementById('btn-sfx');
+  const updateBtns = () => {
+    if (mBtn) {
+      mBtn.textContent = SND.musicOn ? '🎵 配樂：開' : '🎵 配樂：關';
+      mBtn.setAttribute('aria-pressed', String(SND.musicOn));
+      mBtn.classList.toggle('off', !SND.musicOn);
+    }
+    if (sBtn) {
+      sBtn.textContent = SND.sfxOn ? '🔊 音效：開' : '🔇 音效：關';
+      sBtn.setAttribute('aria-pressed', String(SND.sfxOn));
+      sBtn.classList.toggle('off', !SND.sfxOn);
+    }
+  };
+  updateBtns();
+  if (mBtn) mBtn.onclick = () => {
+    SND.musicOn = !SND.musicOn;
+    try { localStorage.setItem('ww-music', SND.musicOn ? 'on' : 'off'); } catch (e) {}
+    if (SND.musicOn) audioInit();
+    syncAudioGains();
+    updateBtns();
+  };
+  if (sBtn) sBtn.onclick = () => {
+    SND.sfxOn = !SND.sfxOn;
+    try { localStorage.setItem('ww-sfx', SND.sfxOn ? 'on' : 'off'); } catch (e) {}
+    if (SND.sfxOn) { audioInit(); sfx('click'); }
+    syncAudioGains();
+    updateBtns();
+  };
 }
-// ── 配樂：Web Audio 即時合成（無音檔）。夜＝D 小調琶音＋低音嗡鳴，日＝D 大調五聲音階 ──
-const SND={on:true,ctx:null,day:false};
-try{SND.on=localStorage.getItem('ww-music')!=='off'}catch(e){}
-const mtof=n=>440*2**((n-69)/12);
-const NIGHT=[0,3,7,10,12,10,7,3,-2,2,5,9,7,5,3,2],DAY=[0,4,7,12,9,7,4,2,0,2,4,7,9,7,4,2],DAYBASS=[-12,-7,-5,-12];
-function audioInit(){
- if(!SND.on)return;
- if(SND.ctx)return SND.ctx.resume();
- const A=new (window.AudioContext||window.webkitAudioContext)();SND.ctx=A;
- const out=A.createGain();out.gain.value=.45;out.connect(A.destination);
- const rev=A.createConvolver(),len=A.sampleRate*2.5,ir=A.createBuffer(2,len,A.sampleRate);
- for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len)**3}
- rev.buffer=ir;const wet=A.createGain();wet.gain.value=.4;rev.connect(wet);wet.connect(out);
- const bus=v=>{const g=A.createGain();g.gain.value=v;g.connect(out);g.connect(rev);return g};
- Object.assign(SND,{out,night:bus(1),dayB:bus(0),fx:bus(1),next:A.currentTime+.1,step:0});
- // 夜晚低音嗡鳴：兩把微走音的鋸齒波 + 緩慢擺動的低通
- const lp=A.createBiquadFilter();lp.type='lowpass';lp.frequency.value=260;
- const lfo=A.createOscillator(),lg=A.createGain();lfo.frequency.value=.07;lg.gain.value=120;lfo.connect(lg);lg.connect(lp.frequency);lfo.start();
- const dg=A.createGain();dg.gain.value=.09;lp.connect(dg);dg.connect(SND.night);
- [38,38.08,45].forEach(n=>{const o=A.createOscillator();o.type='sawtooth';o.frequency.value=mtof(n);o.connect(lp);o.start()});
- setInterval(tick,100);
-}
-function tone(f,t,bus,type,vol,dur){
- const A=SND.ctx,o=A.createOscillator(),g=A.createGain();
- o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.012);g.gain.exponentialRampToValueAtTime(.001,t+dur);
- o.connect(g);g.connect(bus);o.start(t);o.stop(t+dur+.05);return o;
-}
-function tick(){
- const A=SND.ctx,day=want.day;
- if(day!==SND.day){SND.day=day;SND.night.gain.setTargetAtTime(day?0:1,A.currentTime,.8);SND.dayB.gain.setTargetAtTime(day?1:0,A.currentTime,.8)}
- while(SND.next<A.currentTime+.3){
-  const t=SND.next,s=SND.step++%16;
-  if(day){tone(mtof(62+DAY[s]),t,SND.dayB,'triangle',.11,.5);if(s%4===0)tone(mtof(50+DAYBASS[s/4]),t,SND.dayB,'sine',.16,1.1);SND.next+=.3}
-  else{tone(mtof(62+NIGHT[s]),t,SND.night,'triangle',.09,1.2);if(s%8===0)tone(mtof(74+NIGHT[s]),t,SND.night,'sine',.04,2.5);SND.next+=.45}
- }
-}
-function sfx(k){
- const A=SND.ctx;if(!A||!SND.on)return;const t=A.currentTime+.02,F=SND.fx;
- if(k==='howl'){
-  [1,1.5].forEach((m,j)=>{const o=A.createOscillator(),g=A.createGain(),v=A.createOscillator(),vg=A.createGain();
-   v.frequency.value=5.5;vg.gain.value=9*m;v.connect(vg);vg.connect(o.frequency);
-   o.frequency.setValueAtTime(260*m,t);o.frequency.linearRampToValueAtTime(560*m,t+.6);o.frequency.linearRampToValueAtTime(520*m,t+1.6);o.frequency.linearRampToValueAtTime(300*m,t+2.2);
-   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(j?.05:.16,t+.4);g.gain.linearRampToValueAtTime(0,t+2.3);
-   o.connect(g);g.connect(F);o.start(t);v.start(t);o.stop(t+2.4);v.stop(t+2.4)});
- }
- if(k==='bell')[1,2.76,5.4].forEach((m,j)=>tone(196*m,t,F,'sine',.18/(j+1),3.2));
- if(k==='drum'){const o=tone(110,t,F,'sine',.5,.45);o.frequency.exponentialRampToValueAtTime(45,t+.4)}
- if(k==='good')[62,66,69,74,78,81].forEach((n,j)=>tone(mtof(n),t+j*.12,F,'triangle',.15,.9));
- if(k==='wolf')[38,41,44,50].forEach((n,j)=>tone(mtof(n),t+j*.05,F,'sawtooth',.06,2.8));
- if(k==='click')tone(880,t,F,'square',.035,.07);
- if(k==='owl')[0,.45].forEach(d=>{const o=tone(430,t+d,F,'sine',.14,.42);o.frequency.linearRampToValueAtTime(370,t+d+.4)});
- if(k==='dawn')[74,78,81,86].forEach((n,j)=>tone(mtof(n),t+j*.15,F,'sine',.12,1.6));
- if(k==='seer')for(let j=0;j<12;j++)tone(1200+Math.random()*1400,t+j*.05,F,'sine',.05,.6);
- if(k==='potion')for(let j=0;j<9;j++){const o=tone(300+Math.random()*350,t+j*.08,F,'sine',.12,.12);o.frequency.exponentialRampToValueAtTime(900,t+j*.08+.1)}
- if(k==='talk')for(let j=0;j<3;j++)tone(280+Math.random()*220,t+j*.11,F,'triangle',.06,.1);
-}
-document.addEventListener('click',e=>{if(e.target.closest('button'))sfx('click')});
-addEventListener('pointerdown',audioInit);addEventListener('keydown',audioInit);
-const muteBtn=document.getElementById('mute');
-const muteLabel=()=>{muteBtn.textContent='配樂：'+(SND.on?'開':'關');muteBtn.setAttribute('aria-pressed',SND.on)};
-muteLabel();
-muteBtn.onclick=()=>{SND.on=!SND.on;try{localStorage.setItem('ww-music',SND.on?'on':'off')}catch(e){}
- if(SND.on)audioInit();else SND.ctx?.suspend();muteLabel()};
 
-const btn=(a,t,dis,alt)=>`<button class="b${alt?' alt':''}" data-a="${a}"${dis?' disabled':''}>${t}</button>`;
-function panel(){
- const s=S.sel,sn=s!=null?P(s).name:'';
- switch(S.phase){
- case 'start':return `<h2>準備好了嗎？</h2><p>身份隨機發放。夜晚依序：狼人襲擊 → 預言家查驗 → 女巫用藥；白天發言後投票放逐。狼人全滅好人勝，狼人數不少於好人則狼人勝。</p><div class="btns">${btn('start','開始遊戲')}</div>`;
- case 'wolf':return `<h2>狼人請睜眼</h2><p>點一位玩家作為今晚的襲擊目標。${s!=null?'目標：'+sn:''}</p><div class="btns">${btn('kill','確認襲擊',s==null)}</div>`;
- case 'seer':return `<h2>預言家請睜眼</h2><p>點一位玩家查驗身份。${s!=null?'查驗：'+sn:''}</p><div class="btns">${btn('check','查驗',s==null)}${S.ps.some(pickable)?'':btn('skip','全都驗過了，略過',0,1)}</div>`;
- case 'witch':return `<h2>女巫請睜眼</h2><p>${S.kill!=null?`今晚 <b>${nm(S.kill)}</b> 被狼人襲擊。`:'今晚無人被襲擊。'}一晚只能用一瓶藥。${S.pot.poison?'要下毒請先點目標。':''}${s!=null?' 毒藥目標：'+sn:''}</p>
-  <div class="btns">${btn('save','用解藥救人',!(S.pot.save&&S.kill!=null))}${btn('poison','用毒藥',!(S.pot.poison&&s!=null))}${btn('pass','不用藥',0,1)}</div>`;
- case 'vote':
-  if(!me().alive)return `<h2>白天投票</h2><p>你已出局，正在觀戰。</p><div class="btns">${btn('watch','看下一輪')}</div>`;
-  const canClaim=me().role==='seer'&&!S.claims.some(c=>c.by===0&&P(c.t).alive)&&Object.keys(S.checks).some(i=>S.checks[i]&&P(+i).alive);
-  return `<h2>白天投票</h2><p>看看發言紀錄，點一位你想放逐的玩家。${s!=null?'投給：'+sn:''}</p><div class="btns">${btn('vote','投票',s==null)}${btn('abstain','棄票',0,1)}${canClaim?btn('claim','跳預言家公布查殺',0,1):''}</div>`;
- case 'end':return `<h2>${S.winner==='wolf'?'狼人陣營勝利':'好人陣營勝利'}</h2><p>你是${R[me().role]}，${(S.winner==='wolf')===(me().role==='wolf')?'你贏了！':'你輸了。'}所有身份已公開。</p><div class="btns">${btn('start','再來一局')}</div>`;
- }
- return '';
+// ── 3D 場景與動畫控制（three.js + Blender 匯出 models/village.json）──
+const stage = document.getElementById('stage');
+const cv = document.getElementById('cv');
+const loadEl = document.getElementById('load');
+
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(44, 1, 0.1, 220);
+const DEFAULT_CAM = new THREE.Vector3(0.75, 5.45, 8.55);
+const DEFAULT_TGT = new THREE.Vector3(0, 0.92, 0);
+cam.position.copy(DEFAULT_CAM);
+
+let ren = null;
+try {
+  ren = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
+  ren.setPixelRatio(Math.min(devicePixelRatio, 2));
+  ren.shadowMap.enabled = true;
+  ren.shadowMap.type = THREE.PCFSoftShadowMap;
+  ren.toneMapping = THREE.ACESFilmicToneMapping;
+  ren.toneMappingExposure = 1.08;
+} catch (e) {
+  loadEl.textContent = '此裝置不支援 WebGL，仍可使用名牌遊玩。';
 }
-const ACT={
- start,
- kill(){S.kill=S.sel;toSeer()},
- check(){const p=P(S.sel);S.checks[p.id]=p.role==='wolf';say(`查驗結果：${p.name} 是${S.checks[p.id]?'狼人':'好人'}。`,'s');toWitch()},
- save(){S.pot.save=0;S.kill=null;say('你用解藥救了人。','s');dawn()},
- poison(){S.pot.poison=0;S.poisonT=S.sel;say(`你毒了 ${P(S.sel).name}。`,'s');dawn()},
- pass(){dawn()},
- skip(){toWitch()},
- vote(){vote(S.sel)},
- abstain(){vote(null)},
- watch(){vote(null)},
- claim(){const t=+Object.keys(S.checks).find(i=>S.checks[i]&&P(+i).alive);S.claims.push({by:0,t});say(`你：我是預言家，查驗 ${P(t).name} 是狼人！`)}
+
+const ctl = new OrbitControls(cam, cv);
+Object.assign(ctl, {
+  enablePan: false,
+  minDistance: 4.8,
+  maxDistance: 14.5,
+  minPolarAngle: 0.35,
+  maxPolarAngle: 1.32,
+  enableDamping: true,
+  dampingFactor: 0.08,
+});
+ctl.target.copy(DEFAULT_TGT);
+
+// 燈光與天空元素
+const hemi = new THREE.HemisphereLight(0x8899ff, 0x1e1624, 0.8);
+const sun = new THREE.DirectionalLight(0x9fb4ff, 1.4);
+sun.position.set(-8, 13, -7);
+sun.castShadow = true;
+Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 45 });
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.bias = -0.0005;
+
+const candle = new THREE.PointLight(0xff8e36, 9, 11, 1.5);
+candle.position.set(0, 1.55, 0);
+
+const speakLight = new THREE.PointLight(0xffd480, 0, 5.5, 1.6);
+speakLight.position.set(0, 2.8, 0);
+
+scene.background = new THREE.Color(0x0b1024);
+scene.fog = new THREE.Fog(0x0b1024, 14, 46);
+
+// 草地與中央石板圓環
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(65, 48),
+  new THREE.MeshStandardMaterial({ color: 0x2c3f26, roughness: 0.95 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+
+const plaza = new THREE.Mesh(
+  new THREE.CircleGeometry(4.3, 40),
+  new THREE.MeshStandardMaterial({ color: 0x3a3b42, roughness: 0.92 })
+);
+plaza.rotation.x = -Math.PI / 2;
+plaza.position.y = 0.008;
+plaza.receiveShadow = true;
+
+const plazaRim = new THREE.Mesh(
+  new THREE.RingGeometry(4.15, 4.45, 40),
+  new THREE.MeshStandardMaterial({ color: 0x262830, roughness: 0.95 })
+);
+plazaRim.rotation.x = -Math.PI / 2;
+plazaRim.position.y = 0.012;
+
+// 月亮／太陽與光暈
+const orb = new THREE.Mesh(
+  new THREE.SphereGeometry(2.5, 24, 16),
+  new THREE.MeshBasicMaterial({ color: 0xf6eed6, fog: false })
+);
+orb.position.set(-15, 17, -32);
+
+const orbHalo = new THREE.Mesh(
+  new THREE.SphereGeometry(3.8, 24, 16),
+  new THREE.MeshBasicMaterial({ color: 0xd7e4ff, fog: false, transparent: true, opacity: 0.16, depthWrite: false })
+);
+orbHalo.position.copy(orb.position);
+
+// 星空
+const starPos = [];
+for (let i = 0; i < 800; i++) {
+  const a = Math.random() * Math.PI * 2;
+  const b = Math.random() * 1.25 + 0.05;
+  const r = 95;
+  starPos.push(r * Math.cos(b) * Math.sin(a), r * Math.sin(b) + 2, r * Math.cos(b) * Math.cos(a));
+}
+const stars = new THREE.Points(
+  new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3)),
+  new THREE.PointsMaterial({ size: 0.42, color: 0xffffff, fog: false, transparent: true, opacity: 1 })
+);
+
+// 漂浮螢火蟲／燭火星火粒子
+const FF_COUNT = 55;
+const ffBase = [];
+const ffPos = new Float32Array(FF_COUNT * 3);
+for (let i = 0; i < FF_COUNT; i++) {
+  const ang = Math.random() * Math.PI * 2;
+  const rad = 2.6 + Math.random() * 9.5;
+  const y = 0.5 + Math.random() * 2.8;
+  ffBase.push({ ang, rad, y, spd: 0.25 + Math.random() * 0.45, ph: Math.random() * 6.28 });
+  ffPos[i * 3] = rad * Math.sin(ang);
+  ffPos[i * 3 + 1] = y;
+  ffPos[i * 3 + 2] = rad * Math.cos(ang);
+}
+const ffGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
+const fireflies = new THREE.Points(
+  ffGeo,
+  new THREE.PointsMaterial({ size: 0.14, color: 0xffd275, transparent: true, opacity: 0.85, depthWrite: false })
+);
+
+scene.add(hemi, sun, candle, speakLight, ground, plaza, plazaRim, orb, orbHalo, stars, fireflies);
+
+// 四種光影氛圍（夜／日／黃昏投票／結局）
+const LOOK = {
+  night: { bg: 0x0e1633, hemi: 0.95, sun: 1.65, sunC: 0x9cb4ff, candle: 9.5, star: 1.0, ff: 0.85, orb: 0xf4ecd6, halo: 0x9cb8ff, haloOp: 0.16, sunPos: [-10, 14, -8] },
+  day:   { bg: 0x86bee8, hemi: 1.55, sun: 2.60, sunC: 0xffe8c2, candle: 0.4, star: 0.0, ff: 0.0,  orb: 0xffdc78, halo: 0xffe4a0, haloOp: 0.24, sunPos: [10, 18, 6] },
+  vote:  { bg: 0x2b1d36, hemi: 1.15, sun: 2.15, sunC: 0xff9a5a, candle: 5.8, star: 0.35, ff: 0.45, orb: 0xff7e4a, halo: 0xff8a55, haloOp: 0.22, sunPos: [-12, 8, -4] },
 };
-// ponytail: AI 是簡單規則（信預言家、狼人跟票、隨機對跳），不做發言分析
-const hot=window.claude?.hot;
-hot?.snapshot(()=>S);
-const boot=d=>{if(d&&d.phase)S=d;render()};
-hot?.ready?hot.ready(boot):boot(hot?.data);
+
+const lanternLights = [];
+let gltfCache = null;
+let seatGroup = new THREE.Group();
+scene.add(seatGroup);
+let P3 = [];
+let POS = [];
+let seatRoots = [];
+let currentSeatCount = 0;
+let hoveredPid = null;
+let speakingPid = null;
+let speakingUntil = 0;
+let fastPace = false;
+let camResetting = false;
+
+let seed = 11;
+const rnd2 = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+function recolor(obj, matName, hex) {
+  obj.traverse(m => {
+    if (m.isMesh && m.material && m.material.name === matName) {
+      m.material = m.material.clone();
+      m.material.color.set(hex);
+    }
+  });
+}
+
+function libClone(name) {
+  const src = gltfCache.scene.getObjectByName(name);
+  if (!src) return null;
+  const o = src.clone(true);
+  o.traverse(m => {
+    if (m.isMesh) {
+      m.castShadow = true;
+      m.receiveShadow = true;
+    }
+  });
+  return o;
+}
+
+function computePositions(n) {
+  const rad = n >= 9 ? 2.48 : 2.30;
+  return Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    return new THREE.Vector3(rad * Math.sin(a), 0, rad * Math.cos(a));
+  });
+}
+
+function rebuildSeats(n) {
+  if (!gltfCache || currentSeatCount === n) return;
+  currentSeatCount = n;
+  // 清理舊座位
+  while (seatGroup.children.length) seatGroup.remove(seatGroup.children[0]);
+  P3 = [];
+  seatRoots = [];
+  POS = computePositions(n);
+
+  POS.forEach((p, i) => {
+    const ch = CHARS[i] || CHARS[0];
+    const root = new THREE.Group();
+    const fig = new THREE.Group();
+    root.position.copy(p);
+    root.lookAt(0, 0, 0);
+
+    const vil = libClone('Villager');
+    recolor(vil, 'Cloak', ch.cloak);
+    recolor(vil, 'Trim', ch.trim);
+    recolor(vil, 'Skin', ch.skin);
+
+    const hp = vil.getObjectByName('HeadPivot');
+    const headParts = [vil.getObjectByName('VHead')].filter(Boolean);
+
+    // 髮型
+    const hairMesh = libClone(ch.hair);
+    if (hairMesh) {
+      recolor(hairMesh, 'Hair', ch.hairColor);
+      recolor(hairMesh, 'Trim', ch.trim);
+      hairMesh.position.y -= 1.12;
+      hp.add(hairMesh);
+      headParts.push(hairMesh);
+    }
+
+    // 配件
+    (ch.acc || []).forEach(accName => {
+      const aObj = libClone(accName);
+      if (!aObj) return;
+      recolor(aObj, 'Hat', ch.hatColor);
+      recolor(aObj, 'Scarf', ch.scarfColor);
+      recolor(aObj, 'HatBand', ch.trim);
+      aObj.position.y -= 1.12;
+      hp.add(aObj);
+      headParts.push(aObj);
+    });
+
+    // 狼頭
+    const wolf = libClone('WolfHead');
+    if (wolf) {
+      wolf.position.y -= 1.12;
+      wolf.visible = false;
+      hp.add(wolf);
+    }
+
+    fig.add(vil);
+
+    // 動作混合器
+    const mixer = new THREE.AnimationMixer(vil);
+    const A = {};
+    gltfCache.animations.forEach(clip => {
+      A[clip.name] = mixer.clipAction(clip);
+    });
+    if (A.Vote) { A.Vote.setLoop(THREE.LoopOnce); A.Vote.clampWhenFinished = false; }
+    if (A.Howl) { A.Howl.setLoop(THREE.LoopOnce); A.Howl.clampWhenFinished = false; }
+    if (A.Die) { A.Die.setLoop(THREE.LoopOnce); A.Die.clampWhenFinished = true; }
+    if (A.Idle) { A.Idle.play(); A.Idle.time = Math.random() * 2; }
+
+    // 背後木凳
+    const chair = libClone('Chair');
+    if (chair) {
+      chair.position.set(0, 0, -0.58);
+      root.add(chair);
+    }
+
+    // 墓碑（初始埋於地下）
+    const grave = libClone('Grave');
+    if (grave) {
+      grave.position.y = -1.35;
+      grave.rotation.y = Math.PI;
+      root.add(grave);
+    }
+
+    // 腳下選取光環
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.48, 0.65, 36),
+      new THREE.MeshBasicMaterial({ color: 0xf0c46a, transparent: true, opacity: 0, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.032;
+
+    root.add(fig, ring);
+    root.traverse(o => { o.userData.pid = i; });
+    seatGroup.add(root);
+    seatRoots.push(root);
+
+    P3[i] = { root, fig, vil, head: headParts, wolf, grave, ring, mixer, A, alive: true, deadAt: 0 };
+  });
+}
+
+// 載入模型並布置靜態村莊場景
+new GLTFLoader().load(
+  'models/village.json',
+  g => {
+    gltfCache = g;
+    const table = libClone('Table');
+    if (table) scene.add(table);
+
+    // 外圍中世紀小屋
+    for (let k = 0; k < 11; k++) {
+      const a = (k / 11) * Math.PI * 2 + 0.28;
+      const r = 13.5 + (k % 3) * 2.4;
+      const h = libClone('House');
+      if (h) {
+        h.position.set(r * Math.sin(a), 0, r * Math.cos(a));
+        h.lookAt(0, 0, 0);
+        h.scale.setScalar(1.0 + ((k * 7) % 3) * 0.14);
+        scene.add(h);
+      }
+    }
+
+    // 村莊路燈（4 盞圍繞石板廣場）
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+      const r = 5.6;
+      const lp = libClone('Lantern');
+      if (lp) {
+        lp.position.set(r * Math.sin(a), 0, r * Math.cos(a));
+        lp.lookAt(0, 0, 0);
+        scene.add(lp);
+        const pt = new THREE.PointLight(0xffa94d, 3.2, 7.5, 1.8);
+        pt.position.set((r - 0.35) * Math.sin(a), 2.38, (r - 0.35) * Math.cos(a));
+        scene.add(pt);
+        lanternLights.push(pt);
+      }
+    }
+
+    // 外圍松樹林
+    for (let k = 0; k < 50; k++) {
+      const a = rnd2() * Math.PI * 2;
+      const r = 8.8 + rnd2() * 25;
+      const t = libClone('Tree');
+      if (t) {
+        t.position.set(r * Math.sin(a), 0, r * Math.cos(a));
+        t.scale.setScalar(0.82 + rnd2() * 0.85);
+        t.rotation.y = rnd2() * 6.28;
+        scene.add(t);
+      }
+    }
+
+    const initCount = S.ps ? S.ps.length : MODES[S.mode || 'classic8'].roles.length;
+    rebuildSeats(initCount);
+    seen = S.log ? S.log.length : 0;
+    lastPhase = S.phase;
+    loadEl.remove();
+  },
+  x => {
+    if (x.loaded) loadEl.textContent = `載入 3D 村莊模型… ${Math.round(x.loaded / 1024)} KB`;
+  },
+  () => {
+    loadEl.textContent = '3D 模型載入失敗，仍可使用名牌遊玩。';
+  }
+);
+
+// ── 動畫與事件排程（完整定時器清理，防止重開局殘留）──
+const pendingTimers = new Set();
+function schedule(ms, fn) {
+  const id = setTimeout(() => {
+    pendingTimers.delete(id);
+    fn();
+  }, ms);
+  pendingTimers.add(id);
+  return id;
+}
+function clearScheduled() {
+  pendingTimers.forEach(id => clearTimeout(id));
+  pendingTimers.clear();
+  clearBubbles();
+}
+
+const want = { mood: 'night' };
+let seen = 0;
+let lastPhase = '';
+
+function playAnim(i, name, holdMs = 0) {
+  const o = P3[i];
+  const a = o?.A?.[name];
+  if (!a) return;
+  a.reset().setEffectiveWeight(1).fadeIn(0.14).play();
+  if (holdMs > 0) {
+    schedule(holdMs, () => a.fadeOut(0.3));
+  } else if (name === 'Vote' || name === 'Howl') {
+    const durMs = Math.max(800, (a.getClip().duration * 1000) - 180);
+    schedule(durMs, () => a.fadeOut(0.28));
+  }
+}
+
+function resetAllCharacters() {
+  P3.forEach(o => {
+    o.mixer.stopAllAction();
+    o.vil.rotation.set(0, 0, 0);
+    o.vil.position.set(0, 0, 0);
+    o.fig.position.y = 0;
+    if (o.grave) o.grave.position.y = -1.35;
+    o.alive = true;
+    o.deadAt = 0;
+    if (o.A.Idle) o.A.Idle.reset().play();
+  });
+}
+
+// ── 3D 頭頂對話氣泡 ──
+const activeBubbles = new Map();
+function clearBubbles() {
+  const wrap = document.getElementById('bubbles');
+  if (wrap) wrap.innerHTML = '';
+  activeBubbles.clear();
+  speakingPid = null;
+}
+
+function showBubble(pid, text, durationMs = 2400) {
+  const wrap = document.getElementById('bubbles');
+  if (!wrap || pid == null || !POS[pid]) return;
+  // 限制同時最多顯示 2 個氣泡，避免畫面擁擠重疊
+  while (activeBubbles.size >= 2) {
+    const oldestKey = activeBubbles.keys().next().value;
+    const oldEl = activeBubbles.get(oldestKey);
+    if (oldEl) oldEl.remove();
+    activeBubbles.delete(oldestKey);
+  }
+  let el = activeBubbles.get(pid);
+  if (el) el.remove();
+  el = document.createElement('div');
+  el.className = 'bubble';
+  const shortText = text.length > 44 ? text.slice(0, 43) + '…' : text;
+  el.textContent = shortText;
+  wrap.append(el);
+  activeBubbles.set(pid, el);
+  speakingPid = pid;
+  speakingUntil = clock.elapsedTime + durationMs / 1000;
+
+  schedule(durationMs, () => {
+    if (activeBubbles.get(pid) === el) {
+      el.classList.add('fade');
+      schedule(260, () => {
+        el.remove();
+        if (activeBubbles.get(pid) === el) activeBubbles.delete(pid);
+      });
+    }
+  });
+}
+
+function sync3d() {
+  const targetCount = S.ps ? S.ps.length : MODES[S.mode || 'classic8'].roles.length;
+  rebuildSeats(targetCount);
+
+  if (S.phase === 'vote' || S.phase === 'pk') want.mood = 'vote';
+  else if (S.phase === 'speak' || S.phase === 'hunter') want.mood = 'day';
+  else if (S.phase === 'end') want.mood = S.winner === 'good' ? 'day' : 'night';
+  else want.mood = 'night';
+
+  setMusicMood(S.phase === 'end' ? 'end' : want.mood);
+  handleEvents();
+}
+
+function handleEvents() {
+  if (!S.log) {
+    clearScheduled();
+    seen = 0;
+    lastPhase = S.phase;
+    resetAllCharacters();
+    return;
+  }
+  if (S.log.length < seen) {
+    clearScheduled();
+    seen = 0;
+    resetAllCharacters();
+  }
+
+  let delay = 0;
+  const stepMs = fastPace ? 460 : 980;
+  const bubbleMs = fastPace ? 1900 : 3200;
+
+  S.log.slice(seen).forEach(entry => {
+    const t = entry.t;
+    if (entry.speaker != null && entry.bubble) {
+      const pid = entry.speaker;
+      const pitch = (CHARS[pid] && CHARS[pid].pitch) || 1;
+      schedule(delay, () => {
+        playAnim(pid, 'Talk', fastPace ? 950 : 1550);
+        showBubble(pid, entry.bubble, bubbleMs);
+        sfx('talk', pitch);
+      });
+      delay += stepMs;
+    } else if (entry.votes) {
+      schedule(delay, () => {
+        sfx('drum');
+        Object.values(entry.votes).flat().forEach(voterId => playAnim(voterId, 'Vote'));
+      });
+      delay += 420;
+    } else if (t.includes('天黑請閉眼')) {
+      schedule(delay, () => sfx('owl'));
+      schedule(delay + 950, () => sfx('howl'));
+      delay += 650;
+    } else if (t.includes('天亮了')) {
+      schedule(delay, () => sfx('dawn'));
+      delay += 450;
+    } else if (t.includes('查驗結果')) {
+      sfx('seer');
+    } else if (t.includes('解藥') || t.includes('毒藥')) {
+      sfx('potion');
+    } else if (t.includes('開槍帶走')) {
+      schedule(delay, () => sfx('gunshot'));
+      delay += 520;
+    } else if (t.includes('進入平票 PK')) {
+      schedule(delay, () => sfx('pk'));
+      delay += 480;
+    } else if (entry.c === 'x' && /倒下了|放逐/.test(t)) {
+      schedule(delay, () => sfx('bell'));
+      delay += 460;
+    } else if (t.includes('陣營勝利')) {
+      schedule(delay, () => sfx(S.winner === 'wolf' ? 'wolf' : 'good'));
+    }
+  });
+  seen = S.log.length;
+
+  if (S.phase === lastPhase) return;
+  lastPhase = S.phase;
+  if (S.phase === 'wolf' && me().role === 'wolf') {
+    S.ps.forEach((p, i) => { if (p.alive && p.role === 'wolf') playAnim(i, 'Howl'); });
+  }
+  if (S.phase === 'end') {
+    S.ps.forEach((p, i) => {
+      if (p.alive && (p.role === 'wolf') === (S.winner === 'wolf')) {
+        playAnim(i, p.role === 'wolf' ? 'Howl' : 'Cheer');
+      }
+    });
+  }
+}
+
+// ── 主渲染迴圈 ──
+const lerp = (a, b, k) => a + (b - a) * k;
+const cA = new THREE.Color();
+const cB = new THREE.Color();
+const cC = new THREE.Color();
+const sunTargetPos = new THREE.Vector3();
+const labels = [];
+const v3 = new THREE.Vector3();
+const clock = new THREE.Clock();
+
+(function loop() {
+  requestAnimationFrame(loop);
+  const dt = Math.min(clock.getDelta(), 0.1);
+  const k = Math.min(1, dt * 3.2);
+  const t = clock.elapsedTime;
+  const L = LOOK[want.mood] || LOOK.night;
+
+  // 天空、霧氣與燈光平滑漸變
+  scene.background.lerp(cA.set(L.bg), k);
+  scene.fog.color.copy(scene.background);
+  hemi.intensity = lerp(hemi.intensity, L.hemi, k);
+  sun.intensity = lerp(sun.intensity, L.sun, k);
+  sun.color.lerp(cB.set(L.sunC), k);
+  sunTargetPos.set(...L.sunPos);
+  sun.position.lerp(sunTargetPos, k * 0.5);
+
+  const flicker = 0.90 + 0.10 * Math.sin(t * 13.7) * Math.sin(t * 7.3);
+  candle.intensity = lerp(candle.intensity, L.candle, k) * (L.candle > 1 ? flicker : 1);
+  lanternLights.forEach((pt, idx) => {
+    const fl = 0.92 + 0.08 * Math.sin(t * 9 + idx * 1.7);
+    pt.intensity = lerp(pt.intensity, L.candle > 2 ? 3.2 : 0.25, k) * fl;
+  });
+
+  stars.material.opacity = lerp(stars.material.opacity, L.star, k);
+  orb.material.color.lerp(cC.set(L.orb), k);
+  orbHalo.material.color.lerp(cA.set(L.halo), k);
+  orbHalo.material.opacity = lerp(orbHalo.material.opacity, L.haloOp, k);
+
+  // 螢火蟲漂浮動畫
+  fireflies.material.opacity = lerp(fireflies.material.opacity, L.ff, k);
+  if (fireflies.material.opacity > 0.02) {
+    const arr = ffGeo.attributes.position.array;
+    for (let i = 0; i < FF_COUNT; i++) {
+      const f = ffBase[i];
+      const ang = f.ang + t * f.spd * 0.12;
+      arr[i * 3] = f.rad * Math.sin(ang) + Math.sin(t * f.spd + f.ph) * 0.35;
+      arr[i * 3 + 1] = f.y + Math.sin(t * f.spd * 1.4 + f.ph) * 0.42;
+      arr[i * 3 + 2] = f.rad * Math.cos(ang) + Math.cos(t * f.spd + f.ph) * 0.35;
+    }
+    ffGeo.attributes.position.needsUpdate = true;
+  }
+
+  // 發言聚光燈跟隨
+  if (speakingPid != null && t < speakingUntil && POS[speakingPid]) {
+    speakLight.position.lerp(new THREE.Vector3(POS[speakingPid].x, 2.7, POS[speakingPid].z), k * 2);
+    speakLight.intensity = lerp(speakLight.intensity, 5.2, k * 2);
+  } else {
+    speakLight.intensity = lerp(speakLight.intensity, 0, k * 1.5);
+  }
+
+  // 角色狀態更新（倒地入土、狼頭顯現、腳下光環）
+  P3.forEach((o, i) => {
+    const p = S.ps && S.ps[i];
+    const dead = p ? !p.alive : false;
+    const showWolf = p && p.role === 'wolf' && (S.phase === 'end' || i === 0 || (me() && me().role === 'wolf'));
+
+    if (dead && o.alive) {
+      o.alive = false;
+      o.deadAt = t;
+      playAnim(i, 'Die');
+    }
+    if (!dead && !o.alive) {
+      o.alive = true;
+      if (o.A.Die) o.A.Die.stop();
+    }
+
+    const buried = dead && t - o.deadAt > 1.45;
+    o.fig.position.y = lerp(o.fig.position.y, buried ? -1.95 : 0, k * 0.65);
+    if (o.grave) o.grave.position.y = lerp(o.grave.position.y, buried ? 0 : -1.35, k * 0.65);
+
+    o.head.forEach(h => { h.visible = !showWolf; });
+    if (o.wolf) o.wolf.visible = !!showWolf;
+
+    const pk = p ? pickable(p) : false;
+    const sl = S.sel === i;
+    const hov = hoveredPid === i && pk;
+    const spk = speakingPid === i && t < speakingUntil;
+
+    if (sl) {
+      o.ring.material.color.set(0xe0414b);
+      o.ring.material.opacity = 1;
+    } else if (hov) {
+      o.ring.material.color.set(0xffdf85);
+      o.ring.material.opacity = 0.92;
+    } else if (spk) {
+      o.ring.material.color.set(0x74d4ff);
+      o.ring.material.opacity = 0.72;
+    } else if (pk) {
+      o.ring.material.color.set(0xf0c46a);
+      o.ring.material.opacity = 0.42 + 0.28 * Math.sin(t * 4.2 + i);
+    } else {
+      o.ring.material.opacity = lerp(o.ring.material.opacity, 0, k * 2);
+    }
+    o.mixer.update(dt);
+  });
+
+  // 重置視角平滑歸位
+  if (camResetting) {
+    cam.position.lerp(DEFAULT_CAM, k * 2.2);
+    ctl.target.lerp(DEFAULT_TGT, k * 2.2);
+    if (cam.position.distanceTo(DEFAULT_CAM) < 0.05) {
+      cam.position.copy(DEFAULT_CAM);
+      ctl.target.copy(DEFAULT_TGT);
+      camResetting = false;
+    }
+  }
+  ctl.update();
+
+  // 同時檢查寬度與高度變化，避免視窗縮放拉伸！
+  const w = stage.clientWidth;
+  const h = stage.clientHeight;
+  if (ren && w > 0 && h > 0) {
+    const dpr = ren.getPixelRatio();
+    const tw = Math.floor(w * dpr);
+    const th = Math.floor(h * dpr);
+    if (cv.width !== tw || cv.height !== th) {
+      ren.setSize(w, h, false);
+      cam.aspect = w / h;
+      cam.updateProjectionMatrix();
+    }
+    ren.render(scene, cam);
+  } else if (w > 0 && h > 0) {
+    cam.aspect = w / h;
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+  }
+
+  // 3D 名牌與對話氣泡投影（依深度排序 z-index）
+  labels.forEach((el, i) => {
+    if (!POS[i]) return;
+    const isDead = S.ps && S.ps[i] && !S.ps[i].alive;
+    v3.copy(POS[i]);
+    v3.y = isDead ? 1.25 : (i === 0 ? 1.65 : 2.15);
+    v3.project(cam);
+    const visible = v3.z < 1 && v3.z > -1;
+    el.style.visibility = visible ? '' : 'hidden';
+    const sx = (v3.x + 1) * 0.5 * w;
+    const sy = (1 - v3.y) * 0.5 * h;
+    el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`;
+    el.style.zIndex = String(Math.round((1 - v3.z) * 1000));
+
+    const bub = activeBubbles.get(i);
+    if (bub) {
+      bub.style.visibility = visible ? '' : 'hidden';
+      bub.style.transform = `translate(${sx}px,${sy - 56}px) translate(-50%,-100%)`;
+      bub.style.zIndex = String(Math.round((1 - v3.z) * 1000) + 500);
+    }
+  });
+})();
+
+// ── 僅對角色群組做 Raycast（效能最佳化 + Hover 游標回饋）──
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+
+function hitSeatAt(clientX, clientY) {
+  if (!seatRoots.length || !S.ps) return null;
+  const r = cv.getBoundingClientRect();
+  pointerNDC.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(pointerNDC, cam);
+  const hit = raycaster.intersectObjects(seatRoots, true).find(h => h.object.userData.pid != null && h.object.visible);
+  return hit ? hit.object.userData.pid : null;
+}
+
+let pointerDownPos = null;
+cv.addEventListener('pointerdown', e => {
+  pointerDownPos = [e.clientX, e.clientY];
+  camResetting = false;
+});
+cv.addEventListener('pointermove', e => {
+  if (!S.ps) return;
+  const pid = hitSeatAt(e.clientX, e.clientY);
+  hoveredPid = pid;
+  cv.style.cursor = pid != null && S.ps[pid] && pickable(S.ps[pid]) ? 'pointer' : 'grab';
+});
+cv.addEventListener('pointerleave', () => { hoveredPid = null; });
+cv.addEventListener('pointerup', e => {
+  if (!pointerDownPos || Math.hypot(e.clientX - pointerDownPos[0], e.clientY - pointerDownPos[1]) > 6 || !S.ps) return;
+  const pid = hitSeatAt(e.clientX, e.clientY);
+  if (pid != null && S.ps[pid] && pickable(S.ps[pid])) {
+    S.sel = S.sel === pid ? null : pid;
+    render();
+  }
+});
+
+// ── UI 渲染函式 ──
+function renderRoleCard() {
+  const card = document.getElementById('role-card');
+  if (!card) return;
+  if (!S.ps || S.phase === 'start') {
+    card.hidden = true;
+    return;
+  }
+  card.hidden = false;
+  const m = me();
+  const r = ROLES[m.role];
+  const extras = [];
+  if (m.role === 'witch') {
+    extras.push(`<span class="stat${S.pot.save ? ' ok' : ' used'}">💚 解藥 ${S.pot.save}</span>`);
+    extras.push(`<span class="stat${S.pot.poison ? ' ok' : ' used'}">☠️ 毒藥 ${S.pot.poison}</span>`);
+  } else if (m.role === 'seer') {
+    const cnt = Object.keys(S.checks).length;
+    extras.push(`<span class="stat ok">🔮 已查驗 ${cnt} 人</span>`);
+  } else if (m.role === 'wolf') {
+    const mates = S.ps.filter(p => p.id !== 0 && p.role === 'wolf').map(p => p.name + (p.alive ? '' : '(亡)')).join('、');
+    extras.push(`<span class="stat wolf">🐺 隊友：${mates}</span>`);
+  } else if (m.role === 'hunter') {
+    extras.push(`<span class="stat ok">🏹 ${m.alive ? '獵槍就緒' : '已離場'}</span>`);
+  }
+  if (!m.alive) extras.push('<span class="stat used">💀 觀戰中</span>');
+
+  card.className = 'role-card ' + r.side;
+  card.innerHTML = `
+    <div class="rc-top">
+      <span class="rc-ico">${r.icon}</span>
+      <div>
+        <div class="rc-name">${r.name}</div>
+        <div class="rc-sub">${r.side === 'wolf' ? '狼人陣營' : '好人陣營'} · ${MODES[S.mode].short}</div>
+      </div>
+    </div>
+    ${extras.length ? `<div class="rc-stats">${extras.join('')}</div>` : ''}
+  `;
+}
+
+function renderLog() {
+  const lg = document.getElementById('log');
+  if (!lg) return;
+  const entries = S.log || [{ t: '選擇板子並點擊「開始遊戲」，為村莊發下身份牌。', c: '', key: true }];
+  const filtered = S.logFilter === 'key' ? entries.filter(e => e.key) : entries;
+  lg.innerHTML = filtered.map(e => {
+    if (e.votes) {
+      const bars = Object.entries(e.votes)
+        .sort((a, b) => b[1].length - a[1].length)
+        .map(([tid, voters]) => `<span class="vpill"><b>${nm(+tid)}</b> (${voters.length})：${voters.map(nm).join('、')}</span>`)
+        .join('');
+      return `<div class="vote-row"><div class="vt">${e.t}</div><div class="vbars">${bars}</div></div>`;
+    }
+    return `<div class="${e.c || ''}">${e.t}</div>`;
+  }).join('');
+  lg.scrollTop = lg.scrollHeight;
+}
+
+function render() {
+  const L = document.getElementById('labels');
+  L.innerHTML = '';
+  labels.length = 0;
+
+  if (S.ps) {
+    S.ps.forEach((p, i) => {
+      const el = document.createElement('button');
+      const ch = CHARS[i] || CHARS[0];
+      el.className = 'seat'
+        + (p.alive ? '' : ' dead')
+        + (i === 0 ? ' me' : '')
+        + (pickable(p) ? ' pick' : '')
+        + (S.sel === i ? ' sel' : '');
+      el.innerHTML = `<span class="sname"><i class="dot" style="background:${ch.cloak}"></i>${p.name}${p.alive ? '' : ' · 出局'}</span>` + tag(p);
+      el.onclick = () => {
+        if (pickable(p)) {
+          S.sel = S.sel === i ? null : i;
+          render();
+        }
+      };
+      L.append(el);
+      labels.push(el);
+    });
+  } else {
+    // 開始前也顯示預覽名牌
+    const cnt = MODES[S.mode || 'classic8'].roles.length;
+    for (let i = 0; i < cnt; i++) {
+      const ch = CHARS[i];
+      const el = document.createElement('div');
+      el.className = 'seat preview' + (i === 0 ? ' me' : '');
+      el.innerHTML = `<span class="sname"><i class="dot" style="background:${ch.cloak}"></i>${ch.name}</span><span class="tags"><em class="c">${ch.title}</em></span>`;
+      L.append(el);
+      labels.push(el);
+    }
+  }
+
+  const phaseEl = document.getElementById('phase');
+  if (S.phase === 'start') {
+    phaseEl.textContent = `🌙 月下村莊 · ${MODES[S.mode].short}`;
+  } else if (S.phase === 'end') {
+    phaseEl.textContent = S.winner === 'wolf' ? '🐺 狼人陣營勝利' : '✨ 好人陣營勝利';
+  } else {
+    const labelMap = { wolf: '狼人夜襲', seer: '預言家查驗', witch: '女巫用藥', hunter: '獵人開槍', speak: '白天發言', vote: '白天投票', pk: '平票 PK' };
+    const isDay = S.phase === 'speak' || S.phase === 'vote' || S.phase === 'pk' || S.phase === 'hunter';
+    const wolvesLeft = alive().filter(p => p.role === 'wolf').length;
+    phaseEl.textContent = `${isDay ? '☀️' : '🌙'} 第 ${S.day} ${isDay ? '天' : '夜'} · ${labelMap[S.phase] || ''} · 存活 ${alive().length} 人${me().role === 'wolf' ? `（${wolvesLeft}狼）` : ''}`;
+  }
+
+  document.getElementById('act').innerHTML = panel();
+  document.querySelectorAll('[data-a]').forEach(el => {
+    el.onclick = () => {
+      const fn = ACT[el.dataset.a];
+      if (fn) { fn(el); render(); }
+    };
+  });
+  document.querySelectorAll('[data-mode]').forEach(el => {
+    el.onclick = () => {
+      S.mode = el.dataset.mode;
+      if (S.rolePref === 'hunter' && !MODES[S.mode].roles.includes('hunter')) S.rolePref = 'random';
+      render();
+    };
+  });
+  document.querySelectorAll('[data-pref]').forEach(el => {
+    el.onclick = () => {
+      S.rolePref = el.dataset.pref;
+      render();
+    };
+  });
+
+  document.querySelectorAll('[data-filter]').forEach(el => {
+    el.classList.toggle('on', el.dataset.filter === (S.logFilter || 'all'));
+  });
+
+  renderRoleCard();
+  renderLog();
+  sync3d();
+}
+
+// ── 工具列與規則視窗綁定 ──
+function bindStageUI() {
+  bindAudioControls();
+
+  const camBtn = document.getElementById('btn-cam');
+  if (camBtn) camBtn.onclick = () => { camResetting = true; };
+
+  const paceBtn = document.getElementById('btn-pace');
+  if (paceBtn) {
+    paceBtn.onclick = () => {
+      fastPace = !fastPace;
+      paceBtn.textContent = fastPace ? '⏩ 語速：快' : '⏩ 語速：正常';
+      paceBtn.setAttribute('aria-pressed', String(fastPace));
+    };
+  }
+
+  const modal = document.getElementById('rules-modal');
+  const openRules = document.getElementById('btn-rules');
+  const closeRules = document.getElementById('rules-close');
+  if (openRules && modal) openRules.onclick = () => { modal.hidden = false; };
+  if (closeRules && modal) closeRules.onclick = () => { modal.hidden = true; };
+  if (modal) {
+    modal.addEventListener('click', e => { if (e.target === modal) modal.hidden = true; });
+  }
+  addEventListener('keydown', e => {
+    if (e.key === 'Escape' && modal && !modal.hidden) modal.hidden = true;
+  });
+
+  document.querySelectorAll('[data-filter]').forEach(el => {
+    el.onclick = () => {
+      S.logFilter = el.dataset.filter;
+      render();
+    };
+  });
+}
+
+bindStageUI();
+render();
+
 }
 </script>
 </body>
