@@ -51,7 +51,7 @@ main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);heigh
 .tbtn.off{opacity:.68}
 .tbtn.active{border-color:var(--good);background:rgba(47,168,118,.26);color:#a5f5d0}
 
-/* ── 左下角色身份卡 ── */
+/* ── 左下角色身分卡 ── */
 .role-card{position:absolute;left:16px;bottom:16px;z-index:15;min-width:220px;max-width:290px;padding:12px 14px;border-radius:16px;background:var(--glass);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.15);box-shadow:var(--shadow)}
 .role-card.wolf{border-color:rgba(224,68,80,.6);box-shadow:0 10px 28px rgba(180,28,44,.28)}
 .role-card.good{border-color:rgba(240,196,106,.45)}
@@ -193,7 +193,7 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
         <p id="phase">🌙 月下村莊</p>
       </div>
       <div class="toolbar">
-        <button id="btn-llm" class="tbtn off">🤖 本地AI：關</button>
+        <button id="btn-llm" class="tbtn off">🤖 本機AI：關</button>
         <button id="btn-music" class="tbtn" aria-pressed="true">🎵 配樂：開</button>
         <button id="btn-sfx" class="tbtn" aria-pressed="true">🔊 音效：開</button>
         <button id="btn-tts" class="tbtn" aria-pressed="true">🗣️ 語音：開</button>
@@ -218,7 +218,7 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
       </div>
       <div id="log" aria-live="polite"></div>
     </section>
-    <p class="tip">拖曳旋轉視角、滾輪縮放；點擊 3D 角色或名牌選擇目標。</p>
+    <p class="tip">拖曳旋轉視角、滾輪縮放；點選 3D 角色或名牌選擇目標。</p>
   </div>
 </main>
 
@@ -230,18 +230,18 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
     </div>
     <h3>🎭 角色能力</h3>
     <ul>
-      <li><b>🐺 狼人</b>：每夜與隊友共同決定襲擊目標（可選擇自刀戰術）；白天可偽裝好人或悍跳預言家混淆視聽。</li>
-      <li><b>🔮 預言家</b>：每夜查驗一名存活玩家，得知其為「好人（金水）」或「狼人（查殺）」。</li>
-      <li><b>🧪 女巫</b>：擁有一瓶解藥與一瓶毒藥，<b>每夜最多使用一瓶</b>。<b>首夜可自救，次夜起不可自救</b>；解藥用盡後無法再得知狼刀目標。</li>
+      <li><b>🐺 狼人</b>：每夜與隊友共同決定襲擊目標（也可以襲擊自己或隊友當作戰術）；白天可偽裝好人，或冒充預言家混淆視聽。</li>
+      <li><b>🔮 預言家</b>：每夜查驗一名存活玩家，得知他是「好人」還是「狼人」。</li>
+      <li><b>🧪 女巫</b>：擁有一瓶解藥與一瓶毒藥，<b>每夜最多使用一瓶</b>。<b>首夜可自救，次夜起不可自救</b>；解藥用盡後就無法再得知狼人襲擊的目標。</li>
       <li><b>🏹 獵人</b>：遭狼人襲擊或白天被放逐出局時，可開槍帶走一名存活玩家；若遭女巫毒殺則無法開槍。</li>
-      <li><b>⚔️ 騎士</b>（9人騎士板）：白天發言時可翻牌與一名玩家決鬥，每局一次。對方是狼人則狼人出局、<b>跳過投票直接入夜</b>；對方是好人則騎士以死謝罪，白天照常進行。</li>
-      <li><b>🪖 守衛</b>（9人守衛板）：每夜在狼人行動前守護一名玩家，被守的人不會被狼刀殺死；可守自己、可空守，<b>不能連續兩晚守同一人</b>，擋不住毒藥。<b>同守同救</b>（同一人被守又被女巫救）會奶穿死亡。</li>
-      <li><b>🛡️ 村民</b>：沒有特殊夜晚能力，透過聽取發言、分析票型與平票 PK 揪出狼人。</li>
+      <li><b>⚔️ 騎士</b>（9人騎士局）：白天發言時可翻牌與一名玩家決鬥，每局一次。對方是狼人則狼人出局、<b>跳過投票直接入夜</b>；對方是好人則騎士以死謝罪，白天照常進行。</li>
+      <li><b>🪖 守衛</b>（9人守衛局）：每夜在狼人行動前守護一名玩家，被守的人不會被狼人殺死；可守自己、也可以不守，<b>不能連續兩晚守同一人</b>，擋不住毒藥。<b>同守同救</b>（同一晚被守又被女巫救）反而會死。</li>
+      <li><b>🛡️ 村民</b>：沒有特殊夜晚能力，透過聽取發言、分析投票紀錄與平票 PK 揪出狼人。</li>
     </ul>
     <h3>🌙 回合流程</h3>
     <ul>
       <li><b>夜晚</b>：（守衛守護 →）狼人襲擊 → 預言家查驗 → 女巫用藥 → 天亮公告。首夜出局者可留下遺言。</li>
-      <li><b>白天發言</b>：AI 村民會依邏輯表態，輪到你時可報查驗、報銀水、亮牌、悍跳，或指定「懷疑／力保」對象直接影響 AI 投票判斷！</li>
+      <li><b>白天發言</b>：AI 村民會依邏輯表態，輪到你時可報查驗結果、公開女巫救過的人、公開身分、冒充預言家，或指定「懷疑／力保」對象直接影響 AI 投票判斷！</li>
       <li><b>投票與平票 PK</b>：最高票者放逐並留遺言；若兩人以上平票，將進入 <b>PK 辯論與決選投票</b>，PK 台上的玩家不能投票；二次平票則當日無人出局。</li>
     </ul>
     <h3>🏆 勝利條件</h3>
@@ -255,7 +255,7 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
 <div id="llm-modal" role="dialog" aria-modal="true" aria-labelledby="llm-title" hidden>
   <div class="modal-card">
     <div class="modal-head">
-      <h2 id="llm-title">🤖 本地 WebLLM（WebGPU）設定</h2>
+      <h2 id="llm-title">🤖 本機 WebLLM（WebGPU）設定</h2>
       <button id="llm-close" class="tbtn">✕ 關閉</button>
     </div>
     <div id="llm-gpu" class="llm-gpu">正在偵測 WebGPU 環境…</div>
@@ -267,8 +267,8 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
     <p id="llm-status" class="llm-status">尚未載入模型（目前使用內建規則引擎）</p>
     <div class="btns">
       <button id="llm-load" class="b primary">🚀 下載並啟用 WebLLM</button>
-      <button id="llm-disable" class="b alt" hidden>⏸ 暫停本地 AI</button>
-      <button id="llm-unload" class="b alt" hidden>🗑️ 釋放顯存</button>
+      <button id="llm-disable" class="b alt" hidden>⏸ 暫停本機 AI</button>
+      <button id="llm-unload" class="b alt" hidden>🗑️ 釋放顯示記憶體</button>
     </div>
     <p class="llm-note">💡 混合架構：遊戲規則與投票邏輯由內建推理引擎 100% 精準執行，WebLLM 專責將 AI 村民的白天發言、PK 辯論、遺言與回應你自由打字的話語即時生成自然繁體中文。模型僅在首次下載後存於瀏覽器快取，全程本機運算、免 API Key、不上傳任何資料。</p>
   </div>

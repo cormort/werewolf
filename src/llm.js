@@ -13,7 +13,7 @@ const LLM_MODELS = [
     key: 'qwen25-0.5b',
     label: 'Qwen2.5 0.5B（極速輕量）',
     size: '約 380 MB',
-    desc: '下載最快、顯存需求最低，適合快速體驗。',
+    desc: '下載最快、顯示記憶體需求最低，適合快速體驗。',
     f16: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC',
     f32: 'Qwen2.5-0.5B-Instruct-q4f32_1-MLC',
     qwen3: false,
@@ -145,7 +145,7 @@ const LLM = {
     this.enabled = false;
     this.clearQueue();
     if (this.status === 'ready') {
-      this.progressText = '已暫停本地 AI（可一鍵重新啟用，無須重新下載）';
+      this.progressText = '已暫停本機 AI（可一鍵重新啟用，無須重新下載）';
     }
     updateLlmUI();
   },
@@ -160,7 +160,7 @@ const LLM = {
     }
     this.status = 'idle';
     this.progress = 0;
-    this.progressText = '已釋放顯存並切回內建規則引擎。';
+    this.progressText = '已釋放顯示記憶體並切回內建規則引擎。';
     updateLlmUI();
   },
 
@@ -210,7 +210,7 @@ const LLM = {
     const noThink = modelObj.qwen3 ? ' /no_think' : '';
     const traitDesc = {
       calm: '冷靜理性、語氣沉穩',
-      sharp: '敏銳犀利、重視邏輯票型',
+      sharp: '敏銳犀利、重視邏輯與投票紀錄',
       keen: '直覺敏銳、語氣帶點神祕感',
       elder: '村中長老、口吻老成穩重',
       bold: '熱血直率、說話果斷有力',
@@ -221,14 +221,14 @@ const LLM = {
 
     const sys = [
       '你正在參與一場繁體中文「狼人殺」圓桌對話。',
-      '規則：全程只使用繁體中文，用第一人稱口語發言，嚴格控制在 1 到 2 句（20～48 字）。',
-      '禁止加上角色名前綴、禁止用引號或括號動作描寫、禁止承認自己是狼人（除非你是好人神職亮牌）。',
-      '必須嚴格忠實傳達「本次發言核心意圖」裡的人名與查驗／銀水／立場，不可編造不存在的人名。',
+      '規則：全程只使用台灣繁體中文與台灣用語（如：資訊、品質、影片，不用信息、質量、視頻），用第一人稱口語發言，嚴格控制在 1 到 2 句（20～48 字）。',
+      '禁止加上角色名前綴、禁止用引號或括號動作描寫、禁止承認自己是狼人（除非你是好人、公開自己的身分）。',
+      '必須嚴格忠實傳達「本次發言核心意圖」裡的人名與查驗結果／女巫救人／立場，不可編造不存在的人名。不要用中國狼人殺術語（如表水、過麥、悍跳、金水、查殺、銀水、站邊、壓槍），改用白話。',
     ].join('') + noThink;
 
     const user = [
       `你的名字：${ctx.name}（${ctx.title}，性格：${traitDesc}）`,
-      `你的真實身份：${ctx.roleName}${ctx.wolfMates ? `（狼隊友：${ctx.wolfMates}，絕不可出賣隊友）` : ''}`,
+      `你的真實身分：${ctx.roleName}${ctx.wolfMates ? `（狼隊友：${ctx.wolfMates}，絕不可出賣隊友）` : ''}`,
       `目前場況：第 ${ctx.day} 天，存活玩家：${ctx.aliveNames}`,
       ctx.recent ? `近期關鍵紀錄：${ctx.recent}` : '',
       `本次發言核心意圖（請用你的性格自然說出來）：${ctx.intent}`,
@@ -304,7 +304,7 @@ function updateLlmUI() {
       btn.classList.add('active');
       btn.classList.remove('off');
     } else {
-      btn.textContent = '🤖 本地AI：關';
+      btn.textContent = '🤖 本機AI：關';
       btn.classList.remove('active');
       btn.classList.add('off');
     }

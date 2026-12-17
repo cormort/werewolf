@@ -509,7 +509,7 @@ function handleEvents() {
     } else if (t.includes('陣營勝利')) {
       schedule(delay, () => sfx(S.winner === 'wolf' ? 'wolf' : 'good'));
       narrate(t);
-    } else if (/平安夜|無人放逐|壓槍/.test(t)) {
+    } else if (/平安夜|無人放逐|不開槍/.test(t)) {
       narrate(t);
     }
   });
@@ -751,7 +751,7 @@ function renderRoleCard() {
   } else if (m.role === 'hunter') {
     extras.push(`<span class="stat ok">🏹 ${m.alive ? '獵槍就緒' : '已離場'}</span>`);
   } else if (m.role === 'guard') {
-    extras.push(`<span class="stat ok">🪖 ${S.lastGuard != null ? '昨晚守：' + (S.lastGuard === 0 ? '自己' : nm(S.lastGuard)) : '昨晚空守'}</span>`);
+    extras.push(`<span class="stat ok">🪖 ${S.lastGuard != null ? '昨晚守：' + (S.lastGuard === 0 ? '自己' : nm(S.lastGuard)) : '昨晚沒守人'}</span>`);
   } else if (m.role === 'knight') {
     extras.push(`<span class="stat${S.duelUsed ? ' used' : ' ok'}">⚔️ ${S.duelUsed ? '決鬥已用' : '決鬥就緒'}</span>`);
   }
@@ -776,7 +776,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 function renderLog() {
   const lg = document.getElementById('log');
   if (!lg) return;
-  const entries = S.log || [{ t: '選擇板子並點擊「開始遊戲」，為村莊發下身份牌。', c: '', key: true }];
+  const entries = S.log || [{ t: '選擇角色配置並按下「開始遊戲」，為村莊發下身分牌。', c: '', key: true }];
   const filtered = S.logFilter === 'key' ? entries.filter(e => e.key) : entries;
   lg.innerHTML = filtered.map(e => {
     if (e.votes) {
