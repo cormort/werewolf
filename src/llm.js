@@ -280,11 +280,13 @@ const LLM = {
       if (typeof playAnim === 'function') playAnim(pid, 'Talk', 1500);
       if (typeof showBubble === 'function') showBubble(pid, fullText, 3400);
       if (typeof sfx === 'function') sfx('talk', (CHARS[pid] && CHARS[pid].pitch) || 1);
+      if (typeof ttsSay === 'function') ttsSay(pid, fullText);
       if (typeof renderLog === 'function') renderLog();
     } catch (err) {
       // 推論失敗時無縫保留規則引擎生成的原台詞
       if (typeof showBubble === 'function' && entry.bubble) {
         showBubble(pid, entry.bubble, 2600);
+        if (typeof ttsSay === 'function') ttsSay(pid, entry.bubble);
       }
     }
   },

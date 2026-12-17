@@ -352,7 +352,10 @@ function clearScheduled() {
   pendingTimers.forEach(id => clearTimeout(id));
   pendingTimers.clear();
   clearBubbles();
+  ttsStop();
+  talkEnd = 0;
 }
+let talkEnd = 0;  // 上一批台詞（含語音）預計念完的時間，下一批接在後面
 
 const want = { mood: 'night' };
 let seen = 0;
@@ -452,8 +455,10 @@ function handleEvents() {
     resetAllCharacters();
   }
 
-  let delay = 0;
+  let delay = ttsOn() ? Math.max(0, talkEnd - performance.now()) : 0;
   const stepMs = fastPace ? 460 : 980;
+  // 旁白：念出公開事件，並讓後面的事件等它念完
+  const narrate = text => { schedule(delay, () => ttsSay(null, text)); delay += ttsMs(text, null); };
   const bubbleMs = fastPace ? 1900 : 3200;
 
   S.log.slice(seen).forEach(entry => {
@@ -462,12 +467,14 @@ function handleEvents() {
       if (entry.pendingLlm) return; // WebLLM 會串流更新氣泡並觸發 Talk 動作
       const pid = entry.speaker;
       const pitch = (CHARS[pid] && CHARS[pid].pitch) || 1;
+      const speakMs = pid === 0 ? 0 : ttsMs(entry.bubble, pid);  // 玩家自己的發言不念
       schedule(delay, () => {
         playAnim(pid, 'Talk', fastPace ? 950 : 1550);
-        showBubble(pid, entry.bubble, bubbleMs);
+        showBubble(pid, entry.bubble, Math.max(bubbleMs, speakMs));
         sfx('talk', pitch);
+        if (pid !== 0) ttsSay(pid, entry.bubble);
       });
-      delay += stepMs;
+      delay += Math.max(stepMs, speakMs);
     } else if (entry.votes) {
       schedule(delay, () => {
         sfx('drum');
@@ -478,9 +485,11 @@ function handleEvents() {
       schedule(delay, () => sfx('owl'));
       schedule(delay + 950, () => sfx('howl'));
       delay += 650;
+      narrate(t);
     } else if (t.includes('天亮了')) {
       schedule(delay, () => sfx('dawn'));
       delay += 450;
+      narrate(t);
     } else if (t.includes('查驗結果')) {
       sfx('seer');
     } else if (t.includes('解藥') || t.includes('毒藥')) {
@@ -488,17 +497,24 @@ function handleEvents() {
     } else if (t.includes('開槍帶走')) {
       schedule(delay, () => sfx('gunshot'));
       delay += 520;
+      narrate(t);
     } else if (t.includes('進入平票 PK')) {
       schedule(delay, () => sfx('pk'));
       delay += 480;
+      narrate(t);
     } else if (entry.c === 'x' && /倒下了|放逐/.test(t)) {
       schedule(delay, () => sfx('bell'));
       delay += 460;
+      narrate(t);
     } else if (t.includes('陣營勝利')) {
       schedule(delay, () => sfx(S.winner === 'wolf' ? 'wolf' : 'good'));
+      narrate(t);
+    } else if (/平安夜|無人放逐|壓槍/.test(t)) {
+      narrate(t);
     }
   });
   seen = S.log.length;
+  talkEnd = performance.now() + delay;
 
   if (S.phase === lastPhase) return;
   lastPhase = S.phase;
