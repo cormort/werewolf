@@ -750,6 +750,8 @@ function renderRoleCard() {
     extras.push(`<span class="stat wolf">🐺 隊友：${mates}</span>`);
   } else if (m.role === 'hunter') {
     extras.push(`<span class="stat ok">🏹 ${m.alive ? '獵槍就緒' : '已離場'}</span>`);
+  } else if (m.role === 'guard') {
+    extras.push(`<span class="stat ok">🪖 ${S.lastGuard != null ? '昨晚守：' + (S.lastGuard === 0 ? '自己' : nm(S.lastGuard)) : '昨晚空守'}</span>`);
   } else if (m.role === 'knight') {
     extras.push(`<span class="stat${S.duelUsed ? ' used' : ' ok'}">⚔️ ${S.duelUsed ? '決鬥已用' : '決鬥就緒'}</span>`);
   }
@@ -833,7 +835,7 @@ function render() {
   } else if (S.phase === 'end') {
     phaseEl.textContent = S.winner === 'wolf' ? '🐺 狼人陣營勝利' : '✨ 好人陣營勝利';
   } else {
-    const labelMap = { wolf: '狼人夜襲', seer: '預言家查驗', witch: '女巫用藥', hunter: '獵人開槍', speak: '白天發言', vote: '白天投票', pk: '平票 PK' };
+    const labelMap = { guard: '守衛守護', wolf: '狼人夜襲', seer: '預言家查驗', witch: '女巫用藥', hunter: '獵人開槍', speak: '白天發言', vote: '白天投票', pk: '平票 PK' };
     const isDay = S.phase === 'speak' || S.phase === 'vote' || S.phase === 'pk' || S.phase === 'hunter';
     const wolvesLeft = alive().filter(p => p.role === 'wolf').length;
     phaseEl.textContent = `${isDay ? '☀️' : '🌙'} 第 ${S.day} ${isDay ? '天' : '夜'} · ${labelMap[S.phase] || ''} · 存活 ${alive().length} 人${me().role === 'wolf' ? `（${wolvesLeft}狼）` : ''}`;

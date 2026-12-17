@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>狼人殺 3D · 月下燭光圓桌</title>
-<meta name="claude:search" content="3D 單人狼人殺網頁遊戲：你和七至八名電腦村民圍著燭光圓桌站在月夜村莊裡，可旋轉視角。支援 8 人預女獵／9 人標準局／9 人騎士局，隨機或指定體驗狼人、預言家、女巫、獵人、騎士與村民，含白天發言互動、3D 對話氣泡、平票 PK、遺言與多情緒即時合成配樂。">
+<meta name="claude:search" content="3D 單人狼人殺網頁遊戲：你和七至八名電腦村民圍著燭光圓桌站在月夜村莊裡，可旋轉視角。支援 8 人預女獵／9 人標準局／9 人騎士局／9 人守衛局，隨機或指定體驗狼人、預言家、女巫、獵人、騎士、守衛與村民，含白天發言互動、3D 對話氣泡、平票 PK、遺言與多情緒即時合成配樂。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -235,11 +235,12 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
       <li><b>🧪 女巫</b>：擁有一瓶解藥與一瓶毒藥，<b>每夜最多使用一瓶</b>。<b>首夜可自救，次夜起不可自救</b>；解藥用盡後無法再得知狼刀目標。</li>
       <li><b>🏹 獵人</b>：遭狼人襲擊或白天被放逐出局時，可開槍帶走一名存活玩家；若遭女巫毒殺則無法開槍。</li>
       <li><b>⚔️ 騎士</b>（9人騎士板）：白天發言時可翻牌與一名玩家決鬥，每局一次。對方是狼人則狼人出局、<b>跳過投票直接入夜</b>；對方是好人則騎士以死謝罪，白天照常進行。</li>
+      <li><b>🪖 守衛</b>（9人守衛板）：每夜在狼人行動前守護一名玩家，被守的人不會被狼刀殺死；可守自己、可空守，<b>不能連續兩晚守同一人</b>，擋不住毒藥。<b>同守同救</b>（同一人被守又被女巫救）會奶穿死亡。</li>
       <li><b>🛡️ 村民</b>：沒有特殊夜晚能力，透過聽取發言、分析票型與平票 PK 揪出狼人。</li>
     </ul>
     <h3>🌙 回合流程</h3>
     <ul>
-      <li><b>夜晚</b>：狼人襲擊 → 預言家查驗 → 女巫用藥 → 天亮公告。首夜出局者可留下遺言。</li>
+      <li><b>夜晚</b>：（守衛守護 →）狼人襲擊 → 預言家查驗 → 女巫用藥 → 天亮公告。首夜出局者可留下遺言。</li>
       <li><b>白天發言</b>：AI 村民會依邏輯表態，輪到你時可報查驗、報銀水、亮牌、悍跳，或指定「懷疑／力保」對象直接影響 AI 投票判斷！</li>
       <li><b>投票與平票 PK</b>：最高票者放逐並留遺言；若兩人以上平票，將進入 <b>PK 辯論與決選投票</b>，PK 台上的玩家不能投票；二次平票則當日無人出局。</li>
     </ul>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>狼人殺 3D · 月下燭光圓桌</title>
-<meta name="claude:search" content="3D 單人狼人殺網頁遊戲：你和七至八名電腦村民圍著燭光圓桌站在月夜村莊裡，可旋轉視角。支援 8 人預女獵／9 人標準局／9 人騎士局，隨機或指定體驗狼人、預言家、女巫、獵人、騎士與村民，含白天發言互動、3D 對話氣泡、平票 PK、遺言與多情緒即時合成配樂。">
+<meta name="claude:search" content="3D 單人狼人殺網頁遊戲：你和七至八名電腦村民圍著燭光圓桌站在月夜村莊裡，可旋轉視角。支援 8 人預女獵／9 人標準局／9 人騎士局／9 人守衛局，隨機或指定體驗狼人、預言家、女巫、獵人、騎士、守衛與村民，含白天發言互動、3D 對話氣泡、平票 PK、遺言與多情緒即時合成配樂。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -235,11 +235,12 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
       <li><b>🧪 女巫</b>：擁有一瓶解藥與一瓶毒藥，<b>每夜最多使用一瓶</b>。<b>首夜可自救，次夜起不可自救</b>；解藥用盡後無法再得知狼刀目標。</li>
       <li><b>🏹 獵人</b>：遭狼人襲擊或白天被放逐出局時，可開槍帶走一名存活玩家；若遭女巫毒殺則無法開槍。</li>
       <li><b>⚔️ 騎士</b>（9人騎士板）：白天發言時可翻牌與一名玩家決鬥，每局一次。對方是狼人則狼人出局、<b>跳過投票直接入夜</b>；對方是好人則騎士以死謝罪，白天照常進行。</li>
+      <li><b>🪖 守衛</b>（9人守衛板）：每夜在狼人行動前守護一名玩家，被守的人不會被狼刀殺死；可守自己、可空守，<b>不能連續兩晚守同一人</b>，擋不住毒藥。<b>同守同救</b>（同一人被守又被女巫救）會奶穿死亡。</li>
       <li><b>🛡️ 村民</b>：沒有特殊夜晚能力，透過聽取發言、分析票型與平票 PK 揪出狼人。</li>
     </ul>
     <h3>🌙 回合流程</h3>
     <ul>
-      <li><b>夜晚</b>：狼人襲擊 → 預言家查驗 → 女巫用藥 → 天亮公告。首夜出局者可留下遺言。</li>
+      <li><b>夜晚</b>：（守衛守護 →）狼人襲擊 → 預言家查驗 → 女巫用藥 → 天亮公告。首夜出局者可留下遺言。</li>
       <li><b>白天發言</b>：AI 村民會依邏輯表態，輪到你時可報查驗、報銀水、亮牌、悍跳，或指定「懷疑／力保」對象直接影響 AI 投票判斷！</li>
       <li><b>投票與平票 PK</b>：最高票者放逐並留遺言；若兩人以上平票，將進入 <b>PK 辯論與決選投票</b>，PK 台上的玩家不能投票；二次平票則當日無人出局。</li>
     </ul>
@@ -284,6 +285,7 @@ const ROLES = {
   witch:  { name: '女巫',   icon: '🧪', side: 'good', desc: '擁有一瓶解藥與一瓶毒藥，每夜限用一瓶；首夜可自救，次夜起不可自救。解藥用盡後無法再得知夜襲目標。' },
   hunter: { name: '獵人',   icon: '🏹', side: 'good', desc: '被狼人襲擊或白天投票放逐時，可開槍帶走一名存活玩家（被女巫毒殺則無法開槍）。' },
   knight: { name: '騎士',   icon: '⚔️', side: 'good', desc: '白天發言時可翻牌與一名玩家決鬥（每局一次）：對方是狼人則狼人出局、跳過投票直接入夜；對方是好人則騎士以死謝罪。' },
+  guard:  { name: '守衛',   icon: '🪖', side: 'good', desc: '每夜（狼人行動前）守護一名玩家免於狼刀，可守自己、可空守，不能連續兩晚守同一人；擋不住毒藥。被守又被女巫救的人會「奶穿」死亡。' },
   vil:    { name: '村民',   icon: '🛡️', side: 'good', desc: '沒有特殊技能，透過發言、票型與邏輯推理找出潛伏的狼人。' },
 };
 
@@ -307,6 +309,11 @@ const MODES = {
     id: 'knight9', label: '9人騎士（3狼·預女騎）', short: '9人·3狼預女騎',
     roles: ['wolf', 'wolf', 'wolf', 'seer', 'witch', 'knight', 'vil', 'vil', 'vil'],
     summary: '3 狼人 · 預言家 · 女巫 · 騎士 · 3 村民'
+  },
+  guard9: {
+    id: 'guard9', label: '9人守衛（3狼·預女守）', short: '9人·3狼預女守',
+    roles: ['wolf', 'wolf', 'wolf', 'seer', 'witch', 'guard', 'vil', 'vil', 'vil'],
+    summary: '3 狼人 · 預言家 · 女巫 · 守衛 · 3 村民'
   },
 };
 
@@ -513,6 +520,8 @@ function start(modeOverride, prefOverride) {
     pkList: [],
     hunterQueue: null,
     duelUsed: false,
+    guardT: null,
+    lastGuard: null,
     spokeToday: false,
     speechMode: 'none',
     sel: null,
@@ -542,9 +551,40 @@ function night() {
   S.speechMode = 'none';
   S.wolfSuggest = null;
   S.nightDeaths = [];
+  S.guardT = null;
 
   say(`── 第 ${S.day} 夜 · 天黑請閉眼 ──`, 'n', { key: true });
+  toGuard();
+}
+
+// ── 守衛：狼人行動前守護一人，不可連兩晚守同一人 ──
+function toGuard() {
+  S.phase = 'guard';
+  S.sel = null;
+  const g = S.ps.find(p => p.role === 'guard');
+  if (g && g.alive) {
+    if (g.id === 0) return;
+    S.guardT = aiGuardPick(g);
+    S.lastGuard = S.guardT;
+  }
+  toWolf();
+}
+
+function aiGuardPick(g) {
+  if (S.day === 1) return null; // 首夜空守，避免和女巫解藥「同守同救」奶穿
+  const ok = p => p.alive && p.id !== S.lastGuard;
+  // 守最可信的跳預言家，否則守自己，再不然守最可信的人
+  const seers = [...new Set(S.claims.filter(c => c.role === 'seer').map(c => c.by))].map(P).filter(ok);
+  seers.sort((a, b) => getAiSus(g.id, a.id) - getAiSus(g.id, b.id));
+  if (seers.length && getAiSus(g.id, seers[0].id) < 1) return seers[0].id;
+  if (ok(g)) return g.id;
+  const rest = alive().filter(p => ok(p) && p.id !== g.id).sort((a, b) => getAiSus(g.id, a.id) - getAiSus(g.id, b.id));
+  return rest.length ? rest[0].id : null;
+}
+
+function toWolf() {
   S.phase = 'wolf';
+  S.sel = null;
 
   const wolvesAlive = alive().filter(p => p.role === 'wolf');
   if (me().alive && me().role === 'wolf') {
@@ -614,7 +654,8 @@ function toWitch() {
   if (witch.alive) {
     const canSaveTarget = S.pot.save && S.kill != null && (S.kill !== witch.id || canWitchSelfSave());
     // AI 女巫首夜高機率救人；次夜視對方是否關鍵神職決定
-    const victimClaimedSeer = S.kill != null && S.claims.some(c => c.role === 'seer' && c.by === S.kill);
+    const hasGuard = S.ps.some(p => p.role === 'guard');
+    const victimClaimedSeer = !hasGuard && S.kill != null && S.claims.some(c => c.role === 'seer' && c.by === S.kill);
     if (canSaveTarget && (S.day === 1 ? Math.random() < 0.82 : (victimClaimedSeer || Math.random() < 0.45))) {
       S.pot.save = 0;
       S.savedTarget[S.day] = S.kill;
@@ -632,6 +673,12 @@ function toWitch() {
 }
 
 function dawn() {
+  // 守衛：守中刀口 → 不死；同守同救 → 奶穿（照死）
+  const saved = S.savedTarget[S.day];
+  if (S.guardT != null) {
+    if (S.kill === S.guardT) S.kill = null;
+    else if (saved != null && saved === S.guardT) S.kill = saved;
+  }
   const deadIds = [...new Set([S.kill, S.poisonT].filter(x => x != null))];
   S.nightDeaths = deadIds;
   say(`── 第 ${S.day} 天 · 天亮了 ──`, 'd', { key: true });
@@ -1044,6 +1091,7 @@ function castVote(mine, isPk = false) {
             : p.role === 'witch' ? '我是神職女巫，千萬別投錯我！'
             : p.role === 'hunter' ? '我是帶槍獵人，出我我直接開槍！'
             : p.role === 'knight' && !S.duelUsed ? '我是騎士，留著我還能決鬥找狼！'
+            : p.role === 'guard' ? '我是守衛，出我好人晚上就沒人保護了！'
             : '我真的是好人，請大家改票出另一位！';
           speakLine(id, `【PK 辯論】${defense}`, '', false);
         }
@@ -1097,6 +1145,7 @@ function pickable(p) {
   if (!S.ps || !p.alive) return false;
   if (S.phase === 'hunter') return S.hunterQueue && S.hunterQueue.id === 0 && p.id !== 0;
   if (!me().alive) return false;
+  if (S.phase === 'guard') return p.id !== S.lastGuard;
   if (S.phase === 'wolf') return true; // 狼人可刀好人（亦可自刀戰術）
   if (S.phase === 'seer') return p.id !== 0 && !(p.id in S.checks);
   if (S.phase === 'witch') return p.id !== 0 && !!S.pot.poison;
@@ -1162,6 +1211,7 @@ function panel() {
       ['witch', '🧪 女巫'],
       ['hunter', '🏹 獵人'],
       ['knight', '⚔️ 騎士'],
+      ['guard', '🪖 守衛'],
       ['vil', '🛡️ 村民'],
     ].filter(([k]) => k === 'random' || MODES[S.mode].roles.includes(k));
     const prefOpts = prefList.map(([k, lbl]) =>
@@ -1170,10 +1220,22 @@ function panel() {
 
     return `
       <div class="phead"><span class="badge night">🌙 月下村莊</span><h2>準備入座</h2></div>
-      <p>選擇板子與偏好身份。夜晚依序：狼人襲擊 → 預言家查驗 → 女巫用藥；白天發言推理、平票 PK 放逐。</p>
+      <p>選擇板子與偏好身份。夜晚依序：（守衛守護 →）狼人襲擊 → 預言家查驗 → 女巫用藥；白天發言推理、平票 PK 放逐。</p>
       <div class="grp"><label>遊戲板子</label><div class="chips">${modeOpts}</div></div>
       <div class="grp"><label>體驗身份</label><div class="pills">${prefOpts}</div></div>
       <div class="btns">${btn('start', '⚔️ 開始遊戲', false, 'primary')}</div>`;
+  }
+
+  if (S.phase === 'guard') {
+    const last = S.lastGuard === 0 ? '昨晚守了自己，今晚不能再守自己。'
+      : S.lastGuard != null ? `昨晚守了 <b>${nm(S.lastGuard)}</b>，今晚不能再守他。` : '';
+    return `
+      <div class="phead"><span class="badge night">🪖 守衛睜眼</span><h2>守護一名玩家</h2></div>
+      <p>${last}被守護的人今晚不會被狼刀殺死（擋不住毒藥；若女巫也救他會奶穿）。可以守自己。${s != null ? `<br>守護目標：<b>${sn}</b>` : ''}</p>
+      <div class="btns">
+        ${btn('guard', '🪖 守護', s == null, 'primary')}
+        ${btn('guardSkip', '空守', false, 'alt')}
+      </div>`;
   }
 
   if (S.phase === 'wolf') {
@@ -1313,6 +1375,17 @@ const ACT = {
   lobby() {
     if (typeof LLM !== 'undefined') LLM.clearQueue();
     S = { gameId: Date.now() + Math.random(), phase: 'start', mode: S.mode || 'classic8', rolePref: S.rolePref || 'random', logFilter: 'all' };
+  },
+  guard() {
+    if (S.sel == null) return;
+    S.guardT = S.lastGuard = S.sel;
+    say(`🪖 你今晚守護${S.sel === 0 ? '自己' : ' ' + nm(S.sel)}。`, 's', { key: true });
+    toWolf();
+  },
+  guardSkip() {
+    S.guardT = S.lastGuard = null;
+    say('🪖 你今晚選擇空守。', 's', { key: true });
+    toWolf();
   },
   kill() {
     if (S.sel == null) return;
@@ -3179,6 +3252,8 @@ function renderRoleCard() {
     extras.push(`<span class="stat wolf">🐺 隊友：${mates}</span>`);
   } else if (m.role === 'hunter') {
     extras.push(`<span class="stat ok">🏹 ${m.alive ? '獵槍就緒' : '已離場'}</span>`);
+  } else if (m.role === 'guard') {
+    extras.push(`<span class="stat ok">🪖 ${S.lastGuard != null ? '昨晚守：' + (S.lastGuard === 0 ? '自己' : nm(S.lastGuard)) : '昨晚空守'}</span>`);
   } else if (m.role === 'knight') {
     extras.push(`<span class="stat${S.duelUsed ? ' used' : ' ok'}">⚔️ ${S.duelUsed ? '決鬥已用' : '決鬥就緒'}</span>`);
   }
@@ -3262,7 +3337,7 @@ function render() {
   } else if (S.phase === 'end') {
     phaseEl.textContent = S.winner === 'wolf' ? '🐺 狼人陣營勝利' : '✨ 好人陣營勝利';
   } else {
-    const labelMap = { wolf: '狼人夜襲', seer: '預言家查驗', witch: '女巫用藥', hunter: '獵人開槍', speak: '白天發言', vote: '白天投票', pk: '平票 PK' };
+    const labelMap = { guard: '守衛守護', wolf: '狼人夜襲', seer: '預言家查驗', witch: '女巫用藥', hunter: '獵人開槍', speak: '白天發言', vote: '白天投票', pk: '平票 PK' };
     const isDay = S.phase === 'speak' || S.phase === 'vote' || S.phase === 'pk' || S.phase === 'hunter';
     const wolvesLeft = alive().filter(p => p.role === 'wolf').length;
     phaseEl.textContent = `${isDay ? '☀️' : '🌙'} 第 ${S.day} ${isDay ? '天' : '夜'} · ${labelMap[S.phase] || ''} · 存活 ${alive().length} 人${me().role === 'wolf' ? `（${wolvesLeft}狼）` : ''}`;
