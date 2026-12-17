@@ -633,8 +633,11 @@ const clock = new THREE.Clock();
   ctl.update();
 
   // 同時檢查寬度與高度變化，避免視窗縮放拉伸！
-  const w = stage.clientWidth;
-  const h = stage.clientHeight;
+  // 以畫布本身為準：手機版 HUD 移到畫布上方時，名牌要加上畫布的位移
+  const w = cv.clientWidth;
+  const h = cv.clientHeight;
+  const ox = cv.offsetLeft;
+  const oy = cv.offsetTop;
   if (ren && w > 0 && h > 0) {
     const dpr = ren.getPixelRatio();
     const tw = Math.floor(w * dpr);
@@ -660,8 +663,8 @@ const clock = new THREE.Clock();
     v3.project(cam);
     const visible = v3.z < 1 && v3.z > -1;
     el.style.visibility = visible ? '' : 'hidden';
-    const sx = (v3.x + 1) * 0.5 * w;
-    const sy = (1 - v3.y) * 0.5 * h;
+    const sx = ox + (v3.x + 1) * 0.5 * w;
+    const sy = oy + (1 - v3.y) * 0.5 * h;
     el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`;
     el.style.zIndex = String(Math.round((1 - v3.z) * 1000));
 
@@ -747,6 +750,9 @@ function renderRoleCard() {
   `;
 }
 
+// 紀錄裡有玩家自由發言與 WebLLM 生成的台詞，一律當純文字顯示
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
 function renderLog() {
   const lg = document.getElementById('log');
   if (!lg) return;
@@ -758,10 +764,10 @@ function renderLog() {
         .sort((a, b) => b[1].length - a[1].length)
         .map(([tid, voters]) => `<span class="vpill"><b>${nm(+tid)}</b> (${voters.length})：${voters.map(nm).join('、')}</span>`)
         .join('');
-      return `<div class="vote-row"><div class="vt">${e.t}</div><div class="vbars">${bars}</div></div>`;
+      return `<div class="vote-row"><div class="vt">${esc(e.t)}</div><div class="vbars">${bars}</div></div>`;
     }
     const llmTag = e.llm ? '<span class="ai-tag" title="由本機 WebLLM 生成">AI</span>' : '';
-    return `<div class="${e.c || ''}">${llmTag}${e.t}</div>`;
+    return `<div class="${e.c || ''}">${llmTag}${esc(e.t)}</div>`;
   }).join('');
   lg.scrollTop = lg.scrollHeight;
 }

@@ -109,7 +109,7 @@ const LLM = {
 
     try {
       if (!this.webllmMod) {
-        this.webllmMod = await import('https://esm.run/@mlc-ai/web-llm');
+        this.webllmMod = await import('https://esm.run/@mlc-ai/web-llm@0.2.89');
       }
       const targetId = this.pickModelId(modelObj, this.webllmMod);
       if (this.engine) {

@@ -168,7 +168,12 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
 
 @media(max-width:860px){
   main{grid-template-columns:minmax(0,1fr);height:auto}
-  #stage{height:58vh;height:58dvh;min-height:360px}
+  /* 手機：標題與工具列移到 3D 畫面上方，不再蓋住後排名牌 */
+  #stage{display:flex;flex-direction:column}
+  #hud{position:relative;inset:auto;order:-1;padding:10px 10px 8px;gap:8px;background:#0a1024}
+  .toolbar{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}
+  .tbtn{flex:none}
+  #cv{height:52vh;height:52dvh;min-height:320px}
   .hud-title h1{font-size:24px}
   .role-card{left:10px;bottom:10px;min-width:185px;padding:9px 11px}
   #side{overflow:visible;border-left:0;border-top:1px solid var(--line)}
