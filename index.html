@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>狼人殺 3D · 月下燭光圓桌</title>
-<meta name="claude:search" content="3D 單人狼人殺網頁遊戲：你和七至八名電腦村民圍著燭光圓桌站在月夜村莊裡，可旋轉視角。支援 8 人預女獵／9 人標準局，隨機或指定體驗狼人、預言家、女巫、獵人與村民，含白天發言互動、3D 對話氣泡、平票 PK、遺言與多情緒即時合成配樂。">
+<meta name="claude:search" content="3D 單人狼人殺網頁遊戲：你和七至八名電腦村民圍著燭光圓桌站在月夜村莊裡，可旋轉視角。支援 8 人預女獵／9 人標準局／9 人騎士局，隨機或指定體驗狼人、預言家、女巫、獵人、騎士與村民，含白天發言互動、3D 對話氣泡、平票 PK、遺言與多情緒即時合成配樂。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -234,13 +234,14 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
       <li><b>🔮 預言家</b>：每夜查驗一名存活玩家，得知其為「好人（金水）」或「狼人（查殺）」。</li>
       <li><b>🧪 女巫</b>：擁有一瓶解藥與一瓶毒藥，<b>每夜最多使用一瓶</b>。<b>首夜可自救，次夜起不可自救</b>；解藥用盡後無法再得知狼刀目標。</li>
       <li><b>🏹 獵人</b>：遭狼人襲擊或白天被放逐出局時，可開槍帶走一名存活玩家；若遭女巫毒殺則無法開槍。</li>
+      <li><b>⚔️ 騎士</b>（9人騎士板）：白天發言時可翻牌與一名玩家決鬥，每局一次。對方是狼人則狼人出局、<b>跳過投票直接入夜</b>；對方是好人則騎士以死謝罪，白天照常進行。</li>
       <li><b>🛡️ 村民</b>：沒有特殊夜晚能力，透過聽取發言、分析票型與平票 PK 揪出狼人。</li>
     </ul>
     <h3>🌙 回合流程</h3>
     <ul>
       <li><b>夜晚</b>：狼人襲擊 → 預言家查驗 → 女巫用藥 → 天亮公告。首夜出局者可留下遺言。</li>
       <li><b>白天發言</b>：AI 村民會依邏輯表態，輪到你時可報查驗、報銀水、亮牌、悍跳，或指定「懷疑／力保」對象直接影響 AI 投票判斷！</li>
-      <li><b>投票與平票 PK</b>：最高票者放逐並留遺言；若兩人以上平票，將進入 <b>PK 辯論與決選投票</b>，二次平票則當日無人出局。</li>
+      <li><b>投票與平票 PK</b>：最高票者放逐並留遺言；若兩人以上平票，將進入 <b>PK 辯論與決選投票</b>，PK 台上的玩家不能投票；二次平票則當日無人出局。</li>
     </ul>
     <h3>🏆 勝利條件</h3>
     <ul>
@@ -282,6 +283,7 @@ const ROLES = {
   seer:   { name: '預言家', icon: '🔮', side: 'good', desc: '每夜查驗一名玩家的陣營（好人／狼人），白天引導村莊投票。' },
   witch:  { name: '女巫',   icon: '🧪', side: 'good', desc: '擁有一瓶解藥與一瓶毒藥，每夜限用一瓶；首夜可自救，次夜起不可自救。解藥用盡後無法再得知夜襲目標。' },
   hunter: { name: '獵人',   icon: '🏹', side: 'good', desc: '被狼人襲擊或白天投票放逐時，可開槍帶走一名存活玩家（被女巫毒殺則無法開槍）。' },
+  knight: { name: '騎士',   icon: '⚔️', side: 'good', desc: '白天發言時可翻牌與一名玩家決鬥（每局一次）：對方是狼人則狼人出局、跳過投票直接入夜；對方是好人則騎士以死謝罪。' },
   vil:    { name: '村民',   icon: '🛡️', side: 'good', desc: '沒有特殊技能，透過發言、票型與邏輯推理找出潛伏的狼人。' },
 };
 
@@ -300,6 +302,11 @@ const MODES = {
     id: 'std9', label: '9人標準（3狼·預女獵）', short: '9人·3狼預女獵',
     roles: ['wolf', 'wolf', 'wolf', 'seer', 'witch', 'hunter', 'vil', 'vil', 'vil'],
     summary: '3 狼人 · 預言家 · 女巫 · 獵人 · 3 村民'
+  },
+  knight9: {
+    id: 'knight9', label: '9人騎士（3狼·預女騎）', short: '9人·3狼預女騎',
+    roles: ['wolf', 'wolf', 'wolf', 'seer', 'witch', 'knight', 'vil', 'vil', 'vil'],
+    summary: '3 狼人 · 預言家 · 女巫 · 騎士 · 3 村民'
   },
 };
 
@@ -439,6 +446,13 @@ function getAiSus(aiId, targetId) {
   S.claims.filter(c => c.role === 'witch' && c.t === targetId).forEach(() => { score -= 2.4; });
   // 獵人亮牌威懾
   S.claims.filter(c => c.role === 'hunter' && c.by === targetId).forEach(() => { score -= 1.6; });
+  // 決鬥成功的騎士已證明是好人
+  if (S.claims.some(c => c.role === 'knight' && c.by === targetId && c.isWolf)) score -= 8;
+  // 票型：曾投票給「之後夜裡被狼刀死」的人 → 可能是狼在衝票
+  S.voteLog.forEach(v => {
+    const votedFor = v.voters[targetId];
+    if (votedFor != null && ['wolf', 'both'].includes(P(votedFor).deathCause)) score += 0.9;
+  });
   return score;
 }
 
@@ -498,6 +512,7 @@ function start(modeOverride, prefOverride) {
     suspicion: initSuspicion(n),
     pkList: [],
     hunterQueue: null,
+    duelUsed: false,
     spokeToday: false,
     speechMode: 'none',
     sel: null,
@@ -551,7 +566,7 @@ function pickWolfTarget(excludePlayer) {
   // 優先刀跳出來的真預言家、女巫、或被發金水的核心好人
   const claimedSeer = S.claims.find(c => c.role === 'seer' && P(c.by).alive && good(P(c.by)));
   if (claimedSeer && Math.random() < 0.78) return claimedSeer.by;
-  const claimedWitch = S.claims.find(c => c.role === 'witch' && P(c.by).alive && good(P(c.by)));
+  const claimedWitch = S.claims.find(c => (c.role === 'witch' || c.role === 'knight') && P(c.by).alive && good(P(c.by)));
   if (claimedWitch && Math.random() < 0.72) return claimedWitch.by;
   const goldWater = S.claims.find(c => c.role === 'seer' && !c.isWolf && P(c.t).alive && good(P(c.t)));
   if (goldWater && Math.random() < 0.55) return goldWater.t;
@@ -655,9 +670,30 @@ function dawn() {
 
 function afterDawn() {
   if (win()) return;
-  runAiSpeeches();
+  if (runAiSpeeches()) return; // 騎士決鬥成功，已直接入夜
+
   S.phase = me().alive ? 'speak' : 'vote';
   S.sel = null;
+}
+
+// ── 騎士決鬥（白天發言時，每局一次）；回傳 true 表示白天已結束 ──
+function duel(kid, tid) {
+  S.duelUsed = true;
+  const hit = P(tid).role === 'wolf';
+  S.claims.push({ by: kid, role: 'knight', t: tid, isWolf: hit, day: S.day, kind: 'duel' });
+  if (kid !== 0) speakLine(kid, `我是騎士！我要和 ${nm(tid)} 決鬥！`, 'k', true);
+  const loser = P(hit ? tid : kid);
+  loser.alive = false;
+  loser.deathCause = 'duel';
+  loser.deathDay = S.day;
+  say(hit ? `⚔️ 騎士 ${nm(kid)} 決鬥 ${nm(tid)}：${nm(tid)} 是狼人，被斬殺出局！`
+          : `⚔️ 騎士 ${nm(kid)} 決鬥 ${nm(tid)}：${nm(tid)} 是好人，騎士以死謝罪！`, 'x', { key: true });
+  if (win()) return true;
+  if (!hit) return false;
+  say('決鬥成功，跳過投票直接入夜。', 'd', { key: true });
+  S.day++;
+  night();
+  return true;
 }
 
 // ── 獵人開槍階段 ──
@@ -782,6 +818,16 @@ function runAiSpeeches() {
     }
   }
 
+  // 2.5 AI 騎士：留到殘局（≤6 人）才決鬥。前期查殺反正會被票出，決鬥只會跳過投票、少一天票型資訊（實測勝率更低）
+  const knight = S.ps.find(p => p.role === 'knight');
+  if (knight && knight.alive && knight.id !== 0 && !S.duelUsed && alive().length <= 6) {
+    const t = topSuspectFor(knight.id, alive());
+    if (t && getAiSus(knight.id, t.id) > 2.5 && Math.random() < 0.75) {
+      spoken.add(knight.id);
+      if (duel(knight.id, t.id)) return true;
+    }
+  }
+
   // 3. 其他存活 AI 村民/狼人發表有根據的發言（2~3 位）
   const others = shuffle(alive().filter(p => p.id !== 0 && !spoken.has(p.id))).slice(0, 3);
   others.forEach(p => {
@@ -816,6 +862,7 @@ function runAiSpeeches() {
     const pool = TRAIT_LINES[p.trait] || TRAIT_LINES.calm;
     speakLine(p.id, rnd(pool));
   });
+  return false;
 }
 
 // ── 玩家白天發言互動 ──
@@ -947,12 +994,9 @@ function castVote(mine, isPk = false) {
 
   al.forEach(p => {
     let t = null;
+    if (isPk && S.pkList.includes(p.id)) return; // PK 台上的人不投票
     if (p.id === 0) {
       t = mine;
-    } else if (isPk && S.pkList.includes(p.id)) {
-      // 平票當事人互投對手
-      const rivals = candidates.filter(c => c.id !== p.id);
-      t = rivals.length ? rnd(rivals).id : null;
     } else if (p.role === 'wolf') {
       t = wolfGoal;
     } else {
@@ -971,6 +1015,9 @@ function castVote(mine, isPk = false) {
   });
 
   S.lastVotes = tally;
+  const voters = {};
+  Object.entries(voteDetails).forEach(([t, vs]) => vs.forEach(v => { voters[v] = Number(t); }));
+  S.voteLog.push({ day: S.day, voters });
   say(`${isPk ? 'PK 投票' : '投票'}：${lines.join('、')}`, '', { key: true, votes: voteDetails });
 
   const vals = Object.values(tally);
@@ -993,9 +1040,10 @@ function castVote(mine, isPk = false) {
       top.forEach(id => {
         if (id !== 0) {
           const p = P(id);
-          const defense = p.role === 'seer' ? '我是真預言家，出我就崩盤了！'
+          const defense = S.claims.some(c => c.role === 'seer' && c.by === id) ? '我是真預言家，出我就崩盤了！'
             : p.role === 'witch' ? '我是神職女巫，千萬別投錯我！'
             : p.role === 'hunter' ? '我是帶槍獵人，出我我直接開槍！'
+            : p.role === 'knight' && !S.duelUsed ? '我是騎士，留著我還能決鬥找狼！'
             : '我真的是好人，請大家改票出另一位！';
           speakLine(id, `【PK 辯論】${defense}`, '', false);
         }
@@ -1054,7 +1102,7 @@ function pickable(p) {
   if (S.phase === 'witch') return p.id !== 0 && !!S.pot.poison;
   if (S.phase === 'speak') return p.id !== 0;
   if (S.phase === 'vote') return p.id !== 0;
-  if (S.phase === 'pk') return S.pkList.includes(p.id) && p.id !== 0;
+  if (S.phase === 'pk') return S.pkList.includes(p.id) && !S.pkList.includes(0);
   return false;
 }
 
@@ -1084,6 +1132,7 @@ function tag(p) {
     if (claimedWitch && p.id !== 0) tags.push('<em class="c">跳女巫</em>');
     const claimedHunter = S.claims.some(c => c.role === 'hunter' && c.by === p.id);
     if (claimedHunter && p.id !== 0) tags.push('<em class="c">亮獵</em>');
+    if (S.claims.some(c => c.role === 'knight' && c.by === p.id) && p.id !== 0) tags.push('<em class="c">騎士</em>');
   }
   if (S.phase === 'pk' && S.pkList.includes(p.id)) {
     tags.push('<em class="w">PK</em>');
@@ -1111,9 +1160,10 @@ function panel() {
       ['wolf', '🐺 狼人'],
       ['seer', '🔮 預言家'],
       ['witch', '🧪 女巫'],
-      ...(MODES[S.mode].roles.includes('hunter') ? [['hunter', '🏹 獵人']] : []),
+      ['hunter', '🏹 獵人'],
+      ['knight', '⚔️ 騎士'],
       ['vil', '🛡️ 村民'],
-    ];
+    ].filter(([k]) => k === 'random' || MODES[S.mode].roles.includes(k));
     const prefOpts = prefList.map(([k, lbl]) =>
       `<button class="pill${S.rolePref === k ? ' on' : ''}" data-pref="${k}">${lbl}</button>`
     ).join('');
@@ -1195,6 +1245,9 @@ function panel() {
     if (me().role === 'hunter' && !alreadyHunter) {
       roleBtns.push(btn('speakHunter', '🏹 亮獵人牌威懾', false, 'alt'));
     }
+    if (me().role === 'knight' && !S.duelUsed) {
+      roleBtns.push(btn('duel', `⚔️ 翻牌決鬥${sn ? '：' + sn : ''}`, s == null, 'primary'));
+    }
     if (me().role === 'wolf') {
       roleBtns.push(btn('fakeKill', `🎭 悍跳發查殺${sn ? '：' + sn : ''}`, s == null, 'alt'));
       roleBtns.push(btn('fakeGold', `🎭 悍跳發金水${sn ? '：' + sn : ''}`, s == null, 'alt'));
@@ -1222,6 +1275,12 @@ function panel() {
         <div class="phead"><span class="badge day">${isPk ? '⚖️ 平票 PK' : '☀️ 白天投票'}</span><h2>觀戰中</h2></div>
         <p>你已出局，可持續觀察場上推理與投票結果。</p>
         <div class="btns">${btn(isPk ? 'watchPk' : 'watch', '▶ 看下一輪', false, 'primary')}</div>`;
+    }
+    if (isPk && S.pkList.includes(0)) {
+      return `
+        <div class="phead"><span class="badge red">⚖️ 平票 PK 投票</span><h2>你在 PK 台上</h2></div>
+        <p>PK 台上的玩家不能投票，由其他人在 <b>${S.pkList.map(nm).join('、')}</b> 之間決選。</p>
+        <div class="btns">${btn('watchPk', '▶ 看 PK 結果', false, 'primary')}</div>`;
     }
     const pkHint = isPk ? `平票候選人：<b>${S.pkList.map(nm).join('、')}</b>。只能投給其中一人！` : '綜合發言與票型，選出你認為最像狼人的玩家。';
     return `
@@ -1315,6 +1374,7 @@ const ACT = {
   },
   speakSilver() { playerSpeakWitchSilver(); },
   speakHunter() { playerSpeakHunter(); },
+  duel() { if (S.sel != null && !S.duelUsed && !duel(0, S.sel)) finishPlayerSpeech(); },
   fakeKill() { if (S.sel != null) playerSpeakFakeSeer(S.sel, true); },
   fakeGold() { if (S.sel != null) playerSpeakFakeSeer(S.sel, false); },
   accuse() { if (S.sel != null) playerSpeakAccuse(S.sel); },
@@ -2871,7 +2931,7 @@ function handleEvents() {
       schedule(delay, () => sfx('pk'));
       delay += 480;
       narrate(t);
-    } else if (entry.c === 'x' && /倒下了|放逐/.test(t)) {
+    } else if (entry.c === 'x' && /倒下了|放逐|決鬥/.test(t)) {
       schedule(delay, () => sfx('bell'));
       delay += 460;
       narrate(t);
@@ -3119,6 +3179,8 @@ function renderRoleCard() {
     extras.push(`<span class="stat wolf">🐺 隊友：${mates}</span>`);
   } else if (m.role === 'hunter') {
     extras.push(`<span class="stat ok">🏹 ${m.alive ? '獵槍就緒' : '已離場'}</span>`);
+  } else if (m.role === 'knight') {
+    extras.push(`<span class="stat${S.duelUsed ? ' used' : ' ok'}">⚔️ ${S.duelUsed ? '決鬥已用' : '決鬥就緒'}</span>`);
   }
   if (!m.alive) extras.push('<span class="stat used">💀 觀戰中</span>');
 
@@ -3225,7 +3287,7 @@ function render() {
   document.querySelectorAll('[data-mode]').forEach(el => {
     el.onclick = () => {
       S.mode = el.dataset.mode;
-      if (S.rolePref === 'hunter' && !MODES[S.mode].roles.includes('hunter')) S.rolePref = 'random';
+      if (S.rolePref !== 'random' && !MODES[S.mode].roles.includes(S.rolePref)) S.rolePref = 'random';
       render();
     };
   });

@@ -502,7 +502,7 @@ function handleEvents() {
       schedule(delay, () => sfx('pk'));
       delay += 480;
       narrate(t);
-    } else if (entry.c === 'x' && /倒下了|放逐/.test(t)) {
+    } else if (entry.c === 'x' && /倒下了|放逐|決鬥/.test(t)) {
       schedule(delay, () => sfx('bell'));
       delay += 460;
       narrate(t);
@@ -750,6 +750,8 @@ function renderRoleCard() {
     extras.push(`<span class="stat wolf">🐺 隊友：${mates}</span>`);
   } else if (m.role === 'hunter') {
     extras.push(`<span class="stat ok">🏹 ${m.alive ? '獵槍就緒' : '已離場'}</span>`);
+  } else if (m.role === 'knight') {
+    extras.push(`<span class="stat${S.duelUsed ? ' used' : ' ok'}">⚔️ ${S.duelUsed ? '決鬥已用' : '決鬥就緒'}</span>`);
   }
   if (!m.alive) extras.push('<span class="stat used">💀 觀戰中</span>');
 
@@ -856,7 +858,7 @@ function render() {
   document.querySelectorAll('[data-mode]').forEach(el => {
     el.onclick = () => {
       S.mode = el.dataset.mode;
-      if (S.rolePref === 'hunter' && !MODES[S.mode].roles.includes('hunter')) S.rolePref = 'random';
+      if (S.rolePref !== 'random' && !MODES[S.mode].roles.includes(S.rolePref)) S.rolePref = 'random';
       render();
     };
   });
