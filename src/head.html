@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>狼人殺</title>
+<meta name="claude:search" content="3D 單人狼人殺網頁遊戲：你和七名電腦村民圍著燭光圓桌站在月夜村莊裡，可旋轉視角。隨機分到狼人、預言家、女巫或村民，夜晚襲擊、查驗、用藥，白天投票放逐，出局者倒地沉入地底留下墓碑，日夜有不同配樂與狼嚎、鐘聲等音效。低多邊形 3D 風格，類似 Mafia 或 Werewolf 派對遊戲。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<style>
+:root{color-scheme:dark;--bg:#0b0f1e;--pan:#161b30;--line:#2c3454;--ink:#eef0f7;--mute:#a7aec8;--red:#e0414b;--gold:#f0c46a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+main{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(320px,1fr);height:100vh;height:100dvh}
+#stage{position:relative;overflow:hidden;background:#0b1024}
+#cv{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#hud{position:absolute;left:16px;top:14px;pointer-events:none;text-shadow:0 2px 12px #000}
+#hud h1{font:900 40px/1.05 "Noto Serif TC",serif;margin:0}
+#mute{pointer-events:auto;margin-top:8px;min-height:40px;font-size:14px;background:#0d1022aa;border-color:#ffffff44}
+#hud p{margin:4px 0 0;color:#dfe3f3;font-weight:700}
+#load{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--mute);pointer-events:none}
+#labels{position:absolute;inset:0;pointer-events:none}
+.seat{position:absolute;left:0;top:0;pointer-events:auto;min-height:44px;padding:4px 12px;border-radius:12px;border:2px solid #ffffff22;
+ background:#0d1022cc;color:var(--ink);font:700 14px/1.2 "Noto Sans TC",sans-serif;text-align:center;cursor:default;white-space:nowrap;backdrop-filter:blur(4px)}
+.seat em{display:block;font-style:normal;color:var(--gold);font-size:13px}.seat em.w{color:#ff6b6b}
+.seat.me{border-color:#ffffff88}
+.seat.pick{cursor:pointer;border-color:var(--gold)}
+.seat.pick:hover,.seat.sel{border-color:var(--red);background:#4a1622dd;box-shadow:0 0 0 3px #e0414b66}
+.seat.dead{opacity:.55}
+#side{display:flex;flex-direction:column;gap:12px;padding:14px;background:#0f1326;overflow:hidden}
+#act{background:var(--pan);border-radius:16px;padding:18px;border-top:4px solid var(--red)}
+#act h2{font:900 24px/1.2 "Noto Serif TC",serif;margin:0 0 6px}
+#act p{margin:0 0 12px;color:var(--mute)}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+button.b{min-height:44px;padding:0 18px;border-radius:10px;border:0;font:700 16px "Noto Sans TC",sans-serif;background:var(--red);color:#fff;cursor:pointer}
+button.b.alt{background:transparent;color:var(--ink);border:2px solid var(--line)}
+button.b:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#log{flex:1;background:#090c19;border-radius:16px;padding:12px 16px;overflow-y:auto;font-size:15px}
+#log div{padding:3px 0;border-bottom:1px solid #1a2038}
+#log .n{color:#9fb3ff}#log .d{color:var(--gold)}#log .x{color:#ff6b6b;font-weight:700}#log .s{color:#9fe3b8}
+.tip{font-size:13px;color:var(--mute);margin:0}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr);height:auto}#stage{height:62vh;height:62dvh}#hud h1{font-size:32px}#log{max-height:320px}#side{overflow:visible}}
+</style>
+</head>
+<body>
+<main>
+ <div id="stage"><canvas id="cv" aria-label="3D 村莊圓桌，可拖曳旋轉"></canvas><div id="labels"></div>
+  <div id="hud"><h1>狼人殺</h1><p id="phase">月下村莊</p><button id="mute" class="b alt" aria-pressed="true">配樂：開</button></div><div id="load">載入 3D 模型…</div></div>
+ <div id="side"><section id="act"></section><section id="log" aria-live="polite"></section><p class="tip">拖曳畫面旋轉視角、滾輪縮放；點人物或名牌選目標。</p></div>
+</main>

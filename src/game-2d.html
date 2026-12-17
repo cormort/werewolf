@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>狼人殺</title>
+<meta name="claude:search" content="單人狼人殺網頁遊戲：你和七名電腦玩家圍坐月下，隨機分到狼人、預言家、女巫或村民。夜晚襲擊、查驗、用藥，白天聽發言後投票放逐，直到狼人全滅或屠城。暗紅夜色配月亮與圓桌座位，類似 Mafia 或 Werewolf 派對遊戲。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1b0d12;--pan:#2a161d;--line:#4a2a33;--ink:#f3e9dc;--mute:#bfa9a0;--red:#e0414b;--moon:#f2e6c4;--gold:#e8c26a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+h1{font:900 40px/1.05 "Noto Serif TC",serif;margin:0}
+header{max-width:1240px;margin:auto;padding:20px 16px 8px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:baseline}
+header p{margin:0;color:var(--mute)}
+main{max-width:1240px;margin:auto;padding:8px 16px 32px;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}}
+#board{position:relative;aspect-ratio:1;width:100%;max-width:620px;margin:auto;border-radius:50%;
+ background:radial-gradient(circle at 50% 50%,#5a2630 0 22%,#3a1820 23% 58%,#24111a 59% 100%)}
+#center{position:absolute;inset:34%;border-radius:50%;display:grid;place-content:center;text-align:center;
+ background:radial-gradient(circle at 40% 38%,#fff8e4,var(--moon) 55%,#cdb98a);color:#3a1d14;box-shadow:0 0 60px #f2e6c455}
+#center.day{background:radial-gradient(circle at 40% 38%,#fff3c0,#f3c14d 60%,#d88a2a);box-shadow:0 0 70px #f3c14d77}
+#center b{font:900 clamp(18px,4vw,30px)/1.1 "Noto Serif TC",serif}
+#center small{font-size:13px}
+.seat{position:absolute;width:21%;translate:-50% -50%;background:var(--pan);border:2px solid var(--line);border-radius:14px;
+ padding:4px 2px 6px;text-align:center;color:var(--ink);font:inherit;font-size:13px;line-height:1.25;cursor:default}
+.seat svg{width:70%;display:block;margin:auto}
+.seat.pick{cursor:pointer;border-color:var(--gold)}
+.seat.pick:hover,.seat.sel{background:#4a2530;border-color:var(--red);box-shadow:0 0 0 3px var(--red)}
+.seat.dead{opacity:.45;filter:grayscale(1)}
+.seat.me{border-color:var(--moon)}
+.seat em{display:block;font-style:normal;font-weight:700;color:var(--gold);font-size:13px}
+.seat em.w{color:var(--red)}
+#side{display:flex;flex-direction:column;gap:14px}
+#act{background:var(--pan);border-radius:16px;padding:18px;border-top:4px solid var(--red)}
+#act h2{font:700 24px/1.2 "Noto Serif TC",serif;margin:0 0 6px}
+#act p{margin:0 0 12px;color:var(--mute)}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+button.b{min-height:44px;padding:0 18px;border-radius:10px;border:0;font:700 16px "Noto Sans TC",sans-serif;background:var(--red);color:#fff;cursor:pointer}
+button.b.alt{background:transparent;color:var(--ink);border:2px solid var(--line)}
+button.b:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#log{background:#140a0e;border-radius:16px;padding:14px 16px;max-height:420px;overflow-y:auto;font-size:15px}
+#log div{padding:3px 0;border-bottom:1px solid #2a161d}
+#log .n{color:#9fb3e0}#log .d{color:var(--gold)}#log .x{color:var(--red);font-weight:700}#log .s{color:#b9e3c6}
+.role{display:inline-block;padding:2px 10px;border-radius:99px;background:var(--red);color:#fff;font-weight:700}
+</style>
+</head>
+<body>
+<header><h1>狼人殺</h1><p>八人局：兩狼、預言家、女巫、四村民。你和七位電腦玩家同桌。</p></header>
+<main>
+ <div id="board"><div id="center"><b>月下村莊</b><small>按右側開始</small></div></div>
+ <div id="side"><section id="act"></section><section id="log" aria-live="polite"></section></div>
+</main>
+<script>
+{
+const R={wolf:'狼人',seer:'預言家',witch:'女巫',vil:'村民'};
+const NAMES=['你','阿明','小美','老王','阿珍','大雄','小芳','阿杰'];
+const HAIR=['#2b1a12','#7a3b1c','#111','#b5651d','#3d2b5c','#d9b26a','#5c1f1f','#444'];
+const CLOAK=['#8a2b33','#2f5d50','#55407a','#7a5a2a','#2c4a73','#6b3046','#3f6b3a','#7a6d5c'];
+const LINES=['我昨晚睡得很好，什麼都沒聽到。','我是好人，先聽聽大家怎麼說。','有人講話太少了，我覺得可疑。','今天先別亂投，看看預言家怎麼說。','我覺得狼人就在我旁邊這幾位。','我一個平民，沒什麼資訊。'];
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+let S={phase:'start'};
+const P=i=>S.ps[i], me=()=>S.ps[0];
+const alive=()=>S.ps.filter(p=>p.alive);
+const good=p=>p.role!=='wolf';
+const say=(t,c='')=>S.log.push([t,c]);
+const nm=i=>i===0?'你':P(i).name;
+
+function face(i,dead,wolf){
+ const ears=wolf?`<path d="M18 22l4-14 8 10zM46 22l-4-14-8 10z" fill="#6b6b6b"/>`:'';
+ const skin=wolf?'#8d8d8d':'#f0c9a0';
+ const eyes=dead?`<path d="M25 33l4 4m0-4l-4 4M35 33l4 4m0-4l-4 4" stroke="#222" stroke-width="2"/>`:
+  `<circle cx="27" cy="35" r="2.2" fill="${wolf?'#e8c26a':'#222'}"/><circle cx="37" cy="35" r="2.2" fill="${wolf?'#e8c26a':'#222'}"/>`;
+ return `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 64c2-14 12-20 24-20s22 6 24 20z" fill="${CLOAK[i]}"/>${ears}
+ <circle cx="32" cy="34" r="14" fill="${skin}"/><path d="M18 32c0-12 8-16 14-16s14 4 14 16c-4-6-9-8-14-8s-10 2-14 8z" fill="${wolf?'#555':HAIR[i]}"/>
+ ${eyes}<path d="M28 42q4 ${dead?-2:3} 8 0" stroke="#5a2a1a" stroke-width="2" fill="none"/></svg>`;
+}
+
+function start(){
+ const roles=shuffle(['wolf','wolf','seer','witch','vil','vil','vil','vil']);
+ S={phase:'',day:1,ps:roles.map((r,i)=>({id:i,name:NAMES[i],role:r,alive:true})),log:[],checks:{},pot:{save:1,poison:1},kill:null,poisonT:null,claims:[],sel:null};
+ say(`你的身份是【${R[me().role]}】`,'s');
+ if(me().role==='wolf')say(`你的狼隊友是 ${S.ps.find(p=>p.id&&p.role==='wolf').name}`,'s');
+ night();
+}
+
+function night(){
+ S.kill=null;S.poisonT=null;S.sel=null;
+ say(`── 第 ${S.day} 夜，天黑請閉眼 ──`,'n');
+ S.phase='wolf';
+ if(!(me().alive&&me().role==='wolf')){autoWolf();toSeer()}
+}
+function autoWolf(){
+ const c=S.claims.find(c=>P(c.by).alive&&P(c.by).role==='seer');
+ S.kill=c?c.by:rnd(alive().filter(good)).id;
+}
+function toSeer(){
+ S.phase='seer';S.sel=null;
+ const s=S.ps.find(p=>p.role==='seer');
+ if(s.alive&&s.id===0)return;
+ if(s.alive){const t=alive().filter(p=>p.id!==s.id&&!(p.id in S.checks));if(t.length){const x=rnd(t);S.checks[x.id]=x.role==='wolf'}}
+ toWitch();
+}
+function toWitch(){
+ S.phase='witch';S.sel=null;
+ const w=S.ps.find(p=>p.role==='witch');
+ if(w.alive&&w.id===0)return;
+ if(w.alive){
+  if(S.pot.save&&S.kill!=null&&Math.random()<(S.day===1?.7:.35)){S.pot.save=0;S.kill=null}
+  else if(S.pot.poison){
+   const acc=S.claims.filter(c=>P(c.by).alive&&P(c.t).alive&&c.t!==w.id);
+   if(acc.length&&Math.random()<.6){S.poisonT=rnd(acc).t;S.pot.poison=0}
+   else if(S.day>1&&Math.random()<.15){S.poisonT=rnd(alive().filter(p=>p.id!==w.id)).id;S.pot.poison=0}
+  }
+ }
+ dawn();
+}
+function dawn(){
+ const dead=[...new Set([S.kill,S.poisonT].filter(x=>x!=null))];
+ say(`── 第 ${S.day} 天，天亮了 ──`,'d');
+ if(!dead.length)say('昨晚是平安夜。','d');
+ dead.forEach(i=>{P(i).alive=false;say(`${nm(i)} 昨晚死了。`,'x')});
+ if(win())return;
+ talk();
+ S.phase='vote';S.sel=null;
+}
+function talk(){
+ const s=S.ps.find(p=>p.role==='seer');
+ if(s.alive&&s.id!==0&&!S.claims.some(c=>c.by===s.id&&P(c.t).alive)){
+  const w=Object.keys(S.checks).map(Number).find(i=>S.checks[i]&&P(i).alive);
+  if(w!=null){S.claims.push({by:s.id,t:w});say(`${s.name}：我是預言家，查驗 ${nm(w)} 是狼人！`);
+   const fw=alive().filter(p=>p.role==='wolf'&&p.id!==0);
+   if(fw.length&&Math.random()<.5){const f=rnd(fw),t=rnd(alive().filter(p=>good(p)&&p.id!==s.id));S.claims.push({by:f.id,t:t.id});say(`${f.name}：他才是假的！我是預言家，${nm(t.id)} 是狼人！`)}
+  }
+ }
+ shuffle(alive().filter(p=>p.id!==0)).slice(0,2).forEach(p=>say(`${p.name}：${rnd(LINES)}`));
+}
+function vote(mine){
+ const al=alive(),tally={};
+ const acc=S.claims.filter(c=>P(c.by).alive&&P(c.t).alive);
+ const wolfT=(()=>{const a=acc.find(c=>P(c.t).role==='wolf'&&good(P(c.by)));return a?a.by:rnd(al.filter(good)).id})();
+ const lines=[];
+ al.forEach(p=>{
+  let t;
+  if(p.id===0)t=mine;
+  else if(p.role==='wolf')t=wolfT;
+  else{const o=acc.filter(c=>c.t!==p.id&&c.by!==p.id);t=o.length?rnd(o).t:rnd(al.filter(q=>q.id!==p.id)).id}
+  if(t==null){lines.push(`${nm(p.id)} 棄票`);return}
+  tally[t]=(tally[t]||0)+1;lines.push(`${nm(p.id)}→${nm(t)}`);
+ });
+ say('投票：'+lines.join('、'));
+ const max=Math.max(0,...Object.values(tally)),top=Object.keys(tally).filter(k=>tally[k]===max);
+ if(top.length!==1)say('平票，今天無人出局。','d');
+ else{const o=+top[0];P(o).alive=false;say(`${nm(o)} 被投票放逐（${max} 票）。`,'x')}
+ if(win())return;
+ S.day++;night();
+}
+function win(){
+ const w=alive().filter(p=>p.role==='wolf').length,g=alive().length-w;
+ if(w&&w<g)return false;
+ S.phase='end';S.winner=w?'wolf':'good';
+ say(w?'狼人屠城，狼人陣營勝利！':'狼人全數出局，好人陣營勝利！','x');
+ return true;
+}
+
+const pickable=p=>{
+ if(!p.alive||!me().alive)return false;
+ if(S.phase==='wolf')return good(p);
+ if(S.phase==='seer')return p.id!==0&&!(p.id in S.checks);
+ if(S.phase==='witch')return p.id!==0&&S.pot.poison;
+ if(S.phase==='vote')return p.id!==0;
+ return false;
+};
+
+function tag(p){
+ if(S.phase==='end'||S.phase==='start'&&!S.ps)return p.role?`<em class="${p.role==='wolf'?'w':''}">${R[p.role]}</em>`:'';
+ if(p.id===0)return `<em class="${p.role==='wolf'?'w':''}">${R[p.role]}</em>`;
+ if(me().role==='wolf'&&p.role==='wolf')return '<em class="w">狼隊友</em>';
+ if(me().role==='seer'&&p.id in S.checks)return S.checks[p.id]?'<em class="w">查殺</em>':'<em>金水</em>';
+ return '';
+}
+
+function render(){
+ const b=document.getElementById('board'),c=document.getElementById('center');
+ b.querySelectorAll('.seat').forEach(e=>e.remove());
+ if(S.ps)S.ps.forEach((p,i)=>{
+  const a=-Math.PI/2+i*Math.PI/4,el=document.createElement('button');
+  el.className='seat'+(p.alive?'':' dead')+(i===0?' me':'')+(pickable(p)?' pick':'')+(S.sel===i?' sel':'');
+  el.style.left=50+38*Math.cos(a)+'%';el.style.top=50+38*Math.sin(a)+'%';
+  const showWolf=p.role==='wolf'&&(S.phase==='end'||i===0||me().role==='wolf');
+  el.innerHTML=face(i,!p.alive,showWolf)+`<span>${p.name}${p.alive?'':' · 出局'}</span>`+tag(p);
+  el.setAttribute('aria-label',p.name+(p.alive?'':'，已出局'));
+  el.onclick=()=>{if(pickable(p)){S.sel=S.sel===i?null:i;render()}};
+  b.append(el);
+ });
+ const isDay=S.phase==='vote'||S.phase==='end';
+ c.className=isDay?'day':'';
+ c.innerHTML=S.phase==='start'?'<b>月下村莊</b><small>按右側開始</small>':
+  S.phase==='end'?`<b>${S.winner==='wolf'?'狼人勝':'好人勝'}</b><small>第 ${S.day} 天</small>`:
+  `<b>第 ${S.day} ${isDay?'天':'夜'}</b><small>${alive().length} 人存活</small>`;
+ document.getElementById('act').innerHTML=panel();
+ document.querySelectorAll('[data-a]').forEach(e=>e.onclick=()=>{ACT[e.dataset.a]();render()});
+ const lg=document.getElementById('log');
+ lg.innerHTML=(S.log||[['點「開始遊戲」發身份牌。','']]).map(([t,k])=>`<div class="${k}">${t}</div>`).join('');
+ lg.scrollTop=lg.scrollHeight;
+}
+const btn=(a,t,dis,alt)=>`<button class="b${alt?' alt':''}" data-a="${a}"${dis?' disabled':''}>${t}</button>`;
+function panel(){
+ const s=S.sel,sn=s!=null?P(s).name:'';
+ switch(S.phase){
+ case 'start':return `<h2>準備好了嗎？</h2><p>身份隨機發放。夜晚依序：狼人襲擊 → 預言家查驗 → 女巫用藥；白天發言後投票放逐。狼人全滅好人勝，狼人數不少於好人則狼人勝。</p><div class="btns">${btn('start','開始遊戲')}</div>`;
+ case 'wolf':return `<h2>狼人請睜眼</h2><p>點一位玩家作為今晚的襲擊目標。${s!=null?'目標：'+sn:''}</p><div class="btns">${btn('kill','確認襲擊',s==null)}</div>`;
+ case 'seer':return `<h2>預言家請睜眼</h2><p>點一位玩家查驗身份。${s!=null?'查驗：'+sn:''}</p><div class="btns">${btn('check','查驗',s==null)}${S.ps.some(pickable)?'':btn('skip','全都驗過了，略過',0,1)}</div>`;
+ case 'witch':return `<h2>女巫請睜眼</h2><p>${S.kill!=null?`今晚 <b>${nm(S.kill)}</b> 被狼人襲擊。`:'今晚無人被襲擊。'}一晚只能用一瓶藥。${S.pot.poison?'要下毒請先點目標。':''}${s!=null?' 毒藥目標：'+sn:''}</p>
+  <div class="btns">${btn('save','用解藥救人',!(S.pot.save&&S.kill!=null))}${btn('poison','用毒藥',!(S.pot.poison&&s!=null))}${btn('pass','不用藥',0,1)}</div>`;
+ case 'vote':
+  if(!me().alive)return `<h2>白天投票</h2><p>你已出局，正在觀戰。</p><div class="btns">${btn('watch','看下一輪')}</div>`;
+  const canClaim=me().role==='seer'&&!S.claims.some(c=>c.by===0&&P(c.t).alive)&&Object.keys(S.checks).some(i=>S.checks[i]&&P(+i).alive);
+  return `<h2>白天投票</h2><p>看看發言紀錄，點一位你想放逐的玩家。${s!=null?'投給：'+sn:''}</p><div class="btns">${btn('vote','投票',s==null)}${btn('abstain','棄票',0,1)}${canClaim?btn('claim','跳預言家公布查殺',0,1):''}</div>`;
+ case 'end':return `<h2>${S.winner==='wolf'?'狼人陣營勝利':'好人陣營勝利'}</h2><p>你是${R[me().role]}，${(S.winner==='wolf')===(me().role==='wolf')?'你贏了！':'你輸了。'}所有身份已公開。</p><div class="btns">${btn('start','再來一局')}</div>`;
+ }
+ return '';
+}
+const ACT={
+ start,
+ kill(){S.kill=S.sel;toSeer()},
+ check(){const p=P(S.sel);S.checks[p.id]=p.role==='wolf';say(`查驗結果：${p.name} 是${S.checks[p.id]?'狼人':'好人'}。`,'s');toWitch()},
+ save(){S.pot.save=0;S.kill=null;say('你用解藥救了人。','s');dawn()},
+ poison(){S.pot.poison=0;S.poisonT=S.sel;say(`你毒了 ${P(S.sel).name}。`,'s');dawn()},
+ pass(){dawn()},
+ skip(){toWitch()},
+ vote(){vote(S.sel)},
+ abstain(){vote(null)},
+ watch(){vote(null)},
+ claim(){const t=+Object.keys(S.checks).find(i=>S.checks[i]&&P(+i).alive);S.claims.push({by:0,t});say(`你：我是預言家，查驗 ${P(t).name} 是狼人！`)}
+};
+// ponytail: AI 是簡單規則（信預言家、狼人跟票、隨機對跳），不做發言分析
+const hot=window.claude?.hot;
+hot?.snapshot(()=>S);
+const boot=d=>{if(d&&d.phase)S=d;render()};
+hot?.ready?hot.ready(boot):boot(hot?.data);
+}
+</script>
+</body>
+</html>
