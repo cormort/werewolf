@@ -48,7 +48,8 @@ main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);heigh
 .toolbar{display:flex;flex-wrap:wrap;gap:6px;pointer-events:auto}
 .tbtn{min-height:36px;padding:0 12px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:var(--glass);backdrop-filter:blur(8px);color:var(--ink);font:700 13px "Noto Sans TC",sans-serif;cursor:pointer;transition:transform .12s,border-color .15s,background .15s}
 .tbtn:hover{border-color:var(--gold);background:rgba(28,36,64,.88);transform:translateY(-1px)}
-.tbtn.off{opacity:.65}
+.tbtn.off{opacity:.68}
+.tbtn.active{border-color:var(--good);background:rgba(47,168,118,.26);color:#a5f5d0}
 
 /* ── 左下角色身份卡 ── */
 .role-card{position:absolute;left:16px;bottom:16px;z-index:15;min-width:220px;max-width:290px;padding:12px 14px;border-radius:16px;background:var(--glass);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.15);box-shadow:var(--shadow)}
@@ -111,6 +112,10 @@ main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);heigh
 .pill.on{border-color:var(--red-hi);background:rgba(224,68,80,.2);color:#fff}
 
 .btns{display:flex;flex-wrap:wrap;gap:8px}
+.free-chat{display:flex;gap:8px;margin-bottom:10px}
+.free-chat input{flex:1;min-height:40px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:rgba(9,13,26,.72);color:var(--ink);font:14px "Noto Sans TC",sans-serif}
+.free-chat input:focus{outline:none;border-color:var(--gold)}
+.ai-tag{display:inline-block;margin-right:6px;padding:0 5px;border-radius:5px;background:rgba(66,200,142,.22);border:1px solid rgba(66,200,142,.45);color:#8af0c0;font-size:10.5px;font-weight:700;vertical-align:1px}
 button.b{min-height:42px;padding:0 15px;border-radius:11px;border:0;font:700 14.5px "Noto Sans TC",sans-serif;background:var(--red);color:#fff;cursor:pointer;transition:transform .1s,filter .15s,opacity .15s}
 button.b:hover:not(:disabled){filter:brightness(1.1);transform:translateY(-1px)}
 button.b.primary{background:linear-gradient(135deg,#e04450,#bf2937);box-shadow:0 4px 14px rgba(224,68,80,.35)}
@@ -142,9 +147,17 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
 
 .tip{font-size:12.5px;color:var(--mute);margin:0;text-align:center}
 
-/* ── 規則彈窗 ── */
-#rules-modal{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:16px;background:rgba(5,8,18,.78);backdrop-filter:blur(6px)}
-#rules-modal[hidden]{display:none}
+/* ── 規則與 WebLLM 彈窗 ── */
+#rules-modal,#llm-modal{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:16px;background:rgba(5,8,18,.78);backdrop-filter:blur(6px)}
+#rules-modal[hidden],#llm-modal[hidden]{display:none}
+.llm-gpu{padding:8px 12px;border-radius:10px;font-size:13px;font-weight:700;background:rgba(255,255,255,.06);border:1px solid var(--line);margin-bottom:12px}
+.llm-gpu.ok{background:rgba(66,200,142,.14);border-color:rgba(66,200,142,.45);color:#8ff2c4}
+.llm-gpu.warn{background:rgba(224,68,80,.15);border-color:rgba(224,68,80,.45);color:#ff9ba3}
+.msize{float:right;font-size:11.5px;font-weight:700;color:var(--gold)}
+.llm-prog{height:8px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;margin:12px 0 6px}
+.llm-prog>div{height:100%;width:0;background:linear-gradient(90deg,var(--good),var(--seer));transition:width .2s}
+.llm-status{font-size:12.5px;color:var(--mute);margin:0 0 12px;word-break:break-word}
+.llm-note{font-size:12px;color:var(--mute);margin:12px 0 0;line-height:1.5}
 .modal-card{width:min(620px,100%);max-height:85vh;overflow-y:auto;background:#13192d;border:1px solid var(--line);border-top:4px solid var(--gold);border-radius:18px;padding:20px 22px;box-shadow:0 24px 60px rgba(0,0,0,.65)}
 .modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
 .modal-head h2{margin:0;font:900 22px "Noto Serif TC",serif;color:var(--gold)}
@@ -175,6 +188,7 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
         <p id="phase">🌙 月下村莊</p>
       </div>
       <div class="toolbar">
+        <button id="btn-llm" class="tbtn off">🤖 本地AI：關</button>
         <button id="btn-music" class="tbtn" aria-pressed="true">🎵 配樂：開</button>
         <button id="btn-sfx" class="tbtn" aria-pressed="true">🔊 音效：開</button>
         <button id="btn-pace" class="tbtn" aria-pressed="false">⏩ 語速：正常</button>
@@ -227,6 +241,28 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
       <li><b>好人陣營勝利</b>：所有狼人全數出局。</li>
       <li><b>狼人陣營勝利</b>：存活狼人數量達到或超過存活好人數量（掌控局勢）。</li>
     </ul>
+  </div>
+</div>
+
+<div id="llm-modal" role="dialog" aria-modal="true" aria-labelledby="llm-title" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="llm-title">🤖 本地 WebLLM（WebGPU）設定</h2>
+      <button id="llm-close" class="tbtn">✕ 關閉</button>
+    </div>
+    <div id="llm-gpu" class="llm-gpu">正在偵測 WebGPU 環境…</div>
+    <div class="grp">
+      <label>選擇瀏覽器端模型（自動依顯卡挑選 FP16 / FP32 權重）</label>
+      <div id="llm-models" class="chips"></div>
+    </div>
+    <div class="llm-prog"><div id="llm-bar"></div></div>
+    <p id="llm-status" class="llm-status">尚未載入模型（目前使用內建規則引擎）</p>
+    <div class="btns">
+      <button id="llm-load" class="b primary">🚀 下載並啟用 WebLLM</button>
+      <button id="llm-disable" class="b alt" hidden>⏸ 暫停本地 AI</button>
+      <button id="llm-unload" class="b alt" hidden>🗑️ 釋放顯存</button>
+    </div>
+    <p class="llm-note">💡 混合架構：遊戲規則與投票邏輯由內建推理引擎 100% 精準執行，WebLLM 專責將 AI 村民的白天發言、PK 辯論、遺言與回應你自由打字的話語即時生成自然繁體中文。模型僅在首次下載後存於瀏覽器快取，全程本機運算、免 API Key、不上傳任何資料。</p>
   </div>
 </div>
 <script type="module">
@@ -302,18 +338,53 @@ const good = p => p.role !== 'wolf';
 const nm = i => (i === 0 ? '你' : P(i).name);
 
 function say(t, c = '', opts = {}) {
-  S.log.push({
+  const entry = {
     t, c,
     day: S.day || 0,
     key: !!opts.key || c === 'x' || c === 's' || c === 'n' || c === 'd' || c === 'k',
     speaker: opts.speaker != null ? opts.speaker : null,
     bubble: opts.bubble || null,
     votes: opts.votes || null,
-  });
+    pendingLlm: false,
+    llm: false,
+  };
+  S.log.push(entry);
+  return entry;
 }
 
-function speakLine(id, text, cls = '', key = false) {
-  say(`${nm(id)}：${text}`, cls, { speaker: id, bubble: text, key });
+function speakLine(id, text, cls = '', key = false, intent = null) {
+  const prefixMatch = text.match(/^(【[^】]+】)/);
+  const prefix = prefixMatch ? prefixMatch[1] : '';
+  const body = prefix ? text.slice(prefix.length) : text;
+  const entry = say(`${nm(id)}：${text}`, cls, { speaker: id, bubble: text, key });
+
+  if (id !== 0 && typeof LLM !== 'undefined' && LLM.isReady() && S.ps && P(id)) {
+    const p = P(id);
+    const wolfMates = p.role === 'wolf'
+      ? S.ps.filter(x => x.id !== id && x.role === 'wolf').map(x => nm(x.id)).join('、')
+      : '';
+    const recent = S.log
+      .slice(-6, -1)
+      .filter(e => !e.t.startsWith('──'))
+      .map(e => e.t)
+      .join('；')
+      .slice(-260);
+    entry.pendingLlm = true;
+    LLM.enqueueSpeech(entry, {
+      id,
+      name: p.name,
+      title: p.title,
+      trait: p.trait,
+      roleName: ROLES[p.role].name,
+      wolfMates,
+      day: S.day,
+      aliveNames: alive().map(x => nm(x.id)).join('、'),
+      recent,
+      intent: intent || body,
+      prefix,
+    });
+  }
+  return entry;
 }
 
 // ── AI 懷疑度矩陣 ──
@@ -390,7 +461,9 @@ function start(modeOverride, prefOverride) {
   }
 
   const n = roles.length;
+  if (typeof LLM !== 'undefined') LLM.clearQueue();
   S = {
+    gameId: Date.now() + Math.random(),
     phase: '',
     mode: modeKey,
     rolePref: pref,
@@ -807,6 +880,35 @@ function playerSpeakDefend(targetId) {
   finishPlayerSpeech();
 }
 
+function playerSpeakCustom(rawText) {
+  const text = String(rawText || '').trim().slice(0, 120);
+  if (!text) return;
+  speakLine(0, text, '', false);
+
+  // 簡易關鍵字語意分析，讓規則引擎與 AI 懷疑度都能回應你的自由發言
+  const negRe = /狼|懷疑|可疑|踩|投|假|悍跳|出他|出掉|怪|殺/;
+  const posRe = /好人|金水|銀水|保|信任|真的|無辜|別投/;
+  const isNeg = negRe.test(text);
+  const isPos = !isNeg && posRe.test(text);
+  const mentioned = alive().filter(p => p.id !== 0 && text.includes(p.name));
+
+  mentioned.forEach(p => {
+    if (isNeg) adjustSus(p.id, 1.8);
+    else if (isPos) adjustSus(p.id, -1.5);
+  });
+
+  // 挑一位相關的存活 AI 即時回應你的發言
+  const responder = mentioned[0] || rnd(alive().filter(p => p.id !== 0));
+  if (responder) {
+    const fallback = mentioned.includes(responder)
+      ? (isNeg ? '你別亂潑髒水，我可是好人，大家聽我辯解！' : '謝謝你願意相信我，我也會站在好人這邊！')
+      : '我聽到你的觀點了，待會投票我會把這點算進去。';
+    const intent = `剛才「你」發言說：「${text}」。請以你的身份與性格簡短直接回應他的這句話，並表達你的立場。`;
+    speakLine(responder.id, fallback, '', false, intent);
+  }
+  finishPlayerSpeech();
+}
+
 function finishPlayerSpeech() {
   S.spokeToday = true;
   S.speechMode = 'none';
@@ -1094,7 +1196,11 @@ function panel() {
 
     return `
       <div class="phead"><span class="badge day">☀️ 第 ${S.day} 天 · 發言階段</span><h2>輪到你表水發言</h2></div>
-      <p>點選一名玩家後可「懷疑踩人」或「力保認好」，AI 會依你的發言即時調整推理！${s != null ? `<br>目前指定對象：<b>${sn}</b>` : ''}</p>
+      <p>點選一名玩家後可「懷疑踩人」或「力保認好」，也可直接打字自由發言，AI 會即時回應並調整推理！${s != null ? `<br>目前指定對象：<b>${sn}</b>` : ''}</p>
+      <div class="free-chat">
+        <input id="chat-in" type="text" maxlength="100" placeholder="${typeof LLM !== 'undefined' && LLM.isReady() ? '輸入自由發言（WebLLM 將即時針對你的話回應）…' : '輸入自由發言（如：我覺得阿明很可疑）…'}" autocomplete="off">
+        ${btn('customSpeak', '💬 發言', false, 'alt')}
+      </div>
       <div class="btns">
         ${roleBtns.join('')}
         ${btn('accuse', `👉 懷疑踩人${sn ? '：' + sn : ''}`, s == null, 'alt')}
@@ -1139,7 +1245,10 @@ function panel() {
 // ── 玩家操作分派 ──
 const ACT = {
   start() { start(); },
-  lobby() { S = { phase: 'start', mode: S.mode || 'classic8', rolePref: S.rolePref || 'random', logFilter: 'all' }; },
+  lobby() {
+    if (typeof LLM !== 'undefined') LLM.clearQueue();
+    S = { gameId: Date.now() + Math.random(), phase: 'start', mode: S.mode || 'classic8', rolePref: S.rolePref || 'random', logFilter: 'all' };
+  },
   kill() {
     if (S.sel == null) return;
     S.kill = S.sel;
@@ -1204,6 +1313,10 @@ const ACT = {
   fakeGold() { if (S.sel != null) playerSpeakFakeSeer(S.sel, false); },
   accuse() { if (S.sel != null) playerSpeakAccuse(S.sel); },
   defend() { if (S.sel != null) playerSpeakDefend(S.sel); },
+  customSpeak() {
+    const inp = document.getElementById('chat-in');
+    if (inp && inp.value.trim()) playerSpeakCustom(inp.value);
+  },
   toVote() { finishPlayerSpeech(); },
   vote() { castVote(S.sel, false); },
   abstain() { castVote(null, false); },
@@ -1212,6 +1325,394 @@ const ACT = {
   abstainPk() { castVote(null, true); },
   watchPk() { castVote(null, true); },
 };
+
+// ── WebLLM（WebGPU）本地瀏覽器語言模型引擎：混合式 AI 語意生成 ──
+const LLM_MODELS = [
+  {
+    key: 'qwen25-1.5b',
+    label: 'Qwen2.5 1.5B（推薦）',
+    size: '約 1.0 GB',
+    desc: '繁中自然度與速度最均衡，無思考延遲。',
+    f16: 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC',
+    f32: 'Qwen2.5-1.5B-Instruct-q4f32_1-MLC',
+    qwen3: false,
+  },
+  {
+    key: 'qwen25-0.5b',
+    label: 'Qwen2.5 0.5B（極速輕量）',
+    size: '約 380 MB',
+    desc: '下載最快、顯存需求最低，適合快速體驗。',
+    f16: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC',
+    f32: 'Qwen2.5-0.5B-Instruct-q4f32_1-MLC',
+    qwen3: false,
+  },
+  {
+    key: 'qwen3-1.7b',
+    label: 'Qwen3 1.7B（進階推理）',
+    size: '約 1.1 GB',
+    desc: '新一代 Qwen3 權重，語氣更細膩（自動精簡輸出）。',
+    f16: 'Qwen3-1.7B-q4f16_1-MLC',
+    f32: 'Qwen3-1.7B-q4f32_1-MLC',
+    qwen3: true,
+  },
+];
+
+const LLM = {
+  enabled: false,
+  status: 'idle', // 'idle' | 'loading' | 'ready' | 'error'
+  selectedKey: 'qwen25-1.5b',
+  loadedId: null,
+  engine: null,
+  webllmMod: null,
+  gpu: { checked: false, ok: false, f16: false, reason: '' },
+  progress: 0,
+  progressText: '尚未載入模型（目前使用內建規則引擎）',
+  queue: [],
+  running: false,
+
+  isReady() {
+    return this.enabled && this.status === 'ready' && !!this.engine;
+  },
+
+  async detectGPU() {
+    if (this.gpu.checked) return this.gpu;
+    this.gpu.checked = true;
+    if (typeof navigator === 'undefined' || !navigator.gpu) {
+      this.gpu = { checked: true, ok: false, f16: false, reason: '此瀏覽器不支援 WebGPU（請使用 Chrome / Edge 113+ 或 Safari 26+）' };
+      return this.gpu;
+    }
+    try {
+      const adapter = await navigator.gpu.requestAdapter();
+      if (!adapter) {
+        this.gpu = { checked: true, ok: false, f16: false, reason: '找不到可用的 WebGPU 裝置（請確認瀏覽器已開啟硬體加速）' };
+        return this.gpu;
+      }
+      const f16 = !!(adapter.features && adapter.features.has('shader-f16'));
+      this.gpu = { checked: true, ok: true, f16, reason: f16 ? '支援 WebGPU（FP16 加速）' : '支援 WebGPU（FP32 相容模式）' };
+    } catch (err) {
+      this.gpu = { checked: true, ok: false, f16: false, reason: 'WebGPU 偵測失敗：' + (err?.message || err) };
+    }
+    return this.gpu;
+  },
+
+  pickModelId(modelObj, mod) {
+    const prefer = this.gpu.f16 ? modelObj.f16 : modelObj.f32;
+    const list = mod?.prebuiltAppConfig?.model_list;
+    if (Array.isArray(list)) {
+      if (list.some(m => m.model_id === prefer)) return prefer;
+      if (list.some(m => m.model_id === modelObj.f16)) return modelObj.f16;
+      if (list.some(m => m.model_id === modelObj.f32)) return modelObj.f32;
+    }
+    return prefer;
+  },
+
+  async load(modelKey) {
+    if (modelKey) this.selectedKey = modelKey;
+    const modelObj = LLM_MODELS.find(m => m.key === this.selectedKey) || LLM_MODELS[0];
+    await this.detectGPU();
+    if (!this.gpu.ok) {
+      this.status = 'error';
+      this.enabled = false;
+      this.progressText = this.gpu.reason;
+      updateLlmUI();
+      return false;
+    }
+
+    // 若已載入相同模型，直接啟用
+    const wantId = this.pickModelId(modelObj, this.webllmMod);
+    if (this.engine && this.loadedId === wantId) {
+      this.enabled = true;
+      this.status = 'ready';
+      this.progress = 1;
+      this.progressText = `已就緒：${modelObj.label}（快取啟用）`;
+      updateLlmUI();
+      return true;
+    }
+
+    this.status = 'loading';
+    this.enabled = false;
+    this.progress = 0.02;
+    this.progressText = '正在從 CDN 載入 WebLLM 引擎…';
+    updateLlmUI();
+
+    try {
+      if (!this.webllmMod) {
+        this.webllmMod = await import('https://esm.run/@mlc-ai/web-llm');
+      }
+      const targetId = this.pickModelId(modelObj, this.webllmMod);
+      if (this.engine) {
+        try { await this.engine.unload(); } catch (e) {}
+        this.engine = null;
+        this.loadedId = null;
+      }
+
+      this.engine = await this.webllmMod.CreateMLCEngine(targetId, {
+        initProgressCallback: report => {
+          this.progress = typeof report.progress === 'number' ? report.progress : this.progress;
+          this.progressText = report.text || `模型載入中 ${Math.round(this.progress * 100)}%`;
+          updateLlmUI();
+        },
+      });
+      this.loadedId = targetId;
+      this.status = 'ready';
+      this.enabled = true;
+      this.progress = 1;
+      this.progressText = `✅ 已就緒：${modelObj.label}（本機 WebGPU 推論中）`;
+      updateLlmUI();
+      return true;
+    } catch (err) {
+      this.status = 'error';
+      this.enabled = false;
+      this.progressText = '載入失敗：' + (err?.message || String(err));
+      updateLlmUI();
+      return false;
+    }
+  },
+
+  disable() {
+    this.enabled = false;
+    this.clearQueue();
+    if (this.status === 'ready') {
+      this.progressText = '已暫停本地 AI（可一鍵重新啟用，無須重新下載）';
+    }
+    updateLlmUI();
+  },
+
+  async unload() {
+    this.enabled = false;
+    this.clearQueue();
+    if (this.engine) {
+      try { await this.engine.unload(); } catch (e) {}
+      this.engine = null;
+      this.loadedId = null;
+    }
+    this.status = 'idle';
+    this.progress = 0;
+    this.progressText = '已釋放顯存並切回內建規則引擎。';
+    updateLlmUI();
+  },
+
+  clearQueue() {
+    this.queue.length = 0;
+  },
+
+  enqueueSpeech(entry, ctx) {
+    if (!this.isReady() || !entry || !ctx) return;
+    this.queue.push({ entry, ctx, gameId: S.gameId });
+    this.drain();
+  },
+
+  async drain() {
+    if (this.running) return;
+    this.running = true;
+    while (this.queue.length) {
+      const job = this.queue.shift();
+      if (!this.isReady() || job.gameId !== S.gameId) continue;
+      await this.runSpeechJob(job);
+    }
+    this.running = false;
+  },
+
+  sanitize(raw, speakerName) {
+    if (!raw) return '';
+    let txt = String(raw)
+      .replace(/<think>[\s\S]*?<\/think>/gi, '')
+      .replace(/<think>[\s\S]*/gi, '')
+      .replace(/[\r\n]+/g, ' ')
+      .replace(/^[「『"'\s]+|[」』"'\s]+$/g, '')
+      .trim();
+    if (speakerName) {
+      const prefixRe = new RegExp(`^(${speakerName}|我)\\s*[：:]\\s*`);
+      txt = txt.replace(prefixRe, '').trim();
+    }
+    if (txt.length > 68) {
+      const cut = txt.slice(0, 68);
+      const lastPunc = Math.max(cut.lastIndexOf('。'), cut.lastIndexOf('！'), cut.lastIndexOf('？'));
+      txt = lastPunc >= 18 ? cut.slice(0, lastPunc + 1) : cut + '…';
+    }
+    return txt;
+  },
+
+  buildMessages(ctx) {
+    const modelObj = LLM_MODELS.find(m => m.key === this.selectedKey) || LLM_MODELS[0];
+    const noThink = modelObj.qwen3 ? ' /no_think' : '';
+    const traitDesc = {
+      calm: '冷靜理性、語氣沉穩',
+      sharp: '敏銳犀利、重視邏輯票型',
+      keen: '直覺敏銳、語氣帶點神祕感',
+      elder: '村中長老、口吻老成穩重',
+      bold: '熱血直率、說話果斷有力',
+      warm: '溫和友善、語氣誠懇',
+      skeptic: '多疑謹慎、喜歡質疑細節',
+      witty: '幽默機智、帶點調侃口吻',
+    }[ctx.trait] || '自然口語';
+
+    const sys = [
+      '你正在參與一場繁體中文「狼人殺」圓桌對話。',
+      '規則：全程只使用繁體中文，用第一人稱口語發言，嚴格控制在 1 到 2 句（20～48 字）。',
+      '禁止加上角色名前綴、禁止用引號或括號動作描寫、禁止承認自己是狼人（除非你是好人神職亮牌）。',
+      '必須嚴格忠實傳達「本次發言核心意圖」裡的人名與查驗／銀水／立場，不可編造不存在的人名。',
+    ].join('') + noThink;
+
+    const user = [
+      `你的名字：${ctx.name}（${ctx.title}，性格：${traitDesc}）`,
+      `你的真實身份：${ctx.roleName}${ctx.wolfMates ? `（狼隊友：${ctx.wolfMates}，絕不可出賣隊友）` : ''}`,
+      `目前場況：第 ${ctx.day} 天，存活玩家：${ctx.aliveNames}`,
+      ctx.recent ? `近期關鍵紀錄：${ctx.recent}` : '',
+      `本次發言核心意圖（請用你的性格自然說出來）：${ctx.intent}`,
+    ].filter(Boolean).join('\n');
+
+    return [
+      { role: 'system', content: sys },
+      { role: 'user', content: user },
+    ];
+  },
+
+  async runSpeechJob(job) {
+    const { entry, ctx, gameId } = job;
+    const pid = ctx.id;
+    try {
+      if (typeof showBubble === 'function') {
+        showBubble(pid, '💭 思考發言中…', 8000);
+      }
+      const messages = this.buildMessages(ctx);
+      const stream = await this.engine.chat.completions.create({
+        messages,
+        stream: true,
+        temperature: 0.78,
+        max_tokens: 90,
+      });
+
+      let acc = '';
+      for await (const chunk of stream) {
+        if (!this.isReady() || gameId !== S.gameId) return;
+        const delta = chunk.choices?.[0]?.delta?.content || '';
+        if (delta) {
+          acc += delta;
+          const partial = this.sanitize(acc, ctx.name);
+          if (partial && partial.length >= 4 && typeof showBubble === 'function') {
+            showBubble(pid, partial, 4200);
+          }
+        }
+      }
+
+      const finalText = this.sanitize(acc, ctx.name);
+      if (!finalText || finalText.length < 4 || gameId !== S.gameId) return;
+
+      const prefix = ctx.prefix || '';
+      const fullText = prefix ? `${prefix}${finalText}` : finalText;
+      entry.t = `${nm(pid)}：${fullText}`;
+      entry.bubble = fullText;
+      entry.llm = true;
+
+      if (typeof playAnim === 'function') playAnim(pid, 'Talk', 1500);
+      if (typeof showBubble === 'function') showBubble(pid, fullText, 3400);
+      if (typeof sfx === 'function') sfx('talk', (CHARS[pid] && CHARS[pid].pitch) || 1);
+      if (typeof renderLog === 'function') renderLog();
+    } catch (err) {
+      // 推論失敗時無縫保留規則引擎生成的原台詞
+      if (typeof showBubble === 'function' && entry.bubble) {
+        showBubble(pid, entry.bubble, 2600);
+      }
+    }
+  },
+};
+
+function updateLlmUI() {
+  const btn = document.getElementById('btn-llm');
+  if (btn) {
+    if (LLM.status === 'loading') {
+      btn.textContent = `🤖 載入中 ${Math.round(LLM.progress * 100)}%`;
+      btn.classList.remove('off', 'active');
+    } else if (LLM.isReady()) {
+      const m = LLM_MODELS.find(x => x.key === LLM.selectedKey);
+      btn.textContent = `🤖 AI：${m ? m.label.split('（')[0] : '已啟用'}`;
+      btn.classList.add('active');
+      btn.classList.remove('off');
+    } else {
+      btn.textContent = '🤖 本地AI：關';
+      btn.classList.remove('active');
+      btn.classList.add('off');
+    }
+  }
+
+  const gpuEl = document.getElementById('llm-gpu');
+  if (gpuEl) {
+    gpuEl.textContent = LLM.gpu.checked
+      ? (LLM.gpu.ok ? `✅ ${LLM.gpu.reason}` : `⚠️ ${LLM.gpu.reason}`)
+      : '正在偵測 WebGPU 環境…';
+    gpuEl.className = 'llm-gpu ' + (LLM.gpu.ok ? 'ok' : (LLM.gpu.checked ? 'warn' : ''));
+  }
+
+  const barEl = document.getElementById('llm-bar');
+  const txtEl = document.getElementById('llm-status');
+  if (barEl) barEl.style.width = `${Math.round(Math.max(0, Math.min(1, LLM.progress)) * 100)}%`;
+  if (txtEl) txtEl.textContent = LLM.progressText;
+
+  document.querySelectorAll('[data-llm-model]').forEach(el => {
+    el.classList.toggle('on', el.dataset.llmModel === LLM.selectedKey);
+    el.disabled = LLM.status === 'loading';
+  });
+
+  const loadBtn = document.getElementById('llm-load');
+  const disableBtn = document.getElementById('llm-disable');
+  const unloadBtn = document.getElementById('llm-unload');
+  if (loadBtn) {
+    loadBtn.disabled = LLM.status === 'loading' || (LLM.gpu.checked && !LLM.gpu.ok);
+    loadBtn.textContent = LLM.status === 'loading'
+      ? `載入中 ${Math.round(LLM.progress * 100)}%…`
+      : (LLM.isReady() ? '✅ 重新載入所選模型' : '🚀 下載並啟用 WebLLM');
+  }
+  if (disableBtn) disableBtn.hidden = !LLM.isReady();
+  if (unloadBtn) unloadBtn.hidden = !LLM.engine || LLM.status === 'loading';
+}
+
+function bindLlmModal() {
+  const modal = document.getElementById('llm-modal');
+  const openBtn = document.getElementById('btn-llm');
+  const closeBtn = document.getElementById('llm-close');
+  const listEl = document.getElementById('llm-models');
+
+  if (listEl) {
+    listEl.innerHTML = LLM_MODELS.map(m => `
+      <button class="chip${m.key === LLM.selectedKey ? ' on' : ''}" data-llm-model="${m.key}">
+        <strong>${m.label} <span class="msize">${m.size}</span></strong>
+        <small>${m.desc}</small>
+      </button>
+    `).join('');
+    listEl.querySelectorAll('[data-llm-model]').forEach(el => {
+      el.onclick = () => {
+        LLM.selectedKey = el.dataset.llmModel;
+        updateLlmUI();
+      };
+    });
+  }
+
+  if (openBtn && modal) {
+    openBtn.onclick = async () => {
+      modal.hidden = false;
+      updateLlmUI();
+      await LLM.detectGPU();
+      updateLlmUI();
+    };
+  }
+  if (closeBtn && modal) closeBtn.onclick = () => { modal.hidden = true; };
+  if (modal) {
+    modal.addEventListener('click', e => { if (e.target === modal) modal.hidden = true; });
+  }
+  addEventListener('keydown', e => {
+    if (e.key === 'Escape' && modal && !modal.hidden) modal.hidden = true;
+  });
+
+  const loadBtn = document.getElementById('llm-load');
+  const disableBtn = document.getElementById('llm-disable');
+  const unloadBtn = document.getElementById('llm-unload');
+  if (loadBtn) loadBtn.onclick = () => LLM.load(LLM.selectedKey);
+  if (disableBtn) disableBtn.onclick = () => LLM.disable();
+  if (unloadBtn) unloadBtn.onclick = () => LLM.unload();
+
+  updateLlmUI();
+}
 
 // ── 配樂與音效引擎：多情緒動態配樂（夜／日／投票緊張）＋防休眠爆音排程＋獨立開關 ──
 const SND = {
@@ -2072,6 +2573,7 @@ function handleEvents() {
   S.log.slice(seen).forEach(entry => {
     const t = entry.t;
     if (entry.speaker != null && entry.bubble) {
+      if (entry.pendingLlm) return; // WebLLM 會串流更新氣泡並觸發 Talk 動作
       const pid = entry.speaker;
       const pitch = (CHARS[pid] && CHARS[pid].pitch) || 1;
       schedule(delay, () => {
@@ -2372,7 +2874,8 @@ function renderLog() {
         .join('');
       return `<div class="vote-row"><div class="vt">${e.t}</div><div class="vbars">${bars}</div></div>`;
     }
-    return `<div class="${e.c || ''}">${e.t}</div>`;
+    const llmTag = e.llm ? '<span class="ai-tag" title="由本機 WebLLM 生成">AI</span>' : '';
+    return `<div class="${e.c || ''}">${llmTag}${e.t}</div>`;
   }).join('');
   lg.scrollTop = lg.scrollHeight;
 }
@@ -2433,6 +2936,15 @@ function render() {
       if (fn) { fn(el); render(); }
     };
   });
+  const chatIn = document.getElementById('chat-in');
+  if (chatIn) {
+    chatIn.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && chatIn.value.trim()) {
+        ACT.customSpeak();
+        render();
+      }
+    });
+  }
   document.querySelectorAll('[data-mode]').forEach(el => {
     el.onclick = () => {
       S.mode = el.dataset.mode;
@@ -2459,6 +2971,7 @@ function render() {
 // ── 工具列與規則視窗綁定 ──
 function bindStageUI() {
   bindAudioControls();
+  if (typeof bindLlmModal === 'function') bindLlmModal();
 
   const camBtn = document.getElementById('btn-cam');
   if (camBtn) camBtn.onclick = () => { camResetting = true; };

@@ -48,7 +48,8 @@ main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);heigh
 .toolbar{display:flex;flex-wrap:wrap;gap:6px;pointer-events:auto}
 .tbtn{min-height:36px;padding:0 12px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:var(--glass);backdrop-filter:blur(8px);color:var(--ink);font:700 13px "Noto Sans TC",sans-serif;cursor:pointer;transition:transform .12s,border-color .15s,background .15s}
 .tbtn:hover{border-color:var(--gold);background:rgba(28,36,64,.88);transform:translateY(-1px)}
-.tbtn.off{opacity:.65}
+.tbtn.off{opacity:.68}
+.tbtn.active{border-color:var(--good);background:rgba(47,168,118,.26);color:#a5f5d0}
 
 /* ── 左下角色身份卡 ── */
 .role-card{position:absolute;left:16px;bottom:16px;z-index:15;min-width:220px;max-width:290px;padding:12px 14px;border-radius:16px;background:var(--glass);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.15);box-shadow:var(--shadow)}
@@ -111,6 +112,10 @@ main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);heigh
 .pill.on{border-color:var(--red-hi);background:rgba(224,68,80,.2);color:#fff}
 
 .btns{display:flex;flex-wrap:wrap;gap:8px}
+.free-chat{display:flex;gap:8px;margin-bottom:10px}
+.free-chat input{flex:1;min-height:40px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:rgba(9,13,26,.72);color:var(--ink);font:14px "Noto Sans TC",sans-serif}
+.free-chat input:focus{outline:none;border-color:var(--gold)}
+.ai-tag{display:inline-block;margin-right:6px;padding:0 5px;border-radius:5px;background:rgba(66,200,142,.22);border:1px solid rgba(66,200,142,.45);color:#8af0c0;font-size:10.5px;font-weight:700;vertical-align:1px}
 button.b{min-height:42px;padding:0 15px;border-radius:11px;border:0;font:700 14.5px "Noto Sans TC",sans-serif;background:var(--red);color:#fff;cursor:pointer;transition:transform .1s,filter .15s,opacity .15s}
 button.b:hover:not(:disabled){filter:brightness(1.1);transform:translateY(-1px)}
 button.b.primary{background:linear-gradient(135deg,#e04450,#bf2937);box-shadow:0 4px 14px rgba(224,68,80,.35)}
@@ -142,9 +147,17 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
 
 .tip{font-size:12.5px;color:var(--mute);margin:0;text-align:center}
 
-/* ── 規則彈窗 ── */
-#rules-modal{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:16px;background:rgba(5,8,18,.78);backdrop-filter:blur(6px)}
-#rules-modal[hidden]{display:none}
+/* ── 規則與 WebLLM 彈窗 ── */
+#rules-modal,#llm-modal{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:16px;background:rgba(5,8,18,.78);backdrop-filter:blur(6px)}
+#rules-modal[hidden],#llm-modal[hidden]{display:none}
+.llm-gpu{padding:8px 12px;border-radius:10px;font-size:13px;font-weight:700;background:rgba(255,255,255,.06);border:1px solid var(--line);margin-bottom:12px}
+.llm-gpu.ok{background:rgba(66,200,142,.14);border-color:rgba(66,200,142,.45);color:#8ff2c4}
+.llm-gpu.warn{background:rgba(224,68,80,.15);border-color:rgba(224,68,80,.45);color:#ff9ba3}
+.msize{float:right;font-size:11.5px;font-weight:700;color:var(--gold)}
+.llm-prog{height:8px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;margin:12px 0 6px}
+.llm-prog>div{height:100%;width:0;background:linear-gradient(90deg,var(--good),var(--seer));transition:width .2s}
+.llm-status{font-size:12.5px;color:var(--mute);margin:0 0 12px;word-break:break-word}
+.llm-note{font-size:12px;color:var(--mute);margin:12px 0 0;line-height:1.5}
 .modal-card{width:min(620px,100%);max-height:85vh;overflow-y:auto;background:#13192d;border:1px solid var(--line);border-top:4px solid var(--gold);border-radius:18px;padding:20px 22px;box-shadow:0 24px 60px rgba(0,0,0,.65)}
 .modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
 .modal-head h2{margin:0;font:900 22px "Noto Serif TC",serif;color:var(--gold)}
@@ -175,6 +188,7 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
         <p id="phase">🌙 月下村莊</p>
       </div>
       <div class="toolbar">
+        <button id="btn-llm" class="tbtn off">🤖 本地AI：關</button>
         <button id="btn-music" class="tbtn" aria-pressed="true">🎵 配樂：開</button>
         <button id="btn-sfx" class="tbtn" aria-pressed="true">🔊 音效：開</button>
         <button id="btn-pace" class="tbtn" aria-pressed="false">⏩ 語速：正常</button>
@@ -227,5 +241,27 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
       <li><b>好人陣營勝利</b>：所有狼人全數出局。</li>
       <li><b>狼人陣營勝利</b>：存活狼人數量達到或超過存活好人數量（掌控局勢）。</li>
     </ul>
+  </div>
+</div>
+
+<div id="llm-modal" role="dialog" aria-modal="true" aria-labelledby="llm-title" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="llm-title">🤖 本地 WebLLM（WebGPU）設定</h2>
+      <button id="llm-close" class="tbtn">✕ 關閉</button>
+    </div>
+    <div id="llm-gpu" class="llm-gpu">正在偵測 WebGPU 環境…</div>
+    <div class="grp">
+      <label>選擇瀏覽器端模型（自動依顯卡挑選 FP16 / FP32 權重）</label>
+      <div id="llm-models" class="chips"></div>
+    </div>
+    <div class="llm-prog"><div id="llm-bar"></div></div>
+    <p id="llm-status" class="llm-status">尚未載入模型（目前使用內建規則引擎）</p>
+    <div class="btns">
+      <button id="llm-load" class="b primary">🚀 下載並啟用 WebLLM</button>
+      <button id="llm-disable" class="b alt" hidden>⏸ 暫停本地 AI</button>
+      <button id="llm-unload" class="b alt" hidden>🗑️ 釋放顯存</button>
+    </div>
+    <p class="llm-note">💡 混合架構：遊戲規則與投票邏輯由內建推理引擎 100% 精準執行，WebLLM 專責將 AI 村民的白天發言、PK 辯論、遺言與回應你自由打字的話語即時生成自然繁體中文。模型僅在首次下載後存於瀏覽器快取，全程本機運算、免 API Key、不上傳任何資料。</p>
   </div>
 </div>

@@ -66,18 +66,53 @@ const good = p => p.role !== 'wolf';
 const nm = i => (i === 0 ? '你' : P(i).name);
 
 function say(t, c = '', opts = {}) {
-  S.log.push({
+  const entry = {
     t, c,
     day: S.day || 0,
     key: !!opts.key || c === 'x' || c === 's' || c === 'n' || c === 'd' || c === 'k',
     speaker: opts.speaker != null ? opts.speaker : null,
     bubble: opts.bubble || null,
     votes: opts.votes || null,
-  });
+    pendingLlm: false,
+    llm: false,
+  };
+  S.log.push(entry);
+  return entry;
 }
 
-function speakLine(id, text, cls = '', key = false) {
-  say(`${nm(id)}：${text}`, cls, { speaker: id, bubble: text, key });
+function speakLine(id, text, cls = '', key = false, intent = null) {
+  const prefixMatch = text.match(/^(【[^】]+】)/);
+  const prefix = prefixMatch ? prefixMatch[1] : '';
+  const body = prefix ? text.slice(prefix.length) : text;
+  const entry = say(`${nm(id)}：${text}`, cls, { speaker: id, bubble: text, key });
+
+  if (id !== 0 && typeof LLM !== 'undefined' && LLM.isReady() && S.ps && P(id)) {
+    const p = P(id);
+    const wolfMates = p.role === 'wolf'
+      ? S.ps.filter(x => x.id !== id && x.role === 'wolf').map(x => nm(x.id)).join('、')
+      : '';
+    const recent = S.log
+      .slice(-6, -1)
+      .filter(e => !e.t.startsWith('──'))
+      .map(e => e.t)
+      .join('；')
+      .slice(-260);
+    entry.pendingLlm = true;
+    LLM.enqueueSpeech(entry, {
+      id,
+      name: p.name,
+      title: p.title,
+      trait: p.trait,
+      roleName: ROLES[p.role].name,
+      wolfMates,
+      day: S.day,
+      aliveNames: alive().map(x => nm(x.id)).join('、'),
+      recent,
+      intent: intent || body,
+      prefix,
+    });
+  }
+  return entry;
 }
 
 // ── AI 懷疑度矩陣 ──
@@ -154,7 +189,9 @@ function start(modeOverride, prefOverride) {
   }
 
   const n = roles.length;
+  if (typeof LLM !== 'undefined') LLM.clearQueue();
   S = {
+    gameId: Date.now() + Math.random(),
     phase: '',
     mode: modeKey,
     rolePref: pref,
@@ -571,6 +608,35 @@ function playerSpeakDefend(targetId) {
   finishPlayerSpeech();
 }
 
+function playerSpeakCustom(rawText) {
+  const text = String(rawText || '').trim().slice(0, 120);
+  if (!text) return;
+  speakLine(0, text, '', false);
+
+  // 簡易關鍵字語意分析，讓規則引擎與 AI 懷疑度都能回應你的自由發言
+  const negRe = /狼|懷疑|可疑|踩|投|假|悍跳|出他|出掉|怪|殺/;
+  const posRe = /好人|金水|銀水|保|信任|真的|無辜|別投/;
+  const isNeg = negRe.test(text);
+  const isPos = !isNeg && posRe.test(text);
+  const mentioned = alive().filter(p => p.id !== 0 && text.includes(p.name));
+
+  mentioned.forEach(p => {
+    if (isNeg) adjustSus(p.id, 1.8);
+    else if (isPos) adjustSus(p.id, -1.5);
+  });
+
+  // 挑一位相關的存活 AI 即時回應你的發言
+  const responder = mentioned[0] || rnd(alive().filter(p => p.id !== 0));
+  if (responder) {
+    const fallback = mentioned.includes(responder)
+      ? (isNeg ? '你別亂潑髒水，我可是好人，大家聽我辯解！' : '謝謝你願意相信我，我也會站在好人這邊！')
+      : '我聽到你的觀點了，待會投票我會把這點算進去。';
+    const intent = `剛才「你」發言說：「${text}」。請以你的身份與性格簡短直接回應他的這句話，並表達你的立場。`;
+    speakLine(responder.id, fallback, '', false, intent);
+  }
+  finishPlayerSpeech();
+}
+
 function finishPlayerSpeech() {
   S.spokeToday = true;
   S.speechMode = 'none';
@@ -858,7 +924,11 @@ function panel() {
 
     return `
       <div class="phead"><span class="badge day">☀️ 第 ${S.day} 天 · 發言階段</span><h2>輪到你表水發言</h2></div>
-      <p>點選一名玩家後可「懷疑踩人」或「力保認好」，AI 會依你的發言即時調整推理！${s != null ? `<br>目前指定對象：<b>${sn}</b>` : ''}</p>
+      <p>點選一名玩家後可「懷疑踩人」或「力保認好」，也可直接打字自由發言，AI 會即時回應並調整推理！${s != null ? `<br>目前指定對象：<b>${sn}</b>` : ''}</p>
+      <div class="free-chat">
+        <input id="chat-in" type="text" maxlength="100" placeholder="${typeof LLM !== 'undefined' && LLM.isReady() ? '輸入自由發言（WebLLM 將即時針對你的話回應）…' : '輸入自由發言（如：我覺得阿明很可疑）…'}" autocomplete="off">
+        ${btn('customSpeak', '💬 發言', false, 'alt')}
+      </div>
       <div class="btns">
         ${roleBtns.join('')}
         ${btn('accuse', `👉 懷疑踩人${sn ? '：' + sn : ''}`, s == null, 'alt')}
@@ -903,7 +973,10 @@ function panel() {
 // ── 玩家操作分派 ──
 const ACT = {
   start() { start(); },
-  lobby() { S = { phase: 'start', mode: S.mode || 'classic8', rolePref: S.rolePref || 'random', logFilter: 'all' }; },
+  lobby() {
+    if (typeof LLM !== 'undefined') LLM.clearQueue();
+    S = { gameId: Date.now() + Math.random(), phase: 'start', mode: S.mode || 'classic8', rolePref: S.rolePref || 'random', logFilter: 'all' };
+  },
   kill() {
     if (S.sel == null) return;
     S.kill = S.sel;
@@ -968,6 +1041,10 @@ const ACT = {
   fakeGold() { if (S.sel != null) playerSpeakFakeSeer(S.sel, false); },
   accuse() { if (S.sel != null) playerSpeakAccuse(S.sel); },
   defend() { if (S.sel != null) playerSpeakDefend(S.sel); },
+  customSpeak() {
+    const inp = document.getElementById('chat-in');
+    if (inp && inp.value.trim()) playerSpeakCustom(inp.value);
+  },
   toVote() { finishPlayerSpeech(); },
   vote() { castVote(S.sel, false); },
   abstain() { castVote(null, false); },

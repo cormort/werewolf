@@ -459,6 +459,7 @@ function handleEvents() {
   S.log.slice(seen).forEach(entry => {
     const t = entry.t;
     if (entry.speaker != null && entry.bubble) {
+      if (entry.pendingLlm) return; // WebLLM 會串流更新氣泡並觸發 Talk 動作
       const pid = entry.speaker;
       const pitch = (CHARS[pid] && CHARS[pid].pitch) || 1;
       schedule(delay, () => {
@@ -759,7 +760,8 @@ function renderLog() {
         .join('');
       return `<div class="vote-row"><div class="vt">${e.t}</div><div class="vbars">${bars}</div></div>`;
     }
-    return `<div class="${e.c || ''}">${e.t}</div>`;
+    const llmTag = e.llm ? '<span class="ai-tag" title="由本機 WebLLM 生成">AI</span>' : '';
+    return `<div class="${e.c || ''}">${llmTag}${e.t}</div>`;
   }).join('');
   lg.scrollTop = lg.scrollHeight;
 }
@@ -820,6 +822,15 @@ function render() {
       if (fn) { fn(el); render(); }
     };
   });
+  const chatIn = document.getElementById('chat-in');
+  if (chatIn) {
+    chatIn.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && chatIn.value.trim()) {
+        ACT.customSpeak();
+        render();
+      }
+    });
+  }
   document.querySelectorAll('[data-mode]').forEach(el => {
     el.onclick = () => {
       S.mode = el.dataset.mode;
@@ -846,6 +857,7 @@ function render() {
 // ── 工具列與規則視窗綁定 ──
 function bindStageUI() {
   bindAudioControls();
+  if (typeof bindLlmModal === 'function') bindLlmModal();
 
   const camBtn = document.getElementById('btn-cam');
   if (camBtn) camBtn.onclick = () => { camResetting = true; };
