@@ -72,6 +72,7 @@ function audioInit() {
   if (SND.ctx) {
     if (SND.ctx.state === 'suspended') SND.ctx.resume().catch(() => {});
     syncAudioGains();
+    if (SND.musicOn) loadTracks();
     return;
   }
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -137,6 +138,11 @@ function audioInit() {
 
   SND.noise = createNoiseBuffer(A);
   SND.buses = { master, musicMaster, night, day, vote, fx };
+  SND.droneGain = dg;
+  // Gemini（Lyria）生成的錄音配樂各走一條匯流排；錄音本身已有空間感，不送殘響
+  SND.trackBus = {};
+  ['night', 'day', 'vote'].forEach(m => { SND.trackBus[m] = makeBus(musicMaster, false, m === SND.mood ? TRACK_VOL : 0); });
+  if (SND.musicOn) loadTracks();
   SND.next = A.currentTime + 0.08;
   SND.step = 0;
   SND.bar = 0;
@@ -160,6 +166,90 @@ function setMusicMood(mood) {
   SND.buses.night.gain.setTargetAtTime(mood === 'night' ? 1 : 0, t, 0.75);
   SND.buses.day.gain.setTargetAtTime(mood === 'day' ? 1 : 0, t, 0.75);
   SND.buses.vote.gain.setTargetAtTime(mood === 'vote' ? 1 : 0, t, 0.45);
+  Object.entries(SND.trackBus || {}).forEach(([m, g]) => g.gain.setTargetAtTime(m === mood ? TRACK_VOL : 0, t, m === 'vote' ? 0.45 : 0.75));
+}
+
+// ── 錄音配樂：audio/{night,day,vote}.mp3（Gemini 創作音樂生成）──
+// 用 <audio> 串流（解碼成 AudioBuffer 三首要 ~190MB 記憶體），經 Web Audio 匯流排做淡入淡出。
+// 每個情境兩個元素輪流播，結尾與下一輪開頭交疊 TRACK_XFADE 秒；載入前或失敗時該情境繼續播合成配樂。
+const TRACK_VOL = 0.5;   // 錄音配樂相對音量（已統一為 -16 LUFS），覺得太大聲就調這裡
+const TRACK_XFADE = 4;   // 每輪結尾與下一輪開頭交疊的秒數
+function loadTracks() {
+  if (SND.tr || !SND.ctx || !SND.trackBus) return;
+  SND.tr = {};
+  ['night', 'day', 'vote'].forEach(m => {
+    const t = { els: [], gains: [], cur: 0, on: false, failed: false, pauseAt: 0 };
+    for (let k = 0; k < 2; k++) {
+      const el = new Audio(`audio/${m}.mp3`);
+      el.preload = m === SND.mood ? 'auto' : 'metadata';
+      el.addEventListener('error', () => { t.failed = true; t.on = false; });
+      const g = SND.ctx.createGain();
+      g.gain.value = k === 0 ? 1 : 0;
+      SND.ctx.createMediaElementSource(el).connect(g);
+      g.connect(SND.trackBus[m]);
+      t.els.push(el);
+      t.gains.push(g);
+    }
+    SND.tr[m] = t;
+  });
+}
+// iOS Safari 只讓在使用者手勢中播過的元素之後自由播放：第一次點擊時每個元素播一下就停（經 gain 0 不會出聲）
+function primeTracks() {
+  if (!SND.tr || SND.primed) return;
+  SND.primed = true;
+  Object.values(SND.tr).forEach(t => t.els.forEach(el => {
+    const p = el.play();
+    if (p) p.then(() => { if (!(t.on && t.els[t.cur] === el)) el.pause(); }).catch(() => {});
+  }));
+}
+// 目前情境的錄音是否真的在出聲（還在緩衝就讓合成配樂頂著）
+function trackLive(m) {
+  const t = SND.tr && SND.tr[m];
+  if (!t || !t.on || t.failed) return false;
+  const el = t.els[t.cur];
+  return !el.paused && el.currentTime > 0.05;
+}
+function ramp(g, to, secs) {
+  const now = SND.ctx.currentTime;
+  g.gain.cancelScheduledValues(now);
+  g.gain.setValueAtTime(g.gain.value, now);
+  g.gain.linearRampToValueAtTime(to, now + secs);
+}
+function pumpTracks() {
+  if (!SND.tr) return;
+  const now = SND.ctx.currentTime;
+  Object.entries(SND.tr).forEach(([m, t]) => {
+    const active = SND.musicOn && m === SND.mood && !t.failed;
+    const el = t.els[t.cur];
+    if (active && !t.on) {
+      t.on = true;
+      t.pauseAt = 0;
+      el.play().catch(() => { t.on = false; });
+    } else if (!active && t.on) {
+      t.on = false;
+      t.pauseAt = now + 2;   // 等匯流排淡出再暫停，回來時接著播
+    }
+    if (!t.on && t.pauseAt && now >= t.pauseAt) {
+      t.els.forEach(e => e.pause());
+      t.pauseAt = 0;
+    }
+    // 快播完：另一個元素從頭淡入、這個淡出
+    if (t.on && el.duration > TRACK_XFADE * 3 && (el.ended || el.duration - el.currentTime <= TRACK_XFADE)) {
+      const o = 1 - t.cur, next = t.els[o];
+      next.currentTime = 0;
+      next.play().catch(() => {});
+      ramp(t.gains[o], 1, TRACK_XFADE);
+      ramp(t.gains[t.cur], 0, TRACK_XFADE);
+      setTimeout(() => { if (t.els[t.cur] !== el) el.pause(); }, TRACK_XFADE * 1000 + 300);
+      t.cur = o;
+    }
+  });
+  // 夜晚錄音在播時關掉合成低音嗡鳴
+  const droneTo = trackLive('night') ? 0 : 0.075;
+  if (SND.droneGain && SND.droneTo !== droneTo) {
+    SND.droneTo = droneTo;
+    SND.droneGain.gain.setTargetAtTime(droneTo, now, 1.2);
+  }
 }
 
 function pluck(freq, t, bus, { type = 'triangle', vol = 0.1, dur = 0.7, cutoff = 2200, attack = 0.01 } = {}) {
@@ -204,8 +294,11 @@ function softPerc(t, bus, vol = 0.08, freq = 950) {
 
 function audioTick() {
   const A = SND.ctx;
-  if (!A || !SND.buses || !SND.musicOn || A.state !== 'running') return;
-  if (SND.mood === 'end') { SND.next = A.currentTime + 0.2; return; }
+  if (!A || !SND.buses || A.state !== 'running') return;
+  pumpTracks();
+  if (!SND.musicOn) return;
+  // 結算，或目前情境的錄音配樂已在播：不排合成音符
+  if (SND.mood === 'end' || trackLive(SND.mood)) { SND.next = A.currentTime + 0.2; return; }
 
   // 防分頁休眠回來一次補播幾十顆音造成爆音
   if (A.currentTime - SND.next > 0.45) {
@@ -351,6 +444,7 @@ function sfx(kind, pitch = 1) {
 // 首次互動喚醒 Web Audio 後自動移除監聽
 function unlockAudio() {
   audioInit();
+  primeTracks();
   if (SND.ctx && SND.ctx.state === 'running') {
     removeEventListener('pointerdown', unlockAudio);
     removeEventListener('keydown', unlockAudio);
@@ -383,7 +477,7 @@ function bindAudioControls() {
   if (mBtn) mBtn.onclick = () => {
     SND.musicOn = !SND.musicOn;
     try { localStorage.setItem('ww-music', SND.musicOn ? 'on' : 'off'); } catch (e) {}
-    if (SND.musicOn) audioInit();
+    if (SND.musicOn) { audioInit(); primeTracks(); }
     syncAudioGains();
     updateBtns();
   };
