@@ -2510,7 +2510,7 @@ addEventListener('pointerdown', () => narrDecode());   // audio.js 的解鎖先�
 // 旁白文字 → 句子 id；名字依 CHARS 座位編號
 function narrClips(text) {
   if (!NARR.buf) return null;
-  const idx = name => CHARS.findIndex(c => c.name === name);
+  const idx = name => (name === '阿遠' ? 9 : CHARS.findIndex(c => c.name === name)); // 9 = 多人連線時 0 號位的阿遠
   const t = String(text);
   let m, ids = null;
   if ((m = t.match(/第 (\d+) 夜 · 天黑請閉眼/))) ids = [`night${m[1]}`];
