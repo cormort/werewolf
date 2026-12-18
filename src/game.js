@@ -636,7 +636,15 @@ function triggerHunter(hunterId, nextPhase) {
     target.alive = false;
     target.deathCause = 'hunter';
     target.deathDay = S.day;
-    speakLine(hunterId, `我是獵人！走之前我帶走 ${nm(target.id)}——${reasonFor(target.id, hunterId)}！`, 'x', true);
+    // 開槍台詞看情境：夜裡被刀／被查殺我的人／帶頭投我的人／之前就亮過槍
+    const caller = S.claims.find(c => c.role === 'seer' && c.by === target.id && c.t === hunterId && c.isWolf);
+    const lastV = nextPhase === 'night' && S.voteLog[S.voteLog.length - 1];
+    const votedMe = lastV && lastV.voters[target.id] === hunterId;
+    const warned = S.claims.some(c => c.role === 'hunter' && c.by === hunterId && c.kind === 'claim');
+    const open = nextPhase === 'speak' ? rnd(['昨晚被刀的是我——我是獵人！', '狼刀到獵人了，那我就不客氣了！'])
+      : warned ? '我說過投我一定帶走一個，' : rnd(['你們投錯了，我是獵人！', '我是獵人！']);
+    const why = caller ? `你查殺我這個獵人，你就是悍跳的狼` : `${reasonFor(target.id, hunterId)}${votedMe ? '，今天還投了我' : ''}`;
+    speakLine(hunterId, `${open}走之前我帶走 ${nm(target.id)}——${why}！`, 'x', true);
     say(`💥 獵人 ${nm(hunterId)} 開槍帶走了 ${nm(target.id)}！`, 'x', { key: true });
   } else {
     say(`獵人 ${nm(hunterId)} 選擇不開槍，沒有帶走任何人。`, 'd', { key: true });
@@ -854,6 +862,16 @@ function runAiSpeeches() {
     if (p.role === 'knight' && !S.duelUsed && votedMe >= 2 && Math.random() < 0.5) {
       const top = topSuspectFor(p.id, alive());
       speakLine(p.id, `昨天有 ${votedMe} 票投我？我底牌很硬，別把票浪費在我身上。${top ? `我比較在意 ${nm(top.id)}，再有人帶節奏推我，我就直接翻牌跟他對決。` : ''}`);
+      adjustSus(p.id, -0.8);
+      return;
+    }
+    // 獵人昨天被好幾個人投：暗示自己有槍（不直接跳身分）
+    if (p.role === 'hunter' && votedMe >= 2 && Math.random() < 0.5) {
+      const top = topSuspectFor(p.id, alive());
+      speakLine(p.id, rnd([
+        `昨天 ${votedMe} 票投我？投我可以，但我走的時候不會一個人走。${top ? `我第一個要算帳的就是 ${nm(top.id)}。` : ''}`,
+        `要推我的想清楚，我這張牌出局對狼比較虧。${top ? `真要找狼，先看看 ${nm(top.id)}。` : ''}`,
+      ]));
       adjustSus(p.id, -0.8);
       return;
     }
