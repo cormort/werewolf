@@ -1037,7 +1037,13 @@ function panel() {
 
     return `
       <div class="phead"><span class="badge day">☀️ 第 ${S.day} 天 · 發言階段</span><h2>輪到你發言</h2></div>
-      <p>點選一名玩家後可以「懷疑」或「力保」他，也可直接打字自由發言，AI 會即時回應並調整推理！${s != null ? `<br>目前指定對象：<b>${sn}</b>` : ''}</p>
+      <p>從下拉選單（或點 3D 角色）選一名玩家，可以「懷疑」或「力保」他；也可直接打字自由發言，AI 會即時回應並調整推理！</p>
+      <div class="free-chat">
+        <select id="sel-target" aria-label="選擇對象">
+          <option value="">— 選擇對象 —</option>
+          ${S.ps.filter(pickable).map(p => `<option value="${p.id}"${s === p.id ? ' selected' : ''}>${p.name}（${p.title}）</option>`).join('')}
+        </select>
+      </div>
       <div class="free-chat">
         <input id="chat-in" type="text" maxlength="100" placeholder="${typeof LLM !== 'undefined' && LLM.isReady() ? '輸入自由發言（WebLLM 將即時針對你的話回應）…' : '輸入自由發言（如：我覺得阿明很可疑）…'}" autocomplete="off">
         ${btn('customSpeak', '💬 發言', false, 'alt')}

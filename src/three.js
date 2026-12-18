@@ -355,7 +355,7 @@ function clearScheduled() {
   ttsStop();
   talkEnd = 0;
 }
-let talkEnd = 0;  // 上一批台詞（含語音）預計念完的時間，下一批接在後面
+let talkEnd = 0;  // 上一批旁白預計念完的時間，下一批接在後面
 
 const want = { mood: 'night' };
 let seen = 0;
@@ -458,7 +458,7 @@ function handleEvents() {
   let delay = ttsOn() ? Math.max(0, talkEnd - performance.now()) : 0;
   const stepMs = fastPace ? 460 : 980;
   // 旁白：念出公開事件，並讓後面的事件等它念完
-  const narrate = text => { schedule(delay, () => ttsSay(null, text)); delay += ttsMs(text, null); };
+  const narrate = text => { schedule(delay, () => ttsSay(text)); delay += ttsMs(text); };
   const bubbleMs = fastPace ? 1900 : 3200;
 
   S.log.slice(seen).forEach(entry => {
@@ -467,14 +467,12 @@ function handleEvents() {
       if (entry.pendingLlm) return; // WebLLM 會串流更新氣泡並觸發 Talk 動作
       const pid = entry.speaker;
       const pitch = (CHARS[pid] && CHARS[pid].pitch) || 1;
-      const speakMs = pid === 0 ? 0 : ttsMs(entry.bubble, pid);  // 玩家自己的發言不念
       schedule(delay, () => {
         playAnim(pid, 'Talk', fastPace ? 950 : 1550);
-        showBubble(pid, entry.bubble, Math.max(bubbleMs, speakMs));
+        showBubble(pid, entry.bubble, bubbleMs);
         sfx('talk', pitch);
-        if (pid !== 0) ttsSay(pid, entry.bubble);
       });
-      delay += Math.max(stepMs, speakMs);
+      delay += stepMs;
     } else if (entry.votes) {
       schedule(delay, () => {
         sfx('drum');
@@ -848,6 +846,8 @@ function render() {
       if (fn) { fn(el); render(); }
     };
   });
+  const selT = document.getElementById('sel-target');
+  if (selT) selT.onchange = () => { S.sel = selT.value === '' ? null : Number(selT.value); render(); };
   const chatIn = document.getElementById('chat-in');
   if (chatIn) {
     chatIn.addEventListener('keydown', e => {

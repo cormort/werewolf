@@ -113,8 +113,8 @@ main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);heigh
 
 .btns{display:flex;flex-wrap:wrap;gap:8px}
 .free-chat{display:flex;gap:8px;margin-bottom:10px}
-.free-chat input{flex:1;min-height:40px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:rgba(9,13,26,.72);color:var(--ink);font:14px "Noto Sans TC",sans-serif}
-.free-chat input:focus{outline:none;border-color:var(--gold)}
+.free-chat input,.free-chat select{flex:1;min-height:40px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:rgba(9,13,26,.72);color:var(--ink);font:14px "Noto Sans TC",sans-serif}
+.free-chat input:focus,.free-chat select:focus{outline:none;border-color:var(--gold)}
 .ai-tag{display:inline-block;margin-right:6px;padding:0 5px;border-radius:5px;background:rgba(66,200,142,.22);border:1px solid rgba(66,200,142,.45);color:#8af0c0;font-size:10.5px;font-weight:700;vertical-align:1px}
 button.b{min-height:42px;padding:0 15px;border-radius:11px;border:0;font:700 14.5px "Noto Sans TC",sans-serif;background:var(--red);color:#fff;cursor:pointer;transition:transform .1s,filter .15s,opacity .15s}
 button.b:hover:not(:disabled){filter:brightness(1.1);transform:translateY(-1px)}
@@ -196,7 +196,7 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
         <button id="btn-llm" class="tbtn off">🤖 本機AI：關</button>
         <button id="btn-music" class="tbtn" aria-pressed="true">🎵 配樂：開</button>
         <button id="btn-sfx" class="tbtn" aria-pressed="true">🔊 音效：開</button>
-        <button id="btn-tts" class="tbtn" aria-pressed="true">🗣️ 語音：開</button>
+        <button id="btn-tts" class="tbtn" aria-pressed="true">🗣️ 旁白：開</button>
         <button id="btn-pace" class="tbtn" aria-pressed="false">⏩ 語速：正常</button>
         <button id="btn-cam" class="tbtn">🎯 重置視角</button>
         <button id="btn-rules" class="tbtn">📖 規則</button>
