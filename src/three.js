@@ -359,6 +359,7 @@ let talkEnd = 0;  // 上一批旁白預計念完的時間，下一批接在後�
 
 const want = { mood: 'night' };
 let seen = 0;
+let seenGame = null;
 let lastPhase = '';
 
 function playAnim(i, name, holdMs = 0) {
@@ -449,27 +450,33 @@ function handleEvents() {
     resetAllCharacters();
     return;
   }
-  if (S.log.length < seen) {
+  if (S.log.length < seen || S.gameId !== seenGame) {
     clearScheduled();
     seen = 0;
+    seenGame = S.gameId;
     resetAllCharacters();
   }
 
   let delay = ttsOn() ? Math.max(0, talkEnd - performance.now()) : 0;
   const stepMs = fastPace ? 460 : 980;
   // 旁白：念出公開事件，並讓後面的事件等它念完
-  const narrate = text => { schedule(delay, () => ttsSay(text)); delay += ttsMs(text); };
+  const narrate = text => { text = txt(text); schedule(delay, () => ttsSay(text)); delay += ttsMs(text); };
   const bubbleMs = fastPace ? 1900 : 3200;
 
-  S.log.slice(seen).forEach(entry => {
+  for (; seen < S.log.length; seen++) {
+    const entry = S.log[seen];
     const t = entry.t;
+    if (!sees(entry)) continue;
     if (entry.speaker != null && entry.bubble) {
-      if (entry.pendingLlm) return; // WebLLM 會串流更新氣泡並觸發 Talk 動作
+      if (entry.pendingLlm) {
+        if (NET.role === 'client') break; // 等房主的 WebLLM 生成完、下次同步再播
+        continue; // WebLLM 會串流更新氣泡並觸發 Talk 動作
+      }
       const pid = entry.speaker;
       const pitch = (CHARS[pid] && CHARS[pid].pitch) || 1;
       schedule(delay, () => {
         playAnim(pid, 'Talk', fastPace ? 950 : 1550);
-        showBubble(pid, entry.bubble, bubbleMs);
+        showBubble(pid, txt(entry.bubble), bubbleMs);
         sfx('talk', pitch);
       });
       delay += stepMs;
@@ -510,8 +517,7 @@ function handleEvents() {
     } else if (/平安夜|無人放逐|不開槍/.test(t)) {
       narrate(t);
     }
-  });
-  seen = S.log.length;
+  }
   talkEnd = performance.now() + delay;
 
   if (S.phase === lastPhase) return;
@@ -592,7 +598,7 @@ const clock = new THREE.Clock();
   P3.forEach((o, i) => {
     const p = S.ps && S.ps[i];
     const dead = p ? !p.alive : false;
-    const showWolf = p && p.role === 'wolf' && (S.phase === 'end' || i === 0 || (me() && me().role === 'wolf'));
+    const showWolf = p && p.role === 'wolf' && (S.phase === 'end' || i === ME || ME < 0 || me().role === 'wolf');
 
     if (dead && o.alive) {
       o.alive = false;
@@ -673,7 +679,7 @@ const clock = new THREE.Clock();
     if (!POS[i]) return;
     const isDead = S.ps && S.ps[i] && !S.ps[i].alive;
     v3.copy(POS[i]);
-    v3.y = isDead ? 1.25 : (i === 0 ? 1.65 : 2.15);
+    v3.y = isDead ? 1.25 : (i === ME ? 1.65 : 2.15);
     v3.project(cam);
     const visible = v3.z < 1 && v3.z > -1;
     el.style.visibility = visible ? '' : 'hidden';
@@ -744,16 +750,16 @@ function renderRoleCard() {
     const cnt = Object.keys(S.checks).length;
     extras.push(`<span class="stat ok">🔮 已查驗 ${cnt} 人</span>`);
   } else if (m.role === 'wolf') {
-    const mates = S.ps.filter(p => p.id !== 0 && p.role === 'wolf').map(p => p.name + (p.alive ? '' : '(亡)')).join('、');
+    const mates = S.ps.filter(p => p.id !== ME && p.role === 'wolf').map(p => p.name + (p.alive ? '' : '(亡)')).join('、');
     extras.push(`<span class="stat wolf">🐺 隊友：${mates}</span>`);
   } else if (m.role === 'hunter') {
     extras.push(`<span class="stat ok">🏹 ${m.alive ? '獵槍就緒' : '已離場'}</span>`);
   } else if (m.role === 'guard') {
-    extras.push(`<span class="stat ok">🪖 ${S.lastGuard != null ? '昨晚守：' + (S.lastGuard === 0 ? '自己' : nm(S.lastGuard)) : '昨晚沒守人'}</span>`);
+    extras.push(`<span class="stat ok">🪖 ${S.lastGuard != null ? '昨晚守：' + (S.lastGuard === ME ? '自己' : txt(nm(S.lastGuard))) : '昨晚沒守人'}</span>`);
   } else if (m.role === 'knight') {
     extras.push(`<span class="stat${S.duelUsed ? ' used' : ' ok'}">⚔️ ${S.duelUsed ? '決鬥已用' : '決鬥就緒'}</span>`);
   }
-  if (!m.alive) extras.push('<span class="stat used">💀 觀戰中</span>');
+  if (!m.alive && ME >= 0) extras.push('<span class="stat used">💀 觀戰中</span>');
 
   card.className = 'role-card ' + r.side;
   card.innerHTML = `
@@ -761,7 +767,7 @@ function renderRoleCard() {
       <span class="rc-ico">${r.icon}</span>
       <div>
         <div class="rc-name">${r.name}</div>
-        <div class="rc-sub">${r.side === 'wolf' ? '狼人陣營' : '好人陣營'} · ${MODES[S.mode].short}</div>
+        <div class="rc-sub">${r.side === 'wolf' ? '狼人陣營' : r.side === 'mod' ? '看得到所有身分' : '好人陣營'} · ${MODES[S.mode].short}</div>
       </div>
     </div>
     ${extras.length ? `<div class="rc-stats">${extras.join('')}</div>` : ''}
@@ -775,17 +781,19 @@ function renderLog() {
   const lg = document.getElementById('log');
   if (!lg) return;
   const entries = S.log || [{ t: '選擇角色配置並按下「開始遊戲」，為村莊發下身分牌。', c: '', key: true }];
-  const filtered = S.logFilter === 'key' ? entries.filter(e => e.key) : entries;
+  const filtered = entries.filter(e => sees(e) && (S.logFilter !== 'key' || e.key));
   lg.innerHTML = filtered.map(e => {
     if (e.votes) {
       const bars = Object.entries(e.votes)
         .sort((a, b) => b[1].length - a[1].length)
-        .map(([tid, voters]) => `<span class="vpill"><b>${nm(+tid)}</b> (${voters.length})：${voters.map(nm).join('、')}</span>`)
+        .map(([tid, voters]) => `<span class="vpill"><b>${esc(txt(nm(+tid)))}</b> (${voters.length})：${esc(voters.map(v => txt(nm(v))).join('、'))}</span>`)
         .join('');
-      return `<div class="vote-row"><div class="vt">${esc(e.t)}</div><div class="vbars">${bars}</div></div>`;
+      return `<div class="vote-row"><div class="vt">${esc(txt(e.t))}</div><div class="vbars">${bars}</div></div>`;
     }
     const llmTag = e.llm ? '<span class="ai-tag" title="由本機 WebLLM 生成">AI</span>' : '';
-    return `<div class="${e.c || ''}">${llmTag}${esc(e.t)}</div>`;
+    // 主持人看私密紀錄時標出是誰的
+    const who = ME < 0 && e.to && e.to.length ? `〔${e.to.map(i => P(i).name).join('、')}〕` : '';
+    return `<div class="${e.c || ''}">${llmTag}${esc(who + txt(e.t))}</div>`;
   }).join('');
   lg.scrollTop = lg.scrollHeight;
 }
@@ -801,10 +809,10 @@ function render() {
       const ch = CHARS[i] || CHARS[0];
       el.className = 'seat'
         + (p.alive ? '' : ' dead')
-        + (i === 0 ? ' me' : '')
+        + (i === ME ? ' me' : '')
         + (pickable(p) ? ' pick' : '')
         + (S.sel === i ? ' sel' : '');
-      el.innerHTML = `<span class="sname"><i class="dot" style="background:${ch.cloak}"></i>${p.name}${p.alive ? '' : ' · 出局'}</span>` + tag(p);
+      el.innerHTML = `<span class="sname"><i class="dot" style="background:${ch.cloak}"></i>${p.name}${i === ME && p.name !== '你' ? '（你）' : ''}${p.alive ? '' : ' · 出局'}</span>` + txt(tag(p));
       el.onclick = () => {
         if (pickable(p)) {
           S.sel = S.sel === i ? null : i;
@@ -820,8 +828,9 @@ function render() {
     for (let i = 0; i < cnt; i++) {
       const ch = CHARS[i];
       const el = document.createElement('div');
-      el.className = 'seat preview' + (i === 0 ? ' me' : '');
-      el.innerHTML = `<span class="sname"><i class="dot" style="background:${ch.cloak}"></i>${ch.name}</span><span class="tags"><em class="c">${ch.title}</em></span>`;
+      el.className = 'seat preview' + (i === ME ? ' me' : '');
+      const pname = i === ME ? '你' : NET.role && i === 0 ? '阿遠' : ch.name;
+      el.innerHTML = `<span class="sname"><i class="dot" style="background:${ch.cloak}"></i>${pname}</span><span class="tags"><em class="c">${ch.title}</em></span>`;
       L.append(el);
       labels.push(el);
     }
@@ -836,29 +845,27 @@ function render() {
     const labelMap = { guard: '守衛守護', wolf: '狼人夜襲', seer: '預言家查驗', witch: '女巫用藥', hunter: '獵人開槍', speak: '白天發言', vote: '白天投票', pk: '平票 PK' };
     const isDay = S.phase === 'speak' || S.phase === 'vote' || S.phase === 'pk' || S.phase === 'hunter';
     const wolvesLeft = alive().filter(p => p.role === 'wolf').length;
-    phaseEl.textContent = `${isDay ? '☀️' : '🌙'} 第 ${S.day} ${isDay ? '天' : '夜'} · ${labelMap[S.phase] || ''} · 存活 ${alive().length} 人${me().role === 'wolf' ? `（${wolvesLeft}狼）` : ''}`;
+    const label = !isDay && ME >= 0 && !myTurn() ? '夜晚行動' : labelMap[S.phase] || '';
+    phaseEl.textContent = `${isDay ? '☀️' : '🌙'} 第 ${S.day} ${isDay ? '天' : '夜'} · ${label} · 存活 ${alive().length} 人${me().role === 'wolf' ? `（${wolvesLeft}狼）` : ''}`;
   }
 
-  document.getElementById('act').innerHTML = panel();
+  document.getElementById('act').innerHTML = txt(panel());
+  const chatVal = () => (document.getElementById('chat-in') || {}).value || '';
   document.querySelectorAll('[data-a]').forEach(el => {
-    el.onclick = () => {
-      const fn = ACT[el.dataset.a];
-      if (fn) { fn(el); render(); }
-    };
+    el.onclick = () => doAct(el.dataset.a, { t: el.dataset.t, text: chatVal() });
   });
   const selT = document.getElementById('sel-target');
   if (selT) selT.onchange = () => { S.sel = selT.value === '' ? null : Number(selT.value); render(); };
   const chatIn = document.getElementById('chat-in');
   if (chatIn) {
     chatIn.addEventListener('keydown', e => {
-      if (e.key === 'Enter' && chatIn.value.trim()) {
-        ACT.customSpeak();
-        render();
-      }
+      if (e.key === 'Enter' && chatIn.value.trim()) doAct('customSpeak', { text: chatIn.value });
     });
   }
   document.querySelectorAll('[data-mode]').forEach(el => {
     el.onclick = () => {
+      // 已經有玩家坐在 9 號位時不能換成 8 人配置
+      if ([...NET.conns.values()].some(s => s >= MODES[el.dataset.mode].roles.length)) return;
       S.mode = el.dataset.mode;
       if (S.rolePref !== 'random' && !MODES[S.mode].roles.includes(S.rolePref)) S.rolePref = 'random';
       render();
@@ -878,6 +885,7 @@ function render() {
   renderRoleCard();
   renderLog();
   sync3d();
+  netSync();
 }
 
 // ── 工具列與規則視窗綁定 ──

@@ -165,6 +165,7 @@ const LLM = {
   },
 
   clearQueue() {
+    this.queue.forEach(j => { j.entry.pendingLlm = false; });
     this.queue.length = 0;
   },
 
@@ -179,8 +180,9 @@ const LLM = {
     this.running = true;
     while (this.queue.length) {
       const job = this.queue.shift();
-      if (!this.isReady() || job.gameId !== S.gameId) continue;
-      await this.runSpeechJob(job);
+      if (this.isReady() && job.gameId === S.gameId) await this.runSpeechJob(job);
+      job.entry.pendingLlm = false; // 多人連線的玩家等這個旗標才播這句
+      netSync();
     }
     this.running = false;
   },
@@ -263,7 +265,7 @@ const LLM = {
           acc += delta;
           const partial = this.sanitize(acc, ctx.name);
           if (partial && partial.length >= 4 && typeof showBubble === 'function') {
-            showBubble(pid, partial, 4200);
+            showBubble(pid, txt(partial), 4200);
           }
         }
       }
@@ -278,13 +280,13 @@ const LLM = {
       entry.llm = true;
 
       if (typeof playAnim === 'function') playAnim(pid, 'Talk', 1500);
-      if (typeof showBubble === 'function') showBubble(pid, fullText, 3400);
+      if (typeof showBubble === 'function') showBubble(pid, txt(fullText), 3400);
       if (typeof sfx === 'function') sfx('talk', (CHARS[pid] && CHARS[pid].pitch) || 1);
       if (typeof renderLog === 'function') renderLog();
     } catch (err) {
       // 推論失敗時無縫保留規則引擎生成的原台詞
       if (typeof showBubble === 'function' && entry.bubble) {
-        showBubble(pid, entry.bubble, 2600);
+        showBubble(pid, txt(entry.bubble), 2600);
       }
     }
   },
