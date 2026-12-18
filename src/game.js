@@ -916,6 +916,19 @@ function tag(p) {
 const btn = (a, t, dis, cls = '', data = '') =>
   `<button class="b${cls ? ' ' + cls : ''}" data-a="${a}"${data}${dis ? ' disabled' : ''}>${t}</button>`;
 
+// 目標下拉選單：列出這個階段能選的人，和點 3D 角色同步（three.js 綁 onchange）
+function targetSelect() {
+  const opts = S.ps.filter(pickable);
+  if (!opts.length) return '';
+  return `
+      <div class="free-chat">
+        <select id="sel-target" aria-label="選擇對象">
+          <option value="">— 選擇對象 —</option>
+          ${opts.map(p => `<option value="${p.id}"${S.sel === p.id ? ' selected' : ''}>${p.name}（${p.title}）</option>`).join('')}
+        </select>
+      </div>`;
+}
+
 function panel() {
   const s = S.sel;
   const sn = s != null && S.ps ? P(s).name : '';
@@ -952,6 +965,7 @@ function panel() {
     return `
       <div class="phead"><span class="badge night">🪖 守衛睜眼</span><h2>守護一名玩家</h2></div>
       <p>${last}被守護的人今晚不會被狼人殺死（擋不住毒藥；若女巫同一晚也救他，反而會死）。可以守自己。${s != null ? `<br>守護目標：<b>${sn}</b>` : ''}</p>
+${targetSelect()}
       <div class="btns">
         ${btn('guard', '🪖 守護', s == null, 'primary')}
         ${btn('guardSkip', '不守人', false, 'alt')}
@@ -963,7 +977,8 @@ function panel() {
     const sugHint = S.wolfSuggest != null ? `隊友建議：<b>${nm(S.wolfSuggest)}</b>。` : '';
     return `
       <div class="phead"><span class="badge red">🐺 狼人睜眼</span><h2>選擇今晚的獵物</h2></div>
-      <p>${sugHint}點選 3D 人物或名牌決定襲擊目標。${s != null ? `<br>已選目標：<b>${sn}</b>${warnSelf}` : ''}</p>
+      <p>${sugHint}從下拉選單或點 3D 角色選擇襲擊目標。${s != null ? `<br>已選目標：<b>${sn}</b>${warnSelf}` : ''}</p>
+${targetSelect()}
       <div class="btns">${btn('kill', '🩸 確認襲擊', s == null, 'primary')}</div>`;
   }
 
@@ -972,6 +987,7 @@ function panel() {
     return `
       <div class="phead"><span class="badge seer">🔮 預言家睜眼</span><h2>查驗一名玩家</h2></div>
       <p>選擇一位尚未查驗的存活玩家，窺探其真實陣營。${s != null ? `<br>查驗目標：<b>${sn}</b>` : ''}</p>
+${targetSelect()}
       <div class="btns">
         ${btn('check', '✨ 開始查驗', s == null, 'primary')}
         ${anyLeft ? '' : btn('skip', '全都驗過了，略過', false, 'alt')}
@@ -989,6 +1005,7 @@ function panel() {
     return `
       <div class="phead"><span class="badge witch">🧪 女巫睜眼</span><h2>調和魔藥</h2></div>
       <p>${victimText}<br>每夜限用一瓶藥。${S.pot.poison ? '若要使用毒藥，請先點選目標。' : '毒藥已用盡。'}${s != null ? `<br>毒藥目標：<b>${sn}</b>` : ''}</p>
+${targetSelect()}
       <div class="btns">
         ${btn('save', `💚 用解藥救人 (${S.pot.save})`, !canPlayerWitchSave(), 'good')}
         ${btn('poison', `☠️ 用毒藥 (${S.pot.poison})`, !(S.pot.poison && s != null), 'primary')}
@@ -1000,6 +1017,7 @@ function panel() {
     return `
       <div class="phead"><span class="badge red">🏹 獵人開槍</span><h2>臨終反擊！</h2></div>
       <p>你在出局前扣下板機！選擇一名存活玩家帶走，或選擇不開槍。${s != null ? `<br>瞄準目標：<b>${sn}</b>` : ''}</p>
+${targetSelect()}
       <div class="btns">
         ${btn('shoot', '💥 開槍帶走', s == null, 'primary')}
         ${btn('holdFire', '不開槍', false, 'alt')}
@@ -1038,12 +1056,7 @@ function panel() {
     return `
       <div class="phead"><span class="badge day">☀️ 第 ${S.day} 天 · 發言階段</span><h2>輪到你發言</h2></div>
       <p>從下拉選單（或點 3D 角色）選一名玩家，可以「懷疑」或「力保」他；也可直接打字自由發言，AI 會即時回應並調整推理！</p>
-      <div class="free-chat">
-        <select id="sel-target" aria-label="選擇對象">
-          <option value="">— 選擇對象 —</option>
-          ${S.ps.filter(pickable).map(p => `<option value="${p.id}"${s === p.id ? ' selected' : ''}>${p.name}（${p.title}）</option>`).join('')}
-        </select>
-      </div>
+      ${targetSelect()}
       <div class="free-chat">
         <input id="chat-in" type="text" maxlength="100" placeholder="${typeof LLM !== 'undefined' && LLM.isReady() ? '輸入自由發言（WebLLM 將即時針對你的話回應）…' : '輸入自由發言（如：我覺得阿明很可疑）…'}" autocomplete="off">
         ${btn('customSpeak', '💬 發言', false, 'alt')}
@@ -1074,6 +1087,7 @@ function panel() {
     return `
       <div class="phead"><span class="badge ${isPk ? 'red' : 'day'}">${isPk ? '⚖️ 平票 PK 投票' : `☀️ 第 ${S.day} 天 · 投票放逐`}</span><h2>${isPk ? '最終決選！' : '投出你的關鍵一票'}</h2></div>
       <p>${pkHint}${s != null ? `<br>準備投給：<b>${sn}</b>` : ''}</p>
+${targetSelect()}
       <div class="btns">
         ${btn(isPk ? 'votePk' : 'vote', isPk ? '⚖️ 確認 PK 投票' : '🗳️ 確認投票', s == null, 'primary')}
         ${btn(isPk ? 'abstainPk' : 'abstain', '棄票', false, 'alt')}
