@@ -639,6 +639,7 @@ function start(modeOverride, prefOverride, humans) {
     lastGuard: null,
     guardHistory: {},
     seerPlan: {},
+    knightWarn: null,
     hook: {},
     doubleSaveDays: {},
     spokeToday: false,
@@ -902,6 +903,7 @@ function afterDawn() {
 }
 
 // ── 騎士決鬥（白天發言時，每局一次）；回傳 true 表示白天已結束 ──
+const KNIGHT_CONTEST = 6, KNIGHT_WARN = 0.5;
 function duel(kid, tid, line = null) {
   S.duelUsed = true;
   const hit = P(tid).role === 'wolf';
@@ -1174,11 +1176,35 @@ function runAiSpeeches() {
       `騎士翻牌！${nm(liar.by)} 拿我開刀，真預言家不可能驗出我是狼，我跟你決鬥！`,
     ]))) return true;
   }
-  if (knight && knight.alive && !isHuman(knight.id) && !S.duelUsed && alive().length <= 6) {
+  const kOk = knight && knight.alive && !isHuman(knight.id) && !S.duelUsed;
+  // 預言家對跳吵不完：騎士直接翻牌決鬥比較像假的那位
+  const sc = [...new Set(S.claims.filter(c => c.role === 'seer').map(c => c.by))].filter(id => P(id).alive && id !== (knight && knight.id));
+  if (kOk && sc.length > 1) {
+    const f = sc.reduce((b, id) => (getAiSus(knight.id, id) > getAiSus(knight.id, b) ? id : b));
+    if (getAiSus(knight.id, f) >= KNIGHT_CONTEST) {
+      spoken.add(knight.id);
+      if (duel(knight.id, f, rnd([
+        `兩個預言家吵不完，我直接翻牌幫大家驗——我是騎士，我決鬥 ${nm(f)}！`,
+        `騎士翻牌！對跳這樣耗下去只會讓狼賺，我賭 ${nm(f)} 是悍跳的，決鬥！`,
+      ]))) return true;
+    }
+  }
+  // 昨天放過話的對象還是說服不了我：照說的決鬥
+  const kw = S.knightWarn;
+  if (kOk && kw && kw.day === S.day - 1 && P(kw.t).alive && getAiSus(knight.id, kw.t) >= 3.5) {
+    spoken.add(knight.id);
+    if (duel(knight.id, kw.t, `昨天我說過了，${nm(kw.t)} 今天還是說服不了我——我是騎士，決鬥！`)) return true;
+  }
+  if (kOk && alive().length <= 6) {
     const t = topSuspectFor(knight.id, alive());
     if (t && getAiSus(knight.id, t.id) >= 5) {
       spoken.add(knight.id);
       if (duel(knight.id, t.id)) return true;
+    } else if (t && getAiSus(knight.id, t.id) >= 3.5 && !kw && Math.random() < KNIGHT_WARN) {
+      // 有點懷疑但還不夠：先放話，不直接跳身分
+      S.knightWarn = { day: S.day, t: t.id };
+      spoken.add(knight.id);
+      speakLine(knight.id, `${nm(t.id)}，你今天的說法我不太買單，${reasonFor(t.id, knight.id).replace(/^他/, '你')}。明天你再說服不了我，我就用我的方式處理你。`);
     }
   }
 
