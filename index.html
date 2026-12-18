@@ -905,8 +905,8 @@ function runAiSpeeches() {
       // AI 狼人視情況悍跳對跳（若場上還沒有狼悍跳過）
       const wolfAlreadyClaimed = S.claims.some(c => c.role === 'seer' && P(c.by).role === 'wolf');
       const fakeWolves = alive().filter(p => p.role === 'wolf' && !isHuman(p.id) && !spoken.has(p.id));
-      // 悍跳很冒險（實測多半害狼隊少一隻），只偶爾為之：被查殺時 30%、預言家發金水時 10%
-      if (!wolfAlreadyClaimed && fakeWolves.length && Math.random() < (isWolf ? 0.3 : 0.1)) {
+      // 悍跳：被查殺時 60%、預言家發金水時 30%（悍跳有風險，跳越多好人勝率越高：30%/10% 時約 49%，現在約 57%）
+      if (!wolfAlreadyClaimed && fakeWolves.length && Math.random() < (isWolf ? 0.6 : 0.3)) {
         // 被查殺的狼自己起跳最自然；假查驗多半發金水，亂報查殺容易被拆穿
         const fw = fakeWolves.find(p => isWolf && p.id === targetId) || rnd(fakeWolves);
         const fakeTargets = alive().filter(p => good(p) && p.id !== seer.id && !S.claims.some(c => c.t === p.id || c.by === p.id));
@@ -996,7 +996,7 @@ function playerSpeakSeer(targetId) {
   // 若你是真預言家，存活的 AI 狼人可能跳出來跟你對跳（被你查殺的狼最常跳）
   const wolfAlreadyClaimed = S.claims.some(c => c.role === 'seer' && P(c.by).role === 'wolf');
   const fakeWolves = alive().filter(p => p.role === 'wolf' && !isHuman(p.id));
-  if (!wolfAlreadyClaimed && fakeWolves.length && Math.random() < (isWolf ? 0.3 : 0.1)) {
+  if (!wolfAlreadyClaimed && fakeWolves.length && Math.random() < (isWolf ? 0.6 : 0.3)) {
     const fw = fakeWolves.find(p => isWolf && p.id === targetId) || rnd(fakeWolves);
     const ft = rnd(alive().filter(p => good(p) && p.id !== ME && !S.claims.some(c => c.t === p.id || c.by === p.id)));
     if (ft) {
