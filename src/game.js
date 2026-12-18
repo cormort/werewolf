@@ -581,6 +581,11 @@ function leaveLastWords(id, reason) {
       return;
     }
   }
+  if (p.role === 'wolf' && S.claims.some(c => c.role === 'seer' && c.by === id)) {
+    const real = S.claims.find(c => c.role === 'seer' && c.by !== id && P(c.by).alive);
+    speakLine(id, real ? `【遺言】我才是真預言家！${nm(real.by)} 是悍跳的狼，好人千萬別跟錯！` : '【遺言】我是預言家，我報的查驗都是真的，大家照著走！', 'k', true);
+    return;
+  }
   if (p.role === 'wolf') {
     const goods = alive().filter(good);
     if (goods.length) {
@@ -628,16 +633,40 @@ function runAiSpeeches() {
         const fw = fakeWolves.find(p => isWolf && p.id === targetId) || rnd(fakeWolves);
         const fakeTargets = alive().filter(p => good(p) && p.id !== seer.id && !S.claims.some(c => c.t === p.id || c.by === p.id));
         if (fakeTargets.length) {
-          const ft = rnd(fakeTargets);
-          const fakeIsWolf = Math.random() < 0.25;
+          // 查殺就直接查殺真預言家（說他是狼不會多出矛盾）；不然發金水
+          const fakeIsWolf = Math.random() < 0.5;
+          const ft = fakeIsWolf ? seer : rnd(fakeTargets);
           S.claims.push({ by: fw.id, role: 'seer', t: ft.id, isWolf: fakeIsWolf, day: S.day, kind: 'check' });
           const fmsg = fakeIsWolf
-            ? `${seer.name} 是假預言家，他才是狼！我才是真預言家，昨晚驗出 ${nm(ft.id)} 是狼人！`
+            ? `${nm(seer.id)} 是假預言家！我才是真預言家，昨晚就是驗了他，他是狼人！`
             : `別聽 ${seer.name} 亂帶風向，我才是真預言家，我驗過 ${nm(ft.id)} 是好人！`;
           speakLine(fw.id, fmsg, 'k', true);
           spoken.add(fw.id);
         }
       }
+    }
+  }
+
+  // 1.5 悍跳的狼人像真預言家一樣每天報一個新查驗：多半發金水，偶爾查殺大家已經在懷疑的好人
+  const fake = alive().find(p => p.role === 'wolf' && !isHuman(p.id) && !spoken.has(p.id)
+    && S.claims.some(c => c.role === 'seer' && c.by === p.id) && !S.claims.some(c => c.by === p.id && c.day === S.day));
+  if (fake) {
+    const told = new Set(S.claims.filter(c => c.by === fake.id).map(c => c.t));
+    const pool = alive().filter(p => p.id !== fake.id && !told.has(p.id) && !S.claims.some(c => c.by === p.id));
+    const goods = pool.filter(good), mates = pool.filter(p => p.role === 'wolf');
+    const voters = alive().filter(a => good(a) && !isHuman(a.id));
+    const sus = g => voters.reduce((s, a) => s + (a.id === g.id ? 0 : getAiSus(a.id, g.id)), 0);
+    const rival = S.claims.find(c => c.role === 'seer' && c.by !== fake.id && P(c.by).alive && !told.has(c.by));
+    let t = null, isWolf = false;
+    if (rival && Math.random() < 0.6) { t = P(rival.by); isWolf = true; } // 查殺對跳的預言家
+    else if (mates.length && Math.random() < 0.15) t = rnd(mates); // 偶爾給隊友發金水保他
+    else if (goods.length) t = goods.reduce((b, g) => (sus(g) > sus(b) ? g : b)); // 給大家最懷疑的好人發金水，看起來像在幫好人澄清
+    if (t) {
+      S.claims.push({ by: fake.id, role: 'seer', t: t.id, isWolf, day: S.day, kind: 'check' });
+      speakLine(fake.id, isWolf
+        ? `我是預言家，昨晚查驗 ${nm(t.id)} 是狼人！我的查驗都是真的，今天投他！`
+        : `我是預言家，昨晚查驗 ${nm(t.id)} 是好人。大家看清楚，我每天都在報查驗。`, 'k', true);
+      spoken.add(fake.id);
     }
   }
 
@@ -715,12 +744,12 @@ function playerSpeakSeer(targetId) {
   const fakeWolves = alive().filter(p => p.role === 'wolf' && !isHuman(p.id));
   if (!wolfAlreadyClaimed && fakeWolves.length && Math.random() < (isWolf ? 0.6 : 0.3)) {
     const fw = fakeWolves.find(p => isWolf && p.id === targetId) || rnd(fakeWolves);
-    const ft = rnd(alive().filter(p => good(p) && p.id !== ME && !S.claims.some(c => c.t === p.id || c.by === p.id)));
+    const fakeIsWolf = Math.random() < 0.5;
+    const ft = fakeIsWolf ? P(ME) : rnd(alive().filter(p => good(p) && p.id !== ME && !S.claims.some(c => c.t === p.id || c.by === p.id)));
     if (ft) {
-      const fakeIsWolf = Math.random() < 0.25;
       S.claims.push({ by: fw.id, role: 'seer', t: ft.id, isWolf: fakeIsWolf, day: S.day, kind: 'check' });
       speakLine(fw.id, fakeIsWolf
-        ? `別信 ${nm(ME)}！我才是真預言家，昨晚驗出 ${nm(ft.id)} 是狼人，${nm(ME)} 才是假預言家！`
+        ? `別信 ${nm(ME)}！我才是真預言家，昨晚就是驗了 ${nm(ME)}，他是狼人！`
         : `${nm(ME)} 是假預言家！我才是真的，昨晚驗過 ${nm(ft.id)} 是好人。`, 'k', true);
     }
   }
