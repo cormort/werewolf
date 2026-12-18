@@ -877,17 +877,31 @@ function afterDawn() {
 }
 
 // ── 騎士決鬥（白天發言時，每局一次）；回傳 true 表示白天已結束 ──
-function duel(kid, tid) {
+function duel(kid, tid, line = null) {
   S.duelUsed = true;
   const hit = P(tid).role === 'wolf';
   S.claims.push({ by: kid, role: 'knight', t: tid, isWolf: hit, day: S.day, kind: 'duel' });
-  if (!isHuman(kid)) speakLine(kid, `我是騎士！我要和 ${nm(tid)} 決鬥——${reasonFor(tid, kid)}！`, 'k', true);
+  if (!isHuman(kid)) speakLine(kid, line || `我是騎士！我要和 ${nm(tid)} 決鬥——${reasonFor(tid, kid)}！`, 'k', true);
   const loser = P(hit ? tid : kid);
   loser.alive = false;
   loser.deathCause = 'duel';
   loser.deathDay = S.day;
   say(hit ? `⚔️ 騎士 ${nm(kid)} 決鬥 ${nm(tid)}：${nm(tid)} 是狼人，被斬殺出局！`
           : `⚔️ 騎士 ${nm(kid)} 決鬥 ${nm(tid)}：${nm(tid)} 是好人，騎士以死謝罪！`, 'x', { key: true });
+  if (!isHuman(kid)) {
+    // 決鬥後的收尾：斬到狼就順著線索帶隊，失手就認錯、幫被冤枉的人洗白
+    const rc = hit && S.claims.some(c => c.role === 'seer' && c.by === tid) && S.claims.find(c => c.role === 'seer' && c.by !== tid && P(c.by).alive);
+    const rival = rc ? rc.by : null;
+    const mates = hit && S.voteLog.length ? alive().filter(p => p.id !== kid && S.voteLog.some(v => v.voters[p.id] != null && v.voters[p.id] === v.voters[tid]))
+      .sort((a, b) => getAiSus(kid, b.id) - getAiSus(kid, a.id)) : [];
+    speakLine(kid, !hit ? `……是我判斷錯了，對不起大家。${nm(tid)} 是好人，別再懷疑他，剩下的交給你們了。`
+      : rival != null ? `果然是悍跳的狼！跟他對跳的 ${nm(rival)} 才是真預言家，好人跟他走。`
+      : mates.length ? `斬到狼了！${nm(mates[0].id)} 之前跟他投同一個人，明天要好好解釋。`
+      : '斬到狼了！好人繼續找剩下的狼。', 'k', true);
+    if (rival != null) adjustSus(rival, -2);
+    if (!hit) adjustSus(tid, -3);
+    else if (mates.length) adjustSus(mates[0].id, 0.8);
+  }
   if (win()) return true;
   if (!hit) return false;
   say('決鬥成功，跳過投票直接入夜。', 'd', { key: true });
@@ -1079,8 +1093,10 @@ function runAiSpeeches() {
   const liar = knight && S.claims.find(c => c.role === 'seer' && c.t === knight.id && c.isWolf && c.day === S.day && P(c.by).alive);
   if (liar && knight.alive && !isHuman(knight.id) && !S.duelUsed) {
     spoken.add(knight.id);
-    speakLine(knight.id, `${nm(liar.by)} 查殺我？我是騎士，你一定是假的！`, 'k', true);
-    if (duel(knight.id, liar.by)) return true;
+    if (duel(knight.id, liar.by, rnd([
+      `${nm(liar.by)} 查殺我？我是騎士，我自己是不是狼我最清楚——你一定是悍跳，我現在就跟你決鬥！`,
+      `騎士翻牌！${nm(liar.by)} 拿我開刀，真預言家不可能驗出我是狼，我跟你決鬥！`,
+    ]))) return true;
   }
   if (knight && knight.alive && !isHuman(knight.id) && !S.duelUsed && alive().length <= 6) {
     const t = topSuspectFor(knight.id, alive());
@@ -1120,6 +1136,15 @@ function runAiSpeeches() {
         `${nm(called.by)} 你驗錯人了吧？我底牌乾淨，敢查殺我的就是狼，我今天一定投你。`,
       ]), 'k');
       adjustSus(called.by, 0.6);
+      return;
+    }
+    // 騎士還沒決鬥、昨天被好幾個人投：放話「再推我就翻牌」（不直接跳身分）
+    const lastV = S.voteLog[S.voteLog.length - 1];
+    const votedMe = lastV ? Object.values(lastV.voters).filter(t => t === p.id).length : 0;
+    if (p.role === 'knight' && !S.duelUsed && votedMe >= 2 && Math.random() < 0.5) {
+      const top = topSuspectFor(p.id, alive());
+      speakLine(p.id, `昨天有 ${votedMe} 票投我？我底牌很硬，別把票浪費在我身上。${top ? `我比較在意 ${nm(top.id)}，再有人帶節奏推我，我就直接翻牌跟他對決。` : ''}`);
+      adjustSus(p.id, -0.8);
       return;
     }
     // 拿到金水：表態站在發金水的人這邊
