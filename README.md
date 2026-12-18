@@ -25,4 +25,5 @@ python3 src/build.py            # src/ 模組組裝 → index.html
 
 ```bash
 python3 tools/pack_narrator.py <原本那批> <補錄這批>   # → audio/narrator.mp3 & audio/narrator.json
+# 目前共四批（依序）：原始 67 句、騎士決鬥 27 句、不開槍 9 句、多人連線「阿遠」8 句
 ```
