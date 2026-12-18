@@ -156,44 +156,74 @@ function adjustSus(targetId, delta, filterFn = () => true) {
   });
 }
 
-function getAiSus(aiId, targetId) {
-  let score = S.suspicion[aiId][targetId] || 0;
-  const ai = P(aiId), tgt = P(targetId);
-  if (!tgt || !tgt.alive || aiId === targetId) return -999;
-
-  // 若 AI 本身是真預言家，優先照自己的查驗走
-  if (ai.role === 'seer' && targetId in S.checks) {
-    return S.checks[targetId] ? 100 : -80;
-  }
-  // 若 AI 本身是女巫，對自己救過的銀水大幅降低懷疑
-  if (ai.role === 'witch' && Object.values(S.savedTarget).includes(targetId)) {
-    score -= 4.5;
-  }
-  // 根據公開預言家跳牌與對跳加權
+// ── AI 推理：列舉「誰是狼」的每一種組合，用公開資訊與自己知道的事加權，算出每人是狼的機率 ──
+// 只用玩家看得到的資訊（夜裡死因不公開；女巫知道自己救過誰、毒過誰）。
+const WP = new Map(); // 快取：同樣的局面不重算
+function combos(a, k, from = 0, cur = [], out = []) {
+  if (cur.length === k) { out.push(cur.slice()); return out; }
+  for (let i = from; i <= a.length - (k - cur.length); i++) { cur.push(a[i]); combos(a, k, i + 1, cur, out); cur.pop(); }
+  return out;
+}
+function wolfProb(aiId) {
+  const ai = P(aiId), n = S.ps.length;
+  if (ai.role === 'wolf') return S.ps.map(p => +(p.role === 'wolf'));
+  const key = JSON.stringify([S.gameId, aiId, S.claims.length, S.voteLog.length, S.ps.map(p => p.alive), S.suspicion[aiId], S.checks, S.savedTarget]);
+  if (WP.has(key)) return WP.get(key);
+  const k = S.ps.filter(p => p.role === 'wolf').length; // 狼數是板子公開的
+  const nightDead = S.ps.filter(p => ['wolf', 'poison', 'both'].includes(p.deathCause));
+  const sameNight = p => nightDead.filter(q => q.deathDay === p.deathDay).length;
   const seerClaims = S.claims.filter(c => c.role === 'seer');
   const claimants = [...new Set(seerClaims.map(c => c.by))];
-  const contested = claimants.length > 1;
-  seerClaims.forEach(c => {
-    const byDeadToWolf = !P(c.by).alive && P(c.by).deathCause === 'wolf';
-    const weight = byDeadToWolf ? 5.5 : (contested ? 1.8 : 3.4);
-    if (c.t === targetId) score += c.isWolf ? weight : -weight * 0.85;
-    // 若有人與真預言家對跳且真預言家倒夜，懷疑對跳者
-    if (contested && byDeadToWolf && c.by !== targetId && claimants.includes(targetId)) {
-      score += 4.2;
-    }
+  const prob = Array(n).fill(0);
+  let total = 0;
+  combos(S.ps.map(p => p.id).filter(id => id !== aiId), k).forEach(W => {
+    const w = new Set(W), bad = id => w.has(id);
+    let L = Math.exp(0.35 * W.reduce((s, t) => s + S.suspicion[aiId][t], 0)); // 發言印象（含真人的指控／保人）
+    // 自己知道的事
+    if (ai.role === 'seer') for (const t in S.checks) if (bad(+t) !== S.checks[t]) return;
+    if (ai.role === 'witch' && Object.values(S.savedTarget).some(bad)) return;
+    // 夜裡倒下的多半是被狼刀的好人（雙死那晚其中一個可能是被毒的）
+    nightDead.forEach(p => {
+      if (!bad(p.id)) return;
+      if (ai.role === 'witch') L *= p.deathCause === 'poison' ? 1 : 0;
+      else L *= sameNight(p) > 1 ? 0.5 : 0.08;
+    });
+    // 主持人公布的事：決鬥結果、獵人身分
+    S.claims.forEach(c => {
+      if (c.kind === 'duel') { if (bad(c.by) || bad(c.t) !== c.isWolf) L = 0; }
+      else if (c.role === 'hunter') { if (bad(c.by)) L *= c.kind === 'shot' ? 0 : 0.2; }
+      else if (c.role === 'witch') {
+        if (ai.role === 'witch' && c.by !== aiId) { if (!bad(c.by)) L *= 0.03; }
+        else if (bad(c.by)) L *= 0.15; else if (bad(c.t)) L *= 0.02;
+      }
+    });
+    // 預言家只有一位：好人跳預言家就是真的，查驗一定對；狼悍跳通常把好人說成狼
+    const realSeers = claimants.filter(c => !bad(c));
+    if (ai.role === 'seer') L *= 0.03 ** realSeers.length; // 我才是真的，其他跳的都是狼
+    else if (realSeers.length > 1) L *= 0.03 ** (realSeers.length - 1);
+    seerClaims.forEach(c => {
+      if (!bad(c.by)) { if (bad(c.t) !== c.isWolf) L *= 0.03; }
+      else if (bad(c.t)) L *= 0.3;
+    });
+    // 票型：狼很少投隊友，好人投到狼的機會比亂投高
+    S.voteLog.forEach(v => Object.entries(v.voters).forEach(([a, t]) => {
+      if (+a === aiId) return;
+      if (bad(+a)) { if (bad(t)) L *= 0.15; } else if (!bad(t)) L *= 0.6;
+    }));
+    if (!L) return;
+    total += L;
+    W.forEach(t => { prob[t] += L; });
   });
-  // 女巫銀水公開
-  S.claims.filter(c => c.role === 'witch' && c.t === targetId).forEach(() => { score -= 2.4; });
-  // 獵人亮牌威懾
-  S.claims.filter(c => c.role === 'hunter' && c.by === targetId).forEach(() => { score -= 1.6; });
-  // 決鬥成功的騎士已證明是好人
-  if (S.claims.some(c => c.role === 'knight' && c.by === targetId && c.isWolf)) score -= 8;
-  // 票型：曾投票給「之後夜裡被狼刀死」的人 → 可能是狼在衝票
-  S.voteLog.forEach(v => {
-    const votedFor = v.voters[targetId];
-    if (votedFor != null && ['wolf', 'both'].includes(P(votedFor).deathCause)) score += 0.9;
-  });
-  return score;
+  const res = total ? prob.map(x => x / total) : prob.map((_, i) => (i === aiId ? 0 : k / (n - 1)));
+  WP.set(key, res);
+  return res;
+}
+
+// 懷疑度 0～10：自己視角下「他是狼」的機率 ×10
+function getAiSus(aiId, targetId) {
+  const tgt = P(targetId);
+  if (!tgt || !tgt.alive || aiId === targetId) return -999;
+  return 10 * wolfProb(aiId)[targetId];
 }
 
 function topSuspectFor(aiId, candidates) {
@@ -224,6 +254,7 @@ function start(modeOverride, prefOverride, humans) {
 
   const n = roles.length;
   if (typeof LLM !== 'undefined') LLM.clearQueue();
+  WP.clear();
   S = {
     gameId: Date.now() + Math.random(),
     phase: '',
@@ -321,7 +352,7 @@ function aiGuardPick(g) {
   // 守最可信的跳預言家，否則守自己，再不然守最可信的人
   const seers = [...new Set(S.claims.filter(c => c.role === 'seer').map(c => c.by))].map(P).filter(ok);
   seers.sort((a, b) => getAiSus(g.id, a.id) - getAiSus(g.id, b.id));
-  if (seers.length && getAiSus(g.id, seers[0].id) < 1) return seers[0].id;
+  if (seers.length && getAiSus(g.id, seers[0].id) < 3) return seers[0].id;
   if (ok(g)) return g.id;
   const rest = alive().filter(p => ok(p) && p.id !== g.id).sort((a, b) => getAiSus(g.id, a.id) - getAiSus(g.id, b.id));
   return rest.length ? rest[0].id : null;
@@ -347,21 +378,25 @@ function toWolf() {
   toSeer();
 }
 
+// 狼人眼中某位好人的威脅（只看公開資訊）：跳出來的神職、真預言家的金水、常投或常踩到狼的人
+function threat(id) {
+  const mine = c => c.by === id && good(P(c.by));
+  let t = Math.random();
+  // 有狼悍跳還活著時先別刀真預言家：他夜裡倒下等於幫大家證明誰是假的
+  const faking = S.claims.some(c => c.role === 'seer' && P(c.by).role === 'wolf' && P(c.by).alive);
+  if (S.claims.some(c => c.role === 'seer' && mine(c))) t += faking ? -2 : 6;
+  if (S.claims.some(c => c.role === 'witch' && mine(c))) t += 4;
+  if (S.claims.some(c => c.role === 'seer' && c.t === id && !c.isWolf && good(P(c.by)))) t += 2;
+  if (P(id).role === 'knight' && S.claims.some(c => c.role === 'knight' && c.by === id)) t += 1;
+  S.voteLog.forEach(v => { if (v.voters[id] != null && P(v.voters[id]).role === 'wolf') t += 1.5; });
+  if (S.claims.some(c => c.role === 'hunter' && c.by === id)) t -= 8; // 刀亮牌獵人會被帶走一隻狼
+  return t;
+}
+
 function pickWolfTarget(excludePlayer) {
   const goods = alive().filter(p => good(p));
   if (!goods.length) return null;
-  // 優先刀跳出來的真預言家、女巫、或被發金水的核心好人
-  const claimedSeer = S.claims.find(c => c.role === 'seer' && P(c.by).alive && good(P(c.by)));
-  if (claimedSeer && Math.random() < 0.78) return claimedSeer.by;
-  const claimedWitch = S.claims.find(c => (c.role === 'witch' || c.role === 'knight') && P(c.by).alive && good(P(c.by)));
-  if (claimedWitch && Math.random() < 0.72) return claimedWitch.by;
-  const goldWater = S.claims.find(c => c.role === 'seer' && !c.isWolf && P(c.t).alive && good(P(c.t)));
-  if (goldWater && Math.random() < 0.55) return goldWater.t;
-  // 避免無故刀亮牌獵人
-  const hunterClaimed = new Set(S.claims.filter(c => c.role === 'hunter').map(c => c.by));
-  const safeGoods = goods.filter(p => !hunterClaimed.has(p.id));
-  const pool = safeGoods.length ? safeGoods : goods;
-  return rnd(pool).id;
+  return goods.reduce((b, g) => (threat(g.id) > threat(b.id) ? g : b)).id;
 }
 
 function toSeer() {
@@ -413,7 +448,7 @@ function toWitch() {
     } else if (S.pot.poison && S.day >= 2) {
       const pool = alive().filter(p => p.id !== witch.id && !Object.values(S.savedTarget).includes(p.id));
       const suspect = topSuspectFor(witch.id, pool);
-      if (suspect && getAiSus(witch.id, suspect.id) > 2.4 && Math.random() < 0.72) {
+      if (suspect && getAiSus(witch.id, suspect.id) > 7.5) { // 有七成五把握才毒，免得毒到對跳的真預言家
         S.poisonT = suspect.id;
         S.pot.poison = 0;
         say(`🎙️ 女巫 ${nm(witch.id)} 毒了 ${nm(suspect.id)}。`, 's', { to: [] });
@@ -505,8 +540,9 @@ function triggerHunter(hunterId, nextPhase) {
     say('【獵人發動技能】你倒下前舉起獵槍！請選擇一名存活玩家帶走，或選擇不開槍。', 'k', { key: true, to: [hunterId] });
     return;
   }
-  // AI 獵人開槍
+  // AI 獵人開槍（實測就算沒把握，開槍仍比不開好）
   const target = topSuspectFor(hunterId, alive());
+  S.claims.push({ by: hunterId, role: 'hunter', t: hunterId, isWolf: false, day: S.day, kind: 'shot' }); // 主持人公布了獵人身分
   if (target) {
     target.alive = false;
     target.deathCause = 'hunter';
@@ -531,7 +567,6 @@ function leaveLastWords(id, reason) {
       S.claims.push({ by: id, role: 'seer', t: unrep, isWolf: !!S.checks[unrep], day: S.day, kind: 'check' });
       const res = S.checks[unrep] ? '狼人' : '好人';
       speakLine(id, `【遺言】我是真預言家！我查驗過 ${nm(unrep)}，他是${res}，好人別投錯！`, 'k', true);
-      adjustSus(unrep, S.checks[unrep] ? 5.0 : -4.2);
       return;
     }
     speakLine(id, '【遺言】我是預言家，前面報的查驗都是真的，大家照著走！', 'k', true);
@@ -583,24 +618,24 @@ function runAiSpeeches() {
         : `我是預言家！昨晚查驗 ${nm(targetId)} 是好人，請大家信我！`;
       speakLine(seer.id, msg, 'k', true);
       spoken.add(seer.id);
-      adjustSus(targetId, isWolf ? 3.8 : -2.8);
 
       // AI 狼人視情況悍跳對跳（若場上還沒有狼悍跳過）
       const wolfAlreadyClaimed = S.claims.some(c => c.role === 'seer' && P(c.by).role === 'wolf');
       const fakeWolves = alive().filter(p => p.role === 'wolf' && !isHuman(p.id) && !spoken.has(p.id));
-      if (!wolfAlreadyClaimed && fakeWolves.length && (isWolf || Math.random() < 0.55)) {
-        const fw = rnd(fakeWolves);
-        const fakeTargets = alive().filter(p => good(p) && p.id !== seer.id);
+      // 悍跳很冒險（實測多半害狼隊少一隻），只偶爾為之：被查殺時 30%、預言家發金水時 10%
+      if (!wolfAlreadyClaimed && fakeWolves.length && Math.random() < (isWolf ? 0.3 : 0.1)) {
+        // 被查殺的狼自己起跳最自然；假查驗多半發金水，亂報查殺容易被拆穿
+        const fw = fakeWolves.find(p => isWolf && p.id === targetId) || rnd(fakeWolves);
+        const fakeTargets = alive().filter(p => good(p) && p.id !== seer.id && !S.claims.some(c => c.t === p.id || c.by === p.id));
         if (fakeTargets.length) {
           const ft = rnd(fakeTargets);
-          const fakeIsWolf = Math.random() < 0.72;
+          const fakeIsWolf = Math.random() < 0.25;
           S.claims.push({ by: fw.id, role: 'seer', t: ft.id, isWolf: fakeIsWolf, day: S.day, kind: 'check' });
           const fmsg = fakeIsWolf
             ? `${seer.name} 是假預言家，他才是狼！我才是真預言家，昨晚驗出 ${nm(ft.id)} 是狼人！`
             : `別聽 ${seer.name} 亂帶風向，我才是真預言家，我驗過 ${nm(ft.id)} 是好人！`;
           speakLine(fw.id, fmsg, 'k', true);
           spoken.add(fw.id);
-          adjustSus(ft.id, fakeIsWolf ? 2.2 : -1.5);
         }
       }
     }
@@ -622,7 +657,7 @@ function runAiSpeeches() {
   const knight = S.ps.find(p => p.role === 'knight');
   if (knight && knight.alive && !isHuman(knight.id) && !S.duelUsed && alive().length <= 6) {
     const t = topSuspectFor(knight.id, alive());
-    if (t && getAiSus(knight.id, t.id) > 2.5 && Math.random() < 0.75) {
+    if (t && getAiSus(knight.id, t.id) >= 5) {
       spoken.add(knight.id);
       if (duel(knight.id, t.id)) return true;
     }
@@ -648,7 +683,7 @@ function runAiSpeeches() {
       }
     } else {
       const sus = topSuspectFor(p.id, alive());
-      if (sus && getAiSus(p.id, sus.id) > 1.8) {
+      if (sus && getAiSus(p.id, sus.id) > 4.5) {
         const phrases = [
           `綜合目前資訊，我最懷疑 ${nm(sus.id)}，這輪我準備投給他。`,
           `大家注意 ${nm(sus.id)}，他這輪的立場非常可疑！`,
@@ -674,20 +709,19 @@ function playerSpeakSeer(targetId) {
     ? `我是預言家！昨晚查驗 ${nm(targetId)} 是狼人，請大家跟我投他出局！`
     : `我是預言家！昨晚查驗 ${nm(targetId)} 是好人，大家可以保他！`;
   speakLine(ME, msg, 'k', true);
-  adjustSus(targetId, isWolf ? 4.2 : -3.4);
 
-  // 若你是真預言家，存活的 AI 狼人可能跳出來跟你對跳！
+  // 若你是真預言家，存活的 AI 狼人可能跳出來跟你對跳（被你查殺的狼最常跳）
   const wolfAlreadyClaimed = S.claims.some(c => c.role === 'seer' && P(c.by).role === 'wolf');
   const fakeWolves = alive().filter(p => p.role === 'wolf' && !isHuman(p.id));
-  if (!wolfAlreadyClaimed && fakeWolves.length && Math.random() < 0.65) {
-    const fw = rnd(fakeWolves);
-    const goodPool = alive().filter(p => good(p) && p.id !== ME);
-    const ft = rnd(goodPool.length ? goodPool : alive().filter(p => p.id !== fw.id));
+  if (!wolfAlreadyClaimed && fakeWolves.length && Math.random() < (isWolf ? 0.3 : 0.1)) {
+    const fw = fakeWolves.find(p => isWolf && p.id === targetId) || rnd(fakeWolves);
+    const ft = rnd(alive().filter(p => good(p) && p.id !== ME && !S.claims.some(c => c.t === p.id || c.by === p.id)));
     if (ft) {
-      S.claims.push({ by: fw.id, role: 'seer', t: ft.id, isWolf: true, day: S.day, kind: 'check' });
-      speakLine(fw.id, `別信 ${nm(ME)}！我才是真預言家，昨晚驗出 ${nm(ft.id)} 是狼人，${nm(ME)} 才是假預言家！`, 'k', true);
-      adjustSus(ME, 1.8);
-      adjustSus(ft.id, 2.0);
+      const fakeIsWolf = Math.random() < 0.25;
+      S.claims.push({ by: fw.id, role: 'seer', t: ft.id, isWolf: fakeIsWolf, day: S.day, kind: 'check' });
+      speakLine(fw.id, fakeIsWolf
+        ? `別信 ${nm(ME)}！我才是真預言家，昨晚驗出 ${nm(ft.id)} 是狼人，${nm(ME)} 才是假預言家！`
+        : `${nm(ME)} 是假預言家！我才是真的，昨晚驗過 ${nm(ft.id)} 是好人。`, 'k', true);
     }
   }
   finishPlayerSpeech();
@@ -715,7 +749,6 @@ function playerSpeakFakeSeer(targetId, fakeIsWolf) {
     ? `我是預言家！昨晚查驗 ${nm(targetId)} 是狼人，今天把他投出去！`
     : `我是預言家！昨晚查驗 ${nm(targetId)} 是好人，請大家信任我！`;
   speakLine(ME, msg, 'k', true);
-  adjustSus(targetId, fakeIsWolf ? 3.2 : -2.4);
   finishPlayerSpeech();
 }
 
@@ -820,15 +853,10 @@ function castVote(votes, isPk = false) {
   const wolfGoal = (() => {
     const goodCands = candidates.filter(good);
     if (!goodCands.length) return candidates[0] ? candidates[0].id : null;
-    const seerThreat = goodCands.find(p => S.claims.some(c => c.role === 'seer' && c.by === p.id));
-    if (seerThreat) return seerThreat.id;
-    // 或跟投已被懷疑最高的好人
-    let best = goodCands[0], maxS = -Infinity;
-    goodCands.forEach(g => {
-      const avg = al.filter(a => good(a) && !isHuman(a.id) && a.id !== g.id).reduce((s, a) => s + getAiSus(a.id, g.id), 0);
-      if (avg > maxS) { maxS = avg; best = g; }
-    });
-    return best.id;
+    // 跟著好人最懷疑的那位好人衝票（票型像在跟風，不會一看就是狼在集火）；差不多時挑威脅大的
+    const voters = al.filter(a => good(a) && !isHuman(a.id));
+    const pull = g => voters.reduce((s, a) => s + (a.id === g.id ? 0 : getAiSus(a.id, g.id)), 0) + threat(g.id) / 2;
+    return goodCands.reduce((b, g) => (pull(g) > pull(b) ? g : b)).id;
   })();
 
   al.forEach(p => {
@@ -1283,6 +1311,7 @@ const ACT = {
   shoot() {
     if (S.sel == null || !S.hunterQueue) return;
     const t = P(S.sel);
+    S.claims.push({ by: ME, role: 'hunter', t: ME, isWolf: false, day: S.day, kind: 'shot' });
     t.alive = false;
     t.deathCause = 'hunter';
     t.deathDay = S.day;
@@ -1295,6 +1324,7 @@ const ACT = {
   },
   holdFire() {
     if (!S.hunterQueue) return;
+    S.claims.push({ by: ME, role: 'hunter', t: ME, isWolf: false, day: S.day, kind: 'shot' });
     say(`獵人 ${nm(ME)} 選擇不開槍，沒有帶走任何人。`, 'd', { key: true });
     const next = S.hunterQueue.nextPhase;
     S.hunterQueue = null;
