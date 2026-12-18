@@ -135,6 +135,7 @@ scene.add(seatGroup);
 let P3 = [];
 let POS = [];
 let seatRoots = [];
+let seatDisposables = [];
 let currentSeatCount = 0;
 let hoveredPid = null;
 let speakingPid = null;
@@ -145,11 +146,12 @@ let camResetting = false;
 let seed = 11;
 const rnd2 = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
-function recolor(obj, matName, hex) {
+function recolor(obj, matName, hex, bag) {
   obj.traverse(m => {
     if (m.isMesh && m.material && m.material.name === matName) {
       m.material = m.material.clone();
       m.material.color.set(hex);
+      if (bag) bag.push(m.material);
     }
   });
 }
@@ -178,8 +180,10 @@ function computePositions(n) {
 function rebuildSeats(n) {
   if (!gltfCache || currentSeatCount === n) return;
   currentSeatCount = n;
-  // 清理舊座位
+  // 清理舊座位並釋放克隆材質／光環幾何體，避免切換板子累積 GPU 記憶體
   while (seatGroup.children.length) seatGroup.remove(seatGroup.children[0]);
+  seatDisposables.forEach(d => { try { d.dispose(); } catch (e) {} });
+  seatDisposables = [];
   P3 = [];
   seatRoots = [];
   POS = computePositions(n);
@@ -192,9 +196,9 @@ function rebuildSeats(n) {
     root.lookAt(0, 0, 0);
 
     const vil = libClone('Villager');
-    recolor(vil, 'Cloak', ch.cloak);
-    recolor(vil, 'Trim', ch.trim);
-    recolor(vil, 'Skin', ch.skin);
+    recolor(vil, 'Cloak', ch.cloak, seatDisposables);
+    recolor(vil, 'Trim', ch.trim, seatDisposables);
+    recolor(vil, 'Skin', ch.skin, seatDisposables);
 
     const hp = vil.getObjectByName('HeadPivot');
     const headParts = [vil.getObjectByName('VHead')].filter(Boolean);
@@ -202,8 +206,8 @@ function rebuildSeats(n) {
     // 髮型
     const hairMesh = libClone(ch.hair);
     if (hairMesh) {
-      recolor(hairMesh, 'Hair', ch.hairColor);
-      recolor(hairMesh, 'Trim', ch.trim);
+      recolor(hairMesh, 'Hair', ch.hairColor, seatDisposables);
+      recolor(hairMesh, 'Trim', ch.trim, seatDisposables);
       hairMesh.position.y -= 1.12;
       hp.add(hairMesh);
       headParts.push(hairMesh);
@@ -213,9 +217,9 @@ function rebuildSeats(n) {
     (ch.acc || []).forEach(accName => {
       const aObj = libClone(accName);
       if (!aObj) return;
-      recolor(aObj, 'Hat', ch.hatColor);
-      recolor(aObj, 'Scarf', ch.scarfColor);
-      recolor(aObj, 'HatBand', ch.trim);
+      recolor(aObj, 'Hat', ch.hatColor, seatDisposables);
+      recolor(aObj, 'Scarf', ch.scarfColor, seatDisposables);
+      recolor(aObj, 'HatBand', ch.trim, seatDisposables);
       aObj.position.y -= 1.12;
       hp.add(aObj);
       headParts.push(aObj);
@@ -258,10 +262,10 @@ function rebuildSeats(n) {
     }
 
     // 腳下選取光環
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.48, 0.65, 36),
-      new THREE.MeshBasicMaterial({ color: 0xf0c46a, transparent: true, opacity: 0, side: THREE.DoubleSide })
-    );
+    const ringGeo = new THREE.RingGeometry(0.48, 0.65, 36);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xf0c46a, transparent: true, opacity: 0, side: THREE.DoubleSide });
+    seatDisposables.push(ringGeo, ringMat);
+    const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.032;
 
@@ -356,6 +360,9 @@ function clearScheduled() {
   talkEnd = 0;
 }
 let talkEnd = 0;  // 上一批旁白預計念完的時間，下一批接在後面
+function getTalkWaitMs() {
+  return ttsOn() ? Math.max(0, talkEnd - performance.now()) : 0;
+}
 
 const want = { mood: 'night' };
 let seen = 0;
@@ -388,9 +395,15 @@ function resetAllCharacters() {
   });
 }
 
-// ── 3D 頭頂對話氣泡 ──
+// ── 3D 頭頂對話氣泡（同座位原地更新，避免串流重建 DOM 閃爍）──
 const activeBubbles = new Map();
+function cancelBubbleTimers(rec) {
+  if (!rec) return;
+  if (rec.hideId) { clearTimeout(rec.hideId); pendingTimers.delete(rec.hideId); rec.hideId = null; }
+  if (rec.fadeId) { clearTimeout(rec.fadeId); pendingTimers.delete(rec.fadeId); rec.fadeId = null; }
+}
 function clearBubbles() {
+  activeBubbles.forEach(cancelBubbleTimers);
   const wrap = document.getElementById('bubbles');
   if (wrap) wrap.innerHTML = '';
   activeBubbles.clear();
@@ -400,30 +413,39 @@ function clearBubbles() {
 function showBubble(pid, text, durationMs = 2400) {
   const wrap = document.getElementById('bubbles');
   if (!wrap || pid == null || !POS[pid]) return;
-  // 限制同時最多顯示 2 個氣泡，避免畫面擁擠重疊
-  while (activeBubbles.size >= 2) {
-    const oldestKey = activeBubbles.keys().next().value;
-    const oldEl = activeBubbles.get(oldestKey);
-    if (oldEl) oldEl.remove();
-    activeBubbles.delete(oldestKey);
-  }
-  let el = activeBubbles.get(pid);
-  if (el) el.remove();
-  el = document.createElement('div');
-  el.className = 'bubble';
   const shortText = text.length > 44 ? text.slice(0, 43) + '…' : text;
-  el.textContent = shortText;
-  wrap.append(el);
-  activeBubbles.set(pid, el);
+  let rec = activeBubbles.get(pid);
+
+  if (rec) {
+    cancelBubbleTimers(rec);
+    rec.el.classList.remove('fade');
+    rec.el.textContent = shortText;
+  } else {
+    // 限制同時最多顯示 2 個氣泡，避免畫面擁擠重疊
+    while (activeBubbles.size >= 2) {
+      const oldestKey = activeBubbles.keys().next().value;
+      const oldRec = activeBubbles.get(oldestKey);
+      cancelBubbleTimers(oldRec);
+      if (oldRec && oldRec.el) oldRec.el.remove();
+      activeBubbles.delete(oldestKey);
+    }
+    const el = document.createElement('div');
+    el.className = 'bubble';
+    el.textContent = shortText;
+    wrap.append(el);
+    rec = { el, hideId: null, fadeId: null };
+    activeBubbles.set(pid, rec);
+  }
+
   speakingPid = pid;
   speakingUntil = clock.elapsedTime + durationMs / 1000;
 
-  schedule(durationMs, () => {
-    if (activeBubbles.get(pid) === el) {
-      el.classList.add('fade');
-      schedule(260, () => {
-        el.remove();
-        if (activeBubbles.get(pid) === el) activeBubbles.delete(pid);
+  rec.hideId = schedule(durationMs, () => {
+    if (activeBubbles.get(pid) === rec) {
+      rec.el.classList.add('fade');
+      rec.fadeId = schedule(260, () => {
+        rec.el.remove();
+        if (activeBubbles.get(pid) === rec) activeBubbles.delete(pid);
       });
     }
   });
@@ -433,8 +455,8 @@ function sync3d() {
   const targetCount = S.ps ? S.ps.length : MODES[S.mode || 'classic8'].roles.length;
   rebuildSeats(targetCount);
 
-  if (S.phase === 'vote' || S.phase === 'pk') want.mood = 'vote';
-  else if (S.phase === 'speak' || S.phase === 'hunter') want.mood = 'day';
+  if (S.phase === 'vote' || S.phase === 'pk' || S.phase === 'pkSpeak') want.mood = 'vote';
+  else if (S.phase === 'speak' || S.phase === 'hunter' || S.phase === 'lastWords') want.mood = 'day';
   else if (S.phase === 'end') want.mood = S.winner === 'good' ? 'day' : 'night';
   else want.mood = 'night';
 
@@ -540,6 +562,7 @@ const cA = new THREE.Color();
 const cB = new THREE.Color();
 const cC = new THREE.Color();
 const sunTargetPos = new THREE.Vector3();
+const speakTargetPos = new THREE.Vector3();
 const labels = [];
 const v3 = new THREE.Vector3();
 const clock = new THREE.Clock();
@@ -588,7 +611,8 @@ const clock = new THREE.Clock();
 
   // 發言聚光燈跟隨
   if (speakingPid != null && t < speakingUntil && POS[speakingPid]) {
-    speakLight.position.lerp(new THREE.Vector3(POS[speakingPid].x, 2.7, POS[speakingPid].z), k * 2);
+    speakTargetPos.set(POS[speakingPid].x, 2.7, POS[speakingPid].z);
+    speakLight.position.lerp(speakTargetPos, k * 2);
     speakLight.intensity = lerp(speakLight.intensity, 5.2, k * 2);
   } else {
     speakLight.intensity = lerp(speakLight.intensity, 0, k * 1.5);
@@ -688,11 +712,11 @@ const clock = new THREE.Clock();
     el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`;
     el.style.zIndex = String(Math.round((1 - v3.z) * 1000));
 
-    const bub = activeBubbles.get(i);
-    if (bub) {
-      bub.style.visibility = visible ? '' : 'hidden';
-      bub.style.transform = `translate(${sx}px,${sy - 56}px) translate(-50%,-100%)`;
-      bub.style.zIndex = String(Math.round((1 - v3.z) * 1000) + 500);
+    const bubRec = activeBubbles.get(i);
+    if (bubRec && bubRec.el) {
+      bubRec.el.style.visibility = visible ? '' : 'hidden';
+      bubRec.el.style.transform = `translate(${sx}px,${sy - 56}px) translate(-50%,-100%)`;
+      bubRec.el.style.zIndex = String(Math.round((1 - v3.z) * 1000) + 500);
     }
   });
 })();
@@ -746,9 +770,17 @@ function renderRoleCard() {
   if (m.role === 'witch') {
     extras.push(`<span class="stat${S.pot.save ? ' ok' : ' used'}">💚 解藥 ${S.pot.save}</span>`);
     extras.push(`<span class="stat${S.pot.poison ? ' ok' : ' used'}">☠️ 毒藥 ${S.pot.poison}</span>`);
+    const savedNames = [...new Set(Object.values(S.savedTarget || {}))].filter(id => P(id)).map(id => txt(nm(id)));
+    if (savedNames.length) extras.push(`<span class="stat ok">已救：${savedNames.join('、')}</span>`);
   } else if (m.role === 'seer') {
-    const cnt = Object.keys(S.checks).length;
-    extras.push(`<span class="stat ok">🔮 已查驗 ${cnt} 人</span>`);
+    const entries = Object.entries(S.checks || {});
+    if (!entries.length) {
+      extras.push('<span class="stat">🔮 尚未查驗</span>');
+    } else {
+      entries.forEach(([id, isW]) => {
+        extras.push(`<span class="stat ${isW ? 'wolf' : 'ok'}">${txt(nm(+id))}(${isW ? '狼' : '好'})</span>`);
+      });
+    }
   } else if (m.role === 'wolf') {
     const mates = S.ps.filter(p => p.id !== ME && p.role === 'wolf').map(p => p.name + (p.alive ? '' : '(亡)')).join('、');
     extras.push(`<span class="stat wolf">🐺 隊友：${mates}</span>`);
@@ -842,8 +874,8 @@ function render() {
   } else if (S.phase === 'end') {
     phaseEl.textContent = S.winner === 'wolf' ? '🐺 狼人陣營勝利' : '✨ 好人陣營勝利';
   } else {
-    const labelMap = { guard: '守衛守護', wolf: '狼人夜襲', seer: '預言家查驗', witch: '女巫用藥', hunter: '獵人開槍', speak: '白天發言', vote: '白天投票', pk: '平票 PK' };
-    const isDay = S.phase === 'speak' || S.phase === 'vote' || S.phase === 'pk' || S.phase === 'hunter';
+    const labelMap = { guard: '守衛守護', wolf: '狼人夜襲', seer: '預言家查驗', witch: '女巫用藥', hunter: '獵人開槍', speak: '白天發言', vote: '白天投票', pkSpeak: 'PK 辯論', pk: '平票 PK', lastWords: '遺言階段' };
+    const isDay = ['speak', 'vote', 'pk', 'pkSpeak', 'hunter', 'lastWords'].includes(S.phase);
     const wolvesLeft = alive().filter(p => p.role === 'wolf').length;
     const label = !isDay && ME >= 0 && !myTurn() ? '夜晚行動' : labelMap[S.phase] || '';
     phaseEl.textContent = `${isDay ? '☀️' : '🌙'} 第 ${S.day} ${isDay ? '天' : '夜'} · ${label} · 存活 ${alive().length} 人${me().role === 'wolf' ? `（${wolvesLeft}狼）` : ''}`;
@@ -859,7 +891,15 @@ function render() {
   const chatIn = document.getElementById('chat-in');
   if (chatIn) {
     chatIn.addEventListener('keydown', e => {
-      if (e.key === 'Enter' && chatIn.value.trim()) doAct('customSpeak', { text: chatIn.value });
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter' && chatIn.value.trim()) doAct(chatIn.dataset.enter || 'customSpeak', { text: chatIn.value });
+    });
+  }
+  const roomIn = document.getElementById('room-in');
+  if (roomIn) {
+    roomIn.addEventListener('keydown', e => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter' && roomIn.value.trim()) doAct('netJoin');
     });
   }
   document.querySelectorAll('[data-mode]').forEach(el => {

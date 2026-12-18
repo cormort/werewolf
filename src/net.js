@@ -1,7 +1,7 @@
 // ── 多人連線：房主的瀏覽器跑遊戲引擎，其他人用 PeerJS（WebRTC）連進來 ──
 // PeerJS 公用伺服器只負責牽線；房主只把「這個座位看得到的」狀態傳給各玩家，玩家只回傳操作。
 // ponytail: 只有 STUN、沒有 TURN，嚴格的公司／公部門網路可能連不上；要更穩再加 TURN 伺服器
-const NET = { role: null, peer: null, conn: null, conns: new Map(), code: '', modOnly: false, busy: false, err: '', lobby: null, copied: false };
+const NET = { role: null, peer: null, conn: null, conns: new Map(), code: '', modOnly: false, busy: false, err: '', lobby: null, copied: false, copyTimer: null };
 const ROOM_PREFIX = 'werewolf3d-room-';
 const seatName = i => (i === 0 ? '阿遠' : CHARS[i].name);
 const roomLink = () => `${location.origin}${location.pathname}?room=${NET.code}`;
@@ -132,8 +132,9 @@ function viewFor(k) {
     if (mine.role !== 'seer') v.checks = {};
     if (mine.role !== 'witch') Object.assign(v, { pot: { save: 0, poison: 0 }, savedTarget: {}, poisonT: null });
     if (!(mine.role === 'wolf' || (mine.role === 'witch' && S.pot.save))) v.kill = null;
-    if (mine.role !== 'guard') Object.assign(v, { guardT: null, lastGuard: null });
+    if (mine.role !== 'guard') Object.assign(v, { guardT: null, lastGuard: null, guardHistory: {} });
     if (mine.role !== 'wolf') v.wolfSuggest = null;
+    v.doubleSaveDays = {};
   }
   v.votes = k in S.votes ? { [k]: S.votes[k] } : {};
   v.log = v.log.filter(e => sees(e, k));
@@ -192,6 +193,19 @@ function onClientData(m) {
   render();
 }
 
+function fallbackCopy(text, onOk) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+    document.body.append(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    if (ok && onOk) onOk();
+  } catch (e) {}
+}
+
 // ── 按鈕分派：連線操作在本機處理；遊戲操作單機直接跑、玩家送給房主 ──
 const NET_ACT = {
   netHost() { netHost(); },
@@ -207,7 +221,18 @@ const NET_ACT = {
     render();
   },
   netCopy() {
-    if (navigator.clipboard) navigator.clipboard.writeText(roomLink()).then(() => { NET.copied = true; render(); }, () => {});
+    const url = roomLink();
+    const done = () => {
+      NET.copied = true;
+      render();
+      clearTimeout(NET.copyTimer);
+      NET.copyTimer = setTimeout(() => { if (NET.copied) { NET.copied = false; render(); } }, 2200);
+    };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(url).then(done, () => fallbackCopy(url, done));
+    } else {
+      fallbackCopy(url, done);
+    }
   },
   netClose() { netReset(''); },
   netLeave() { netReset(''); },

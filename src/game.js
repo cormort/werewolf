@@ -167,7 +167,7 @@ function combos(a, k, from = 0, cur = [], out = []) {
 function wolfProb(aiId) {
   const ai = P(aiId), n = S.ps.length;
   if (ai.role === 'wolf') return S.ps.map(p => +(p.role === 'wolf'));
-  const key = JSON.stringify([S.gameId, aiId, S.claims.length, S.voteLog.length, S.ps.map(p => p.alive), S.suspicion[aiId], S.checks, S.savedTarget]);
+  const key = JSON.stringify([S.gameId, aiId, S.claims.length, S.voteLog.length, S.ps.map(p => p.alive), S.suspicion[aiId], S.checks, S.savedTarget, ai.role === 'guard' ? S.guardHistory : null]);
   if (WP.has(key)) return WP.get(key);
   const k = S.ps.filter(p => p.role === 'wolf').length; // 狼數是板子公開的
   const nightDead = S.ps.filter(p => ['wolf', 'poison', 'both'].includes(p.deathCause));
@@ -179,13 +179,22 @@ function wolfProb(aiId) {
   combos(S.ps.map(p => p.id).filter(id => id !== aiId), k).forEach(W => {
     const w = new Set(W), bad = id => w.has(id);
     let L = Math.exp(0.35 * W.reduce((s, t) => s + S.suspicion[aiId][t], 0)); // 發言印象（含真人的指控／保人）
-    // 自己知道的事
+    // 自己知道的事（女巫與守衛改採極低係數而非硬歸零，避免狼人自刀後與騎士決鬥矛盾導致整局推理失效）
     if (ai.role === 'seer') for (const t in S.checks) if (bad(+t) !== S.checks[t]) return;
-    if (ai.role === 'witch' && Object.values(S.savedTarget).some(bad)) return;
+    if (ai.role === 'witch') Object.values(S.savedTarget).forEach(t => { if (bad(t)) L *= 0.04; });
+    if (ai.role === 'guard' && S.guardHistory) {
+      Object.entries(S.guardHistory).forEach(([d, t]) => {
+        const dayNum = +d;
+        if (t == null || t === aiId || !bad(t)) return;
+        const nightHadDeath = nightDead.some(p => p.deathDay === dayNum);
+        const witchClaimedDay = S.claims.some(c => c.role === 'witch' && c.day === dayNum);
+        if (!nightHadDeath && !witchClaimedDay) L *= 0.35;
+      });
+    }
     // 夜裡倒下的多半是被狼刀的好人（雙死那晚其中一個可能是被毒的）
     nightDead.forEach(p => {
       if (!bad(p.id)) return;
-      if (ai.role === 'witch') L *= p.deathCause === 'poison' ? 1 : 0;
+      if (ai.role === 'witch') L *= (p.deathCause === 'poison' || p.deathCause === 'both') ? 1 : 0.02;
       else L *= sameNight(p) > 1 ? 0.5 : 0.08;
     });
     // 主持人公布的事：決鬥結果、獵人身分
@@ -289,9 +298,12 @@ function start(modeOverride, prefOverride, humans) {
     suspicion: initSuspicion(n),
     pkList: [],
     hunterQueue: null,
+    lwQueue: null,
     duelUsed: false,
     guardT: null,
     lastGuard: null,
+    guardHistory: {},
+    doubleSaveDays: {},
     spokeToday: false,
     speechMode: 'none',
     sel: null,
@@ -341,7 +353,10 @@ function toGuard() {
     if (isHuman(g.id)) return;
     S.guardT = aiGuardPick(g);
     S.lastGuard = S.guardT;
-    if (S.guardT != null) say(`🎙️ 守衛 ${nm(g.id)} 守護 ${nm(S.guardT)}。`, 's', { to: [] });
+    if (S.guardT != null) {
+      S.guardHistory[S.day] = S.guardT;
+      say(`🎙️ 守衛 ${nm(g.id)} 守護 ${nm(S.guardT)}。`, 's', { to: [] });
+    }
   }
   toWolf();
 }
@@ -463,7 +478,10 @@ function dawn() {
   const saved = S.savedTarget[S.day];
   if (S.guardT != null) {
     if (S.kill === S.guardT) S.kill = null;
-    else if (saved != null && saved === S.guardT) S.kill = saved;
+    else if (saved != null && saved === S.guardT) {
+      S.kill = saved;
+      S.doubleSaveDays[S.day] = saved;
+    }
   }
   const deadIds = [...new Set([S.kill, S.poisonT].filter(x => x != null))];
   S.nightDeaths = deadIds;
@@ -486,17 +504,31 @@ function dawn() {
       deadIds.forEach(i => {
         if (!isHuman(i)) leaveLastWords(i, 'night');
       });
+      const humanDead = deadIds.filter(isHuman);
+      const w = alive().filter(p => p.role === 'wolf').length;
+      const g = alive().length - w;
+      if (humanDead.length && w > 0 && w < g) {
+        S.lwQueue = { ids: humanDead, reason: 'night', deadIds };
+        S.phase = 'lastWords';
+        S.sel = null;
+        return;
+      }
     }
 
-    // 檢查是否有獵人因狼刀出局（被毒殺不能開槍！）
-    const wolfKilledHunter = deadIds.find(i => P(i).role === 'hunter' && P(i).deathCause === 'wolf');
-    if (wolfKilledHunter != null && alive().length > 1) {
-      return triggerHunter(wolfKilledHunter, 'speak');
-    }
-    const poisonedHunter = deadIds.find(i => P(i).role === 'hunter' && P(i).deathCause === 'poison');
-    if (poisonedHunter != null && isHuman(poisonedHunter)) {
-      say('你遭到女巫毒殺，獵槍無法擊發！', 'x', { key: true, to: [poisonedHunter] });
-    }
+    return finishDawnDeaths(deadIds);
+  }
+  afterDawn();
+}
+
+function finishDawnDeaths(deadIds) {
+  // 檢查是否有獵人因狼刀出局（被毒殺不能開槍！）
+  const wolfKilledHunter = deadIds.find(i => P(i).role === 'hunter' && P(i).deathCause === 'wolf');
+  if (wolfKilledHunter != null && alive().length > 1) {
+    return triggerHunter(wolfKilledHunter, 'speak');
+  }
+  const poisonedHunter = deadIds.find(i => P(i).role === 'hunter' && P(i).deathCause === 'poison');
+  if (poisonedHunter != null && isHuman(poisonedHunter)) {
+    say('你遭到女巫毒殺，獵槍無法擊發！', 'x', { key: true, to: [poisonedHunter] });
   }
   afterDawn();
 }
@@ -639,7 +671,7 @@ function runAiSpeeches() {
           S.claims.push({ by: fw.id, role: 'seer', t: ft.id, isWolf: fakeIsWolf, day: S.day, kind: 'check' });
           const fmsg = fakeIsWolf
             ? `${nm(seer.id)} 是假預言家！我才是真預言家，昨晚就是驗了他，他是狼人！`
-            : `別聽 ${seer.name} 亂帶風向，我才是真預言家，我驗過 ${nm(ft.id)} 是好人！`;
+            : `別聽 ${nm(seer.id)} 亂帶風向，我才是真預言家，我驗過 ${nm(ft.id)} 是好人！`;
           speakLine(fw.id, fmsg, 'k', true);
           spoken.add(fw.id);
         }
@@ -795,33 +827,72 @@ function playerSpeakDefend(targetId) {
   finishPlayerSpeech();
 }
 
+// 逐句解析自由發言中的正負面立場（先判否定詞與保人詞，避免「阿明不是狼」被反向當成踩人）
+function analyzeFreeText(text) {
+  const posRe = /不是狼|不像狼|非狼|不是壞人|不覺得.{0,6}是狼|不認為.{0,6}是狼|不太像狼|別投|不要投|別踩|不懷疑|好人|金水|銀水|保|信任|真的|無辜|可信|清白/;
+  const negRe = /狼|懷疑|可疑|踩|投|假|悍跳|出他|出掉|怪|殺|騙/;
+  const clauses = text.split(/[，。！？；,\.!?\n]+/).filter(Boolean);
+  const mentioned = alive().filter(p => p.id !== ME && text.includes(p.name));
+  const sentiments = {};
+
+  mentioned.forEach(p => {
+    const seg = clauses.filter(c => c.includes(p.name)).join(' ') || text;
+    if (posRe.test(seg)) {
+      sentiments[p.id] = 'pos';
+      adjustSus(p.id, -1.5);
+    } else if (negRe.test(seg)) {
+      sentiments[p.id] = 'neg';
+      adjustSus(p.id, 1.8);
+    } else {
+      sentiments[p.id] = 'neu';
+    }
+  });
+  return { mentioned, sentiments };
+}
+
 function playerSpeakCustom(rawText) {
   const text = String(rawText || '').trim().slice(0, 120);
   if (!text) return;
   speakLine(ME, text, '', false);
 
-  // 簡易關鍵字語意分析，讓規則引擎與 AI 懷疑度都能回應你的自由發言
-  const negRe = /狼|懷疑|可疑|踩|投|假|悍跳|出他|出掉|怪|殺/;
-  const posRe = /好人|金水|銀水|保|信任|真的|無辜|別投/;
-  const isNeg = negRe.test(text);
-  const isPos = !isNeg && posRe.test(text);
-  const mentioned = alive().filter(p => p.id !== ME && text.includes(p.name));
-
-  mentioned.forEach(p => {
-    if (isNeg) adjustSus(p.id, 1.8);
-    else if (isPos) adjustSus(p.id, -1.5);
-  });
+  const { mentioned, sentiments } = analyzeFreeText(text);
 
   // 挑一位相關的存活 AI 即時回應你的發言
   const responder = mentioned.find(p => !isHuman(p.id)) || rnd(alive().filter(p => !isHuman(p.id)));
   if (responder) {
-    const fallback = mentioned.includes(responder)
-      ? (isNeg ? '你別亂潑髒水，我可是好人，大家聽我辯解！' : '謝謝你願意相信我，我也會站在好人這邊！')
-      : '我聽到你的觀點了，待會投票我會把這點算進去。';
+    const dir = sentiments[responder.id];
+    const fallback = dir === 'neg'
+      ? '你別亂潑髒水，我可是好人，大家聽我辯解！'
+      : dir === 'pos'
+        ? '謝謝你願意相信我，我也會站在好人這邊！'
+        : '我聽到你的觀點了，待會投票我會把這點算進去。';
     const intent = `剛才「${P(ME).name}」發言說：「${text}」。請以你的身分與性格簡短直接回應他的這句話，並表達你的立場。`;
     speakLine(responder.id, fallback, '', false, intent);
   }
   finishPlayerSpeech();
+}
+
+function finishLastWords() {
+  const q = S.lwQueue;
+  if (!q) return;
+  q.ids.shift();
+  if (q.ids.length) {
+    S.sel = null;
+    return;
+  }
+  S.lwQueue = null;
+  if (q.reason === 'night') finishDawnDeaths(q.deadIds || []);
+  else finishExile(q.outId);
+}
+
+function finishExile(outId) {
+  const outP = P(outId);
+  if (outP.role === 'hunter' && alive().length > 1) {
+    return triggerHunter(outId, 'night');
+  }
+  if (win()) return;
+  S.day++;
+  night();
 }
 
 function finishPlayerSpeech() {
@@ -834,6 +905,12 @@ function finishPlayerSpeech() {
 
 // ── 白天要等所有存活真人都發言／投票完，才進下一步 ──
 function waitingOn() {
+  if (S.phase === 'pkSpeak') {
+    return S.pkList.filter(id => P(id)?.alive && isHuman(id) && !S.done.includes(id));
+  }
+  if (S.phase === 'lastWords') {
+    return S.lwQueue && S.lwQueue.ids.length ? [S.lwQueue.ids[0]] : [];
+  }
   if (!['speak', 'vote', 'pk'].includes(S.phase)) return [];
   return alive()
     .filter(p => isHuman(p.id) && !S.done.includes(p.id) && !(S.phase === 'pk' && S.pkList.includes(p.id)))
@@ -843,6 +920,10 @@ function advanceDay() {
   if (waitingOn().length) return;
   if (S.phase === 'speak') {
     S.phase = 'vote';
+    S.done = [];
+    S.votes = {};
+  } else if (S.phase === 'pkSpeak') {
+    S.phase = 'pk';
     S.done = [];
     S.votes = {};
   } else if (S.phase === 'vote' || S.phase === 'pk') {
@@ -867,6 +948,9 @@ function aiTakeOver(seat) {
     const q = S.hunterQueue;
     S.hunterQueue = null;
     triggerHunter(seat, q.nextPhase);
+  } else if (ph === 'lastWords' && S.lwQueue && S.lwQueue.ids[0] === seat) {
+    leaveLastWords(seat, S.lwQueue.reason);
+    finishLastWords();
   } else advanceDay();
 }
 
@@ -930,7 +1014,6 @@ function castVote(votes, isPk = false) {
     if (!isPk) {
       // 進入平票 PK 輪！
       S.pkList = top;
-      S.phase = 'pk';
       S.sel = null;
       S.done = [];
       S.votes = {};
@@ -947,6 +1030,7 @@ function castVote(votes, isPk = false) {
           speakLine(id, `【PK 辯論】${defense}`, '', false);
         }
       });
+      S.phase = top.some(isHuman) ? 'pkSpeak' : 'pk';
       return;
     }
     say(`二次平票（${top.map(nm).join('、')} 各 ${max} 票），今日無人放逐。`, 'd', { key: true });
@@ -964,17 +1048,20 @@ function castVote(votes, isPk = false) {
   S.pkList = [];
   say(`${nm(outId)} 被投票放逐（${max} 票）。`, 'x', { key: true });
 
-  // 根據放逐結果修正 AI 懷疑（若放逐者出局，檢視其與誰對立）
-  if (!isHuman(outId)) leaveLastWords(outId, 'vote');
-
-  // 若放逐者是獵人 → 觸發獵人開槍！
-  if (outP.role === 'hunter' && alive().length > 1) {
-    return triggerHunter(outId, 'night');
+  // 遺言階段（真人被放逐且戰局未結束或身為獵人時，可親自留下遺言）
+  if (!isHuman(outId)) {
+    leaveLastWords(outId, 'vote');
+    return finishExile(outId);
   }
-
-  if (win()) return;
-  S.day++;
-  night();
+  const wLeft = alive().filter(p => p.role === 'wolf').length;
+  const gLeft = alive().length - wLeft;
+  if ((wLeft > 0 && wLeft < gLeft) || (outP.role === 'hunter' && alive().length > 1)) {
+    S.lwQueue = { ids: [outId], reason: 'vote', outId };
+    S.phase = 'lastWords';
+    S.sel = null;
+    return;
+  }
+  finishExile(outId);
 }
 
 function win() {
@@ -995,6 +1082,7 @@ function win() {
 function myTurn() {
   if (!S.ps) return false;
   if (S.phase === 'hunter') return !!S.hunterQueue && S.hunterQueue.id === ME;
+  if (S.phase === 'lastWords') return !!S.lwQueue && S.lwQueue.ids[0] === ME;
   const m = me();
   if (!m.alive) return false;
   if (['guard', 'wolf', 'seer', 'witch'].includes(S.phase)) return m.role === S.phase;
@@ -1119,9 +1207,10 @@ ${targetSelect()}
   if (S.phase === 'wolf') {
     const warnSelf = s != null && P(s).role === 'wolf' ? '（⚠️ 襲擊自己或隊友的戰術）' : '';
     const sugHint = S.wolfSuggest != null ? `隊友建議：<b>${nm(S.wolfSuggest)}</b>。` : '';
+    const multiHumanWolf = alive().filter(p => p.role === 'wolf' && isHuman(p.id)).length > 1 ? '（多位真人狼人時，任一狼人按確認即鎖定今晚目標）' : '';
     return `
       <div class="phead"><span class="badge red">🐺 狼人睜眼</span><h2>選擇今晚的獵物</h2></div>
-      <p>${sugHint}從下拉選單或點 3D 角色選擇襲擊目標。${s != null ? `<br>已選目標：<b>${sn}</b>${warnSelf}` : ''}</p>
+      <p>${sugHint}從下拉選單或點 3D 角色選擇襲擊目標。${multiHumanWolf}${s != null ? `<br>已選目標：<b>${sn}</b>${warnSelf}` : ''}</p>
 ${targetSelect()}
       <div class="btns">${btn('kill', '🩸 確認襲擊', s == null, 'primary')}</div>`;
   }
@@ -1213,6 +1302,54 @@ ${targetSelect()}
       </div>`;
   }
 
+  if (S.phase === 'pkSpeak') {
+    const roleBtn = me().role === 'seer' ? btn('pkClaim', '🔮 聲明我是預言家', false, 'good')
+      : me().role === 'witch' ? btn('pkClaim', '🧪 聲明我是女巫', false, 'good')
+      : me().role === 'hunter' ? btn('pkClaim', '🏹 聲明我是獵人', false, 'alt')
+      : me().role === 'guard' ? btn('pkClaim', '🪖 聲明我是守衛', false, 'good')
+      : me().role === 'knight' && !S.duelUsed ? btn('pkClaim', '⚔️ 聲明我是騎士', false, 'good')
+      : '';
+    return `
+      <div class="phead"><span class="badge red">⚖️ 平票 PK 辯論</span><h2>輪到你拉票自辯</h2></div>
+      <p>你與 ${S.pkList.filter(i => i !== ME).map(nm).join('、')} 平票！發表自辯演說說服大家改投另一位。</p>
+      <div class="free-chat">
+        <input id="chat-in" data-enter="pkCustom" type="text" maxlength="100" placeholder="輸入 PK 自辯內容（可提到懷疑對象）…" autocomplete="off">
+        ${btn('pkCustom', '💬 送出辯論', false, 'primary')}
+      </div>
+      <div class="btns">
+        ${roleBtn}
+        ${btn('pkDefend', '🛡️ 我是好人，請投另一位！', false, 'alt')}
+        ${btn('pkSkip', '略過辯論', false, 'alt')}
+      </div>`;
+  }
+
+  if (S.phase === 'lastWords') {
+    const unrep = me().role === 'seer'
+      ? Object.keys(S.checks).map(Number).filter(i => !S.announcedChecks[i] && P(i).alive)
+      : [];
+    const savedAlive = me().role === 'witch'
+      ? Object.values(S.savedTarget).reverse().find(id => P(id) && P(id).alive && id !== ME)
+      : null;
+    const quick = [];
+    unrep.forEach(id => {
+      quick.push(btn('lwSeer', `🔮 遺言報查驗：${nm(id)}（${S.checks[id] ? '狼' : '好'}）`, false, S.checks[id] ? 'primary' : 'good', ` data-t="${id}"`));
+    });
+    if (savedAlive != null && !S.claims.some(c => c.by === ME && c.role === 'witch' && c.t === savedAlive)) {
+      quick.push(btn('lwSilver', `🧪 遺言公開救過：${nm(savedAlive)}`, false, 'good'));
+    }
+    return `
+      <div class="phead"><span class="badge red">🕯️ 遺言階段</span><h2>留下你的最後遺言</h2></div>
+      <p>${S.lwQueue && S.lwQueue.reason === 'night' ? '你昨晚倒下了，首夜出局可以留下一段遺言提醒場上玩家。' : '你遭到放逐，離場前可以留下遺言交待線索。'}</p>
+      <div class="free-chat">
+        <input id="chat-in" data-enter="lwSpeak" type="text" maxlength="100" placeholder="輸入遺言（如：阿明很可疑，大家注意他）…" autocomplete="off">
+        ${btn('lwSpeak', '💬 留下遺言', false, 'primary')}
+      </div>
+      <div class="btns">
+        ${quick.join('')}
+        ${btn('lwSkip', '不留遺言，直接離場', false, 'alt')}
+      </div>`;
+  }
+
   if (S.phase === 'vote' || S.phase === 'pk') {
     const isPk = S.phase === 'pk';
     const pkHint = isPk ? `平票候選人：<b>${S.pkList.map(nm).join('、')}</b>。只能投給其中一人！` : '綜合發言與投票紀錄，選出你認為最像狼人的玩家。';
@@ -1229,9 +1366,25 @@ ${targetSelect()}
   if (S.phase === 'end') {
     const won = (S.winner === 'wolf') === (me().role === 'wolf');
     const r = ROLES[me().role];
+    const wolves = S.ps.filter(p => p.role === 'wolf').map(p => nm(p.id)).join('、');
+    const gods = S.ps.filter(p => p.role !== 'wolf' && p.role !== 'vil')
+      .map(p => `${ROLES[p.role].icon}${ROLES[p.role].name}：${nm(p.id)}`).join(' · ');
+    const causeText = p => {
+      if (p.deathCause === 'wolf' && S.doubleSaveDays && S.doubleSaveDays[p.deathDay] === p.id) return '同守同救';
+      return { wolf: '狼刀', poison: '女巫毒殺', both: '刀毒雙殺', vote: '投票放逐', hunter: '獵人開槍', duel: '騎士決鬥' }[p.deathCause] || '出局';
+    };
+    const fallen = S.ps.filter(p => !p.alive)
+      .sort((a, b) => (a.deathDay || 0) - (b.deathDay || 0))
+      .map(p => `<li><b>第${p.deathDay || 1}天</b> · ${nm(p.id)}（${ROLES[p.role].name}）— ${causeText(p)}</li>`)
+      .join('');
     return `
       <div class="phead"><span class="badge ${S.winner === 'wolf' ? 'red' : 'good'}">${S.winner === 'wolf' ? '🐺 狼人勝利' : '✨ 好人勝利'}</span><h2>${ME < 0 ? '本局結束' : won ? '🎉 你贏得了勝利！' : '💀 遺憾落敗'}</h2></div>
       <p>${ME < 0 ? '' : `你的身分是 <b>${r.icon} ${r.name}</b>，`}本局歷時 <b>${S.day}</b> 天。所有玩家身分已在 3D 場上公開！</p>
+      <div class="recap">
+        <div class="recap-row"><span class="recap-k">🐺 狼人</span><span>${wolves}</span></div>
+        <div class="recap-row"><span class="recap-k">✨ 神職</span><span>${gods}</span></div>
+        ${fallen ? `<ul class="recap-list">${fallen}</ul>` : ''}
+      </div>
       <div class="btns">
         ${NET.role === 'client' ? '等待房主開新局…' + btn('netLeave', '離開房間', false, 'alt') : btn('start', '🔄 同樣配置再來一局', false, 'primary') + btn('lobby', '⚙️ 更換配置／身分', false, 'alt')}
       </div>`;
@@ -1243,18 +1396,19 @@ ${targetSelect()}
 // 不是自己行動的時候：夜晚閉眼、白天等其他玩家；沒有真人要投票時，任何人都能按「看下一輪」
 function waitPanel() {
   const ph = S.phase, w = waitingOn();
-  const day = ['speak', 'vote', 'pk'].includes(ph);
+  const day = ['speak', 'vote', 'pk', 'pkSpeak', 'lastWords'].includes(ph);
   const onStage = ph === 'pk' && S.pkList.includes(ME);
   // 電腦的夜晚行動瞬間完成，顯示「預言家行動」等於告訴大家預言家是真人，所以只有主持人看得到是哪一步
   const badge = !day && ph !== 'hunter' && ME >= 0 ? '🌙 夜晚行動'
-    : { guard: '🪖 守衛行動', wolf: '🐺 狼人行動', seer: '🔮 預言家行動', witch: '🧪 女巫行動', hunter: '🏹 獵人開槍', speak: '☀️ 白天發言', vote: '☀️ 白天投票', pk: '⚖️ 平票 PK' }[ph] || '';
+    : { guard: '🪖 守衛行動', wolf: '🐺 狼人行動', seer: '🔮 預言家行動', witch: '🧪 女巫行動', hunter: '🏹 獵人開槍', speak: '☀️ 白天發言', vote: '☀️ 白天投票', pkSpeak: '⚖️ PK 辯論', pk: '⚖️ 平票 PK', lastWords: '🕯️ 遺言階段' }[ph] || '';
   const title = ME < 0 ? '主持中' : onStage ? '你在 PK 台上' : !me().alive ? '觀戰中' : day ? '等待其他玩家' : '天黑請閉眼';
   let msg = ph === 'hunter' && S.hunterQueue ? `等待獵人 <b>${nm(S.hunterQueue.id)}</b> 決定是否開槍…`
+    : ph === 'lastWords' && w.length ? `等待 <b>${nm(w[0])}</b> 發表遺言…`
     : !day ? '夜晚行動進行中，請稍候…'
     : onStage ? `PK 台上的玩家不能投票，由其他人在 <b>${S.pkList.map(nm).join('、')}</b> 之間決選。`
     : ME >= 0 && !me().alive ? '你已出局，可持續觀察場上推理與投票結果。'
     : '';
-  if (day && w.length) msg += `${msg ? '<br>' : ''}等待 <b>${w.map(nm).join('、')}</b> ${ph === 'speak' ? '發言' : '投票'}…`;
+  if (day && ph !== 'lastWords' && w.length) msg += `${msg ? '<br>' : ''}等待 <b>${w.map(nm).join('、')}</b> ${ph === 'speak' || ph === 'pkSpeak' ? '發言' : '投票'}…`;
   const canWatch = (ph === 'vote' || ph === 'pk') && !w.length;
   return `
       <div class="phead"><span class="badge ${day ? 'day' : 'night'}">${badge}</span><h2>${title}</h2></div>
@@ -1265,7 +1419,10 @@ function waitPanel() {
 // ── 操作分派：檢查是不是輪到這個座位、目標合不合法（多人連線時也擋掉過期或偽造的操作）──
 const ACT_PHASE = {
   guard: 'guard', guardSkip: 'guard', kill: 'wolf', check: 'seer', skip: 'seer', save: 'witch', poison: 'witch', pass: 'witch',
-  shoot: 'hunter', holdFire: 'hunter', vote: 'vote', abstain: 'vote', watch: 'vote', votePk: 'pk', abstainPk: 'pk', watchPk: 'pk',
+  shoot: 'hunter', holdFire: 'hunter',
+  pkDefend: 'pkSpeak', pkClaim: 'pkSpeak', pkCustom: 'pkSpeak', pkSkip: 'pkSpeak',
+  lwSpeak: 'lastWords', lwSeer: 'lastWords', lwSilver: 'lastWords', lwSkip: 'lastWords',
+  vote: 'vote', abstain: 'vote', watch: 'vote', votePk: 'pk', abstainPk: 'pk', watchPk: 'pk',
 };
 const SEL_ACTS = ['guard', 'kill', 'check', 'poison', 'shoot', 'duel', 'fakeKill', 'fakeGold', 'accuse', 'defend', 'vote', 'votePk'];
 function act(seat, a, d = {}) {
@@ -1297,6 +1454,7 @@ const ACT = {
   guard() {
     if (S.sel == null) return;
     S.guardT = S.lastGuard = S.sel;
+    S.guardHistory[S.day] = S.sel;
     say(`🪖 你今晚守護${S.sel === ME ? '自己' : ' ' + nm(S.sel)}。`, 's', { key: true, to: [ME] });
     toWolf();
   },
@@ -1374,6 +1532,70 @@ const ACT = {
   defend() { if (S.sel != null) playerSpeakDefend(S.sel); },
   customSpeak(d) { if (typeof d.text === 'string' && d.text.trim()) playerSpeakCustom(d.text); },
   toVote() { finishPlayerSpeech(); },
+  pkDefend() {
+    speakLine(ME, '【PK 辯論】我真的是好人，請大家別投錯，改投另一位！', '', false);
+    adjustSus(ME, -1.3);
+    if (!S.done.includes(ME)) S.done.push(ME);
+    advanceDay();
+  },
+  pkClaim() {
+    const r = me().role;
+    const lines = {
+      seer: '【PK 辯論】我是真預言家，把我投出去好人就沒有查驗了！',
+      witch: '【PK 辯論】我是女巫，手裡還有關鍵資訊，千萬別投我！',
+      hunter: '【PK 辯論】我是獵人，投我出局我就開槍帶人！',
+      guard: '【PK 辯論】我是守衛，投我出局晚上就沒人保護好人了！',
+      knight: '【PK 辯論】我是騎士，留著我明天還能翻牌決鬥找狼！',
+    };
+    if (lines[r]) {
+      if (r === 'hunter' && !S.claims.some(c => c.by === ME && c.role === 'hunter')) {
+        S.claims.push({ by: ME, role: 'hunter', t: ME, isWolf: false, day: S.day, kind: 'claim' });
+      }
+      speakLine(ME, lines[r], 'k', true);
+      adjustSus(ME, -2.2);
+    }
+    if (!S.done.includes(ME)) S.done.push(ME);
+    advanceDay();
+  },
+  pkCustom(d) {
+    const text = String(d.text || '').trim().slice(0, 120);
+    if (!text) return;
+    speakLine(ME, `【PK 辯論】${text}`, '', false);
+    analyzeFreeText(text);
+    adjustSus(ME, -0.9);
+    if (!S.done.includes(ME)) S.done.push(ME);
+    advanceDay();
+  },
+  pkSkip() {
+    if (!S.done.includes(ME)) S.done.push(ME);
+    advanceDay();
+  },
+  lwSpeak(d) {
+    const text = String(d.text || '').trim().slice(0, 120);
+    if (!text) return;
+    speakLine(ME, `【遺言】${text}`, 'k', true);
+    analyzeFreeText(text);
+    finishLastWords();
+  },
+  lwSeer(d) {
+    const tid = Number(d.t);
+    if (me().role === 'seer' && tid in S.checks && !S.announcedChecks[tid]) {
+      S.announcedChecks[tid] = true;
+      S.claims.push({ by: ME, role: 'seer', t: tid, isWolf: !!S.checks[tid], day: S.day, kind: 'check' });
+      speakLine(ME, `【遺言】我是預言家！我查驗過 ${nm(tid)}，他是${S.checks[tid] ? '狼人' : '好人'}，大家照著走！`, 'k', true);
+    }
+    finishLastWords();
+  },
+  lwSilver() {
+    const saved = Object.values(S.savedTarget).reverse().find(id => P(id) && P(id).alive && id !== ME);
+    if (me().role === 'witch' && saved != null) {
+      S.claims.push({ by: ME, role: 'witch', t: saved, isWolf: false, day: S.day, kind: 'silver' });
+      speakLine(ME, `【遺言】我是女巫，${nm(saved)} 是我用解藥救下來的，可以信任！`, 'k', true);
+      adjustSus(saved, -3.2);
+    }
+    finishLastWords();
+  },
+  lwSkip() { finishLastWords(); },
   vote() { castMine(S.sel); },
   abstain() { castMine(null); },
   watch() { advanceDay(); },

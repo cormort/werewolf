@@ -196,7 +196,8 @@ const LLM = {
       .replace(/^[「『"'\s]+|[」』"'\s]+$/g, '')
       .trim();
     if (speakerName) {
-      const prefixRe = new RegExp(`^(${speakerName}|我)\\s*[：:]\\s*`);
+      const safeName = String(speakerName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const prefixRe = new RegExp(`^(${safeName}|我)\\s*[：:]\\s*`);
       txt = txt.replace(prefixRe, '').trim();
     }
     if (txt.length > 68) {
@@ -246,6 +247,14 @@ const LLM = {
     const { entry, ctx, gameId } = job;
     const pid = ctx.id;
     try {
+      // 等天亮／出局旁白播完再開始串流，避免氣泡與音效蓋過旁白
+      if (typeof getTalkWaitMs === 'function') {
+        const waitMs = Math.min(getTalkWaitMs(), 6500);
+        if (waitMs > 120) {
+          await new Promise(r => setTimeout(r, waitMs));
+          if (!this.isReady() || gameId !== S.gameId) return;
+        }
+      }
       if (typeof showBubble === 'function') {
         showBubble(pid, '💭 思考發言中…', 8000);
       }
@@ -258,14 +267,19 @@ const LLM = {
       });
 
       let acc = '';
+      let lastPaint = 0;
       for await (const chunk of stream) {
         if (!this.isReady() || gameId !== S.gameId) return;
         const delta = chunk.choices?.[0]?.delta?.content || '';
         if (delta) {
           acc += delta;
-          const partial = this.sanitize(acc, ctx.name);
-          if (partial && partial.length >= 4 && typeof showBubble === 'function') {
-            showBubble(pid, txt(partial), 4200);
+          const now = performance.now();
+          if (now - lastPaint >= 90) {
+            const partial = this.sanitize(acc, ctx.name);
+            if (partial && partial.length >= 4 && typeof showBubble === 'function') {
+              showBubble(pid, txt(partial), 4200);
+              lastPaint = now;
+            }
           }
         }
       }

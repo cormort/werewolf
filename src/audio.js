@@ -9,6 +9,7 @@ const SND = {
   step: 0,
   bar: 0,
   buses: null,
+  ducked: false,
 };
 
 try {
@@ -68,11 +69,12 @@ function createNoiseBuffer(A) {
 }
 
 function audioInit() {
-  if (!SND.musicOn && !SND.sfxOn) return;
+  if (!SND.musicOn && !SND.sfxOn && !(typeof ttsOn === 'function' && ttsOn())) return;
   if (SND.ctx) {
     if (SND.ctx.state === 'suspended') SND.ctx.resume().catch(() => {});
     syncAudioGains();
     if (SND.musicOn) loadTracks();
+    if (typeof narrDecode === 'function') narrDecode();
     return;
   }
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -147,6 +149,7 @@ function audioInit() {
   SND.step = 0;
   SND.bar = 0;
   syncAudioGains();
+  if (typeof narrDecode === 'function') narrDecode();
 
   if (!SND.timer) SND.timer = setInterval(audioTick, 85);
 }
@@ -154,7 +157,7 @@ function audioInit() {
 function syncAudioGains() {
   if (!SND.ctx || !SND.buses) return;
   const t = SND.ctx.currentTime;
-  SND.buses.musicMaster.gain.setTargetAtTime(SND.musicOn ? 1 : 0, t, 0.12);
+  SND.buses.musicMaster.gain.setTargetAtTime(SND.musicOn ? (SND.ducked ? 0.4 : 1) : 0, t, 0.12);
   SND.buses.fx.gain.setTargetAtTime(SND.sfxOn ? 1 : 0, t, 0.05);
 }
 

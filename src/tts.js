@@ -14,9 +14,13 @@ Promise.all([
 function narrDecode() {
   if (!NARR.raw || !SND.ctx || NARR.decoding) return;
   NARR.decoding = true;
-  SND.ctx.decodeAudioData(NARR.raw).then(buf => { NARR.buf = buf; NARR.raw = null; }).catch(() => {});
+  SND.ctx.decodeAudioData(NARR.raw).then(buf => {
+    NARR.buf = buf;
+    NARR.raw = null;
+    removeEventListener('pointerdown', narrDecode);
+  }).catch(() => { NARR.decoding = false; });
 }
-addEventListener('pointerdown', () => narrDecode());   // audio.js 的解鎖先跑，這時 SND.ctx 已建立
+addEventListener('pointerdown', narrDecode);   // audio.js 的解鎖先跑，這時 SND.ctx 已建立
 // 旁白文字 → 句子 id；名字依 CHARS 座位編號
 function narrClips(text) {
   if (!NARR.buf) return null;
@@ -41,7 +45,10 @@ function narrClips(text) {
   return ids && ids.every(id => NARR.clips[id]) ? ids : null;
 }
 function narrPlay(ids) {
+  if (!SND.ctx) audioInit();
   const A = SND.ctx;
+  if (!A || !SND.buses) return;
+  if (A.state === 'suspended') A.resume().catch(() => {});
   let when = A.currentTime + 0.03;
   ids.forEach(id => {
     const [off, dur] = NARR.clips[id];
@@ -58,6 +65,7 @@ function narrPlay(ids) {
 
 // 念的時候把配樂壓低
 function ttsDuck(on) {
+  SND.ducked = !!on;
   if (!SND.ctx || !SND.buses || !SND.musicOn) return;
   SND.buses.musicMaster.gain.setTargetAtTime(on ? 0.4 : 1, SND.ctx.currentTime, 0.25);
 }
@@ -90,6 +98,7 @@ ttsLabel();
 if (ttsBtn) ttsBtn.onclick = () => {
   TTS.on = !TTS.on;
   try { localStorage.setItem('ww-tts', TTS.on ? 'on' : 'off'); } catch (e) {}
-  if (!TTS.on) ttsStop();
+  if (TTS.on) { audioInit(); narrDecode(); }
+  else ttsStop();
   ttsLabel();
 };
