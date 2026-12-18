@@ -247,8 +247,20 @@ function seerSpeech(by, t, isWolf, next) {
     const g = before.filter(c => !c.isWolf).map(c => nm(c.t)), k = before.filter(c => c.isWolf).map(c => nm(c.t));
     parts.push(`前面${g.length ? `金水是 ${g.join('、')}` : ''}${g.length && k.length ? '，' : ''}${k.length ? `查殺過 ${k.join('、')}` : ''}。`);
   }
-  if (rival != null && rival !== t) parts.push(rnd([`${nm(rival)} 是悍跳的狼，別被他騙了。`, `${nm(rival)} 跟我對跳，大家比比看誰的查驗合理。`]));
+  const calledMe = rival != null && S.claims.some(c => c.by === rival && c.t === by && c.isWolf);
+  if (rival != null && rival !== t) parts.push(calledMe
+    ? rnd([`${nm(rival)} 查殺我？真預言家不可能驗出我是狼，他就是悍跳的。`, `${nm(rival)} 直接查殺我，擺明是狼隊派出來搶身分的。`])
+    : rnd([`${nm(rival)} 是悍跳的狼，別被他騙了。`, `${nm(rival)} 跟我對跳，大家比比看誰的查驗合理。`]));
+  if (calledMe && !isWolf) next = rival; // 被對跳的人查殺，今天就推他
   parts.push(isWolf ? rnd(['今天全票出他，別分票！', '好人集中票，今天就出他。']) : next != null ? `今天我建議出 ${nm(next)}。` : '今天大家自己判斷，別亂分票。');
+  // 預告今晚驗誰（警徽流）：真預言家晚上照著驗，悍跳的隔天照著報，前後才對得上
+  const pool = alive().filter(p => p.id !== by && p.id !== t && p.id !== next && !(P(by).role === 'seer' && p.id in S.checks)
+    && !S.claims.some(c => (c.by === by && c.t === p.id) || (c.by === p.id && c.role === 'seer')));
+  const plan = pool.length && Math.random() < 0.4 ? (P(by).role === 'wolf' ? wolfPick(pool) : topSuspectFor(by, pool)) : null;
+  if (plan) {
+    S.seerPlan[by] = plan.id;
+    parts.push(rnd([`今晚我會驗 ${nm(plan.id)}，要是我倒了，大家先盯他。`, `我的驗人順序：今晚驗 ${nm(plan.id)}，他的發言我看不透。`]));
+  }
   return parts.join('');
 }
 
@@ -336,6 +348,7 @@ function start(modeOverride, prefOverride, humans) {
     guardT: null,
     lastGuard: null,
     guardHistory: {},
+    seerPlan: {},
     doubleSaveDays: {},
     spokeToday: false,
     speechMode: 'none',
@@ -467,7 +480,9 @@ function toSeer() {
     const pool = alive().filter(p => p.id !== seer.id && !(p.id in S.checks));
     if (pool.length) {
       // AI 預言家優先查驗還沒被驗過、懷疑度最高的人
-      const pick = topSuspectFor(seer.id, pool) || rnd(pool);
+      const planned = pool.find(p => p.id === S.seerPlan[seer.id]);
+      const pick = planned || topSuspectFor(seer.id, pool) || rnd(pool);
+      delete S.seerPlan[seer.id];
       S.checks[pick.id] = pick.role === 'wolf';
       say(`🎙️ 預言家 ${nm(seer.id)} 查驗 ${nm(pick.id)}：${pick.role === 'wolf' ? '狼人' : '好人'}。`, 's', { to: [] });
     }
@@ -760,7 +775,10 @@ function runAiSpeeches() {
     const sus = g => voters.reduce((s, a) => s + (a.id === g.id ? 0 : getAiSus(a.id, g.id)), 0);
     const rival = S.claims.find(c => c.role === 'seer' && c.by !== fake.id && P(c.by).alive && !told.has(c.by));
     let t = null, isWolf = false;
+    const planned = pool.find(p => p.id === S.seerPlan[fake.id]);
+    delete S.seerPlan[fake.id];
     if (rival && Math.random() < 0.6) { t = P(rival.by); isWolf = true; } // 查殺對跳的預言家
+    else if (planned) t = planned; // 昨天預告要驗的人，今天照著報（發金水）
     else if (mates.length && Math.random() < 0.15) t = rnd(mates); // 偶爾給隊友發金水保他
     else if (goods.length) t = goods.reduce((b, g) => (sus(g) > sus(b) ? g : b)); // 給大家最懷疑的好人發金水，看起來像在幫好人澄清
     if (t) {
