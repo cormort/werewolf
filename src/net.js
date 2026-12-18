@@ -45,8 +45,8 @@ async function netHost() {
     NET.code = genCode();
     const peer = new Peer(ROOM_PREFIX + NET.code);
     NET.peer = peer;
-    peer.on('open', () => {
-      Object.assign(NET, { busy: false, role: 'host' });
+    peer.on('open', () => { // 斷線重連成功也會再觸發一次，順便清掉錯誤訊息
+      Object.assign(NET, { busy: false, role: 'host', err: '' });
       ME = NET.modOnly ? -1 : 0;
       render();
     });
