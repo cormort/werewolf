@@ -1082,8 +1082,21 @@ function runAiSpeeches() {
   // 2. 存活 AI 女巫報銀水（若救過的人還活著且尚未公布，或被踩）
   const witch = S.ps.find(p => p.role === 'witch');
   if (witch && witch.alive && !isHuman(witch.id) && !spoken.has(witch.id)) {
+    // 救過的人今天被跳預言家的查殺：直接跳女巫保人、反打查殺的人
+    const savedDay = Object.keys(S.savedTarget).find(d => {
+      const t = S.savedTarget[d];
+      return t !== witch.id && P(t).alive && S.claims.some(c => c.role === 'seer' && c.t === t && c.isWolf && c.day === S.day && P(c.by).alive);
+    });
+    if (savedDay != null) {
+      const t = S.savedTarget[savedDay], caller = S.claims.find(c => c.role === 'seer' && c.t === t && c.isWolf && c.day === S.day).by;
+      S.claims.push({ by: witch.id, role: 'witch', t, isWolf: false, day: S.day, kind: 'silver' });
+      speakLine(witch.id, `${nm(caller)} 查殺 ${nm(t)}？我是女巫，第 ${savedDay} 晚狼刀的就是 ${nm(t)}，是我救的。狼不會刀自己人，${nm(caller)} 查殺銀水，他就是悍跳的狼！`, 'k', true);
+      spoken.add(witch.id);
+      adjustSus(t, -2.6);
+      adjustSus(caller, 1.2);
+    }
     const savedId = S.savedTarget[S.day];
-    if (savedId != null && P(savedId).alive && savedId !== witch.id && Math.random() < 0.55) {
+    if (!spoken.has(witch.id) && savedId != null && P(savedId).alive && savedId !== witch.id && Math.random() < 0.55) {
       S.claims.push({ by: witch.id, role: 'witch', t: savedId, isWolf: false, day: S.day, kind: 'silver' });
       speakLine(witch.id, rnd([
         `我是女巫。昨晚狼刀的是 ${nm(savedId)}，我用解藥救了他，所以他是銀水，狼不會刀自己人。`,
@@ -1097,6 +1110,16 @@ function runAiSpeeches() {
       S.claims.push({ by: witch.id, role: 'witch', t: poisoned.id, isWolf: true, day: S.day, kind: 'poison' });
       speakLine(witch.id, `我是女巫，昨晚 ${nm(poisoned.id)} 是我毒的——${reasonFor(poisoned.id, witch.id)}，我判斷他是狼。我的毒已經用掉了。`, 'k', true);
       spoken.add(witch.id);
+    }
+    // 兩瓶藥都用完、還沒跳過：身上沒東西可藏了，把夜裡的資訊一次交代清楚
+    if (!spoken.has(witch.id) && !S.pot.save && !S.pot.poison && !S.claims.some(c => c.by === witch.id && c.role === 'witch') && Math.random() < 0.5) {
+      const sd = Object.keys(S.savedTarget).find(d => S.savedTarget[d] !== witch.id);
+      const pz = S.ps.find(p => ['poison', 'both'].includes(p.deathCause));
+      if (sd != null) S.claims.push({ by: witch.id, role: 'witch', t: S.savedTarget[sd], isWolf: false, day: S.day, kind: 'silver' });
+      else S.claims.push({ by: witch.id, role: 'witch', t: witch.id, isWolf: false, day: S.day, kind: 'claim' });
+      speakLine(witch.id, `女巫兩瓶藥都用完了，跳出來交代資訊：${sd != null ? `第 ${sd} 晚救了 ${nm(S.savedTarget[sd])}，他是銀水；` : ''}${pz ? `第 ${pz.deathDay} 晚毒了 ${nm(pz.id)}。` : ''}我沒有藥了，接下來靠大家的票。`, 'k', true);
+      spoken.add(witch.id);
+      if (sd != null) adjustSus(S.savedTarget[sd], -2);
     }
   }
 
@@ -1180,6 +1203,13 @@ function runAiSpeeches() {
         `昨天 ${votedMe} 票投我？投我可以，但我走的時候不會一個人走。${top ? `我第一個要算帳的就是 ${nm(top.id)}。` : ''}`,
         `要推我的想清楚，我這張牌出局對狼比較虧。${top ? `真要找狼，先看看 ${nm(top.id)}。` : ''}`,
       ]));
+      adjustSus(p.id, -0.8);
+      return;
+    }
+    // 女巫還有毒、昨天被推票：暗示手上有東西（不直接跳）
+    if (p.role === 'witch' && S.pot.poison && votedMe >= 2 && Math.random() < 0.5) {
+      const top = topSuspectFor(p.id, alive());
+      speakLine(p.id, `先別急著推我，我手上還有東西。${top ? `${nm(top.id)} 一直帶節奏，我今晚會好好想想要不要處理他。` : ''}`);
       adjustSus(p.id, -0.8);
       return;
     }
