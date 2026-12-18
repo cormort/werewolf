@@ -639,6 +639,7 @@ function start(modeOverride, prefOverride, humans) {
     lastGuard: null,
     guardHistory: {},
     seerPlan: {},
+    hook: {},
     doubleSaveDays: {},
     spokeToday: false,
     speechMode: 'none',
@@ -752,6 +753,15 @@ function wolfPick(candidates) {
   const voters = alive().filter(a => good(a) && !isHuman(a.id));
   const pull = g => voters.reduce((s, a) => s + (a.id === g.id ? 0 : getAiSus(a.id, g.id)), 0) + threat(g.id) / 2;
   return goodCands.reduce((b, g) => (pull(g) > pull(b) ? g : b));
+}
+
+// 保不住的隊友：多數好人 AI 最懷疑的就是他（今天怎樣都會被票出去）。狼人這時會倒鉤踩他、投他，換取好人信任
+function doomedMate(exclude, cands = alive()) {
+  const voters = alive().filter(a => good(a) && !isHuman(a.id));
+  if (!voters.length) return null;
+  const top = v => alive().filter(x => x.id !== v.id).reduce((b, x) => (getAiSus(v.id, x.id) > getAiSus(v.id, b.id) ? x : b), alive().find(x => x.id !== v.id)).id;
+  const tops = voters.map(top);
+  return cands.find(w => w.role === 'wolf' && w.id !== exclude && w.alive && tops.filter(t => t === w.id).length * 2 > voters.length) || null;
 }
 
 function pickWolfTarget(excludePlayer) {
@@ -1187,6 +1197,17 @@ function runAiSpeeches() {
       adjustSus(called.by, 0.6);
       return;
     }
+    // 狼人倒鉤：隊友已經保不住，乾脆跟著好人一起踩他，賺一個好人身分
+    const doomed = wolf && doomedMate(p.id);
+    if (doomed && Math.random() < 0.3) {
+      S.hook[p.id] = { day: S.day, t: doomed.id };
+      speakLine(p.id, rnd([
+        `${nm(doomed.id)} 我也覺得是狼，${reasonFor(doomed.id, p.id)}，今天我跟票出他。`,
+        `說真的，大家講的我都同意，${nm(doomed.id)} 怎麼看都不像好人，這輪我投他。`,
+        `${nm(doomed.id)} 今天該走了。${reasonFor(doomed.id, p.id)}，我不想再浪費一天。`,
+      ]));
+      return;
+    }
     // 騎士還沒決鬥、昨天被好幾個人投：放話「再推我就翻牌」（不直接跳身分）
     const lastV = S.voteLog[S.voteLog.length - 1];
     const votedMe = lastV ? Object.values(lastV.voters).filter(t => t === p.id).length : 0;
@@ -1506,7 +1527,9 @@ function castVote(votes, isPk = false) {
     if (isHuman(p.id)) {
       t = (votes || {})[p.id] ?? null;
     } else if (p.role === 'wolf') {
-      t = wolfGoal;
+      const d = doomedMate(p.id, candidates);
+      const hooked = S.hook[p.id] && S.hook[p.id].day === S.day && S.hook[p.id].t;
+      t = d && hooked === d.id ? d.id : wolfGoal; // 說了倒鉤才投隊友（全員倒鉤時好人勝率掉到 36%，太強）
     } else {
       const pool = candidates.filter(c => c.id !== p.id);
       const pick = topSuspectFor(p.id, pool);
