@@ -875,6 +875,27 @@ function runAiSpeeches() {
       adjustSus(p.id, -0.8);
       return;
     }
+    // 村民（和裝民的狼）被推票：自報平民，叫大家別浪費票
+    const asVil = p.role === 'vil' || wolf;
+    if (asVil && votedMe >= 2 && Math.random() < 0.5) {
+      const t = wolf ? wolfPick(alive().filter(x => x.id !== p.id)) : topSuspectFor(p.id, alive());
+      speakLine(p.id, rnd([
+        `昨天 ${votedMe} 票打我身上？我是平民，沒技能也沒什麼好藏的，出我只是浪費一輪。${t ? `${nm(t.id)} 比我可疑多了。` : ''}`,
+        `我底牌就是民，你們要出我我也擋不住，但出完就會發現投錯了。${t ? `我建議看 ${nm(t.id)}——${reasonFor(t.id, p.id)}。` : ''}`,
+      ]));
+      return;
+    }
+    // 盤昨晚的刀口：被刀的人昨天在踩誰，那個人就要解釋（狼人只拿好人來帶）
+    const victim = S.ps.find(x => x.deathCause === 'wolf' && x.deathDay === S.day);
+    const lastVote = victim && S.voteLog.length && S.voteLog[S.voteLog.length - 1].voters[victim.id];
+    if (asVil && lastVote != null && lastVote !== p.id && P(lastVote).alive && (!wolf || good(P(lastVote))) && Math.random() < 0.35) {
+      speakLine(p.id, rnd([
+        `昨晚倒的是 ${nm(victim.id)}，他昨天投的是 ${nm(lastVote)}。狼刀他，會不會是怕他繼續踩 ${nm(lastVote)}？${nm(lastVote)} 要好好解釋。`,
+        `我在想狼為什麼刀 ${nm(victim.id)}——他前一天一直在針對 ${nm(lastVote)}。這條線我會跟。`,
+      ]));
+      if (!wolf) adjustSus(lastVote, 0.3);
+      return;
+    }
     // 拿到金水：表態站在發金水的人這邊
     const gold = S.claims.find(c => c.role === 'seer' && c.t === p.id && !c.isWolf && c.day === S.day && P(c.by).alive);
     // 對跳時好人只在自己也信發金水的人時才站他，不然直說金水不代表站邊
@@ -920,6 +941,7 @@ function runAiSpeeches() {
         `${why}，所以我覺得 ${nm(t.id)} 很可疑。`,
         `大家注意 ${nm(t.id)}——${why}。`,
       ] : [
+        ...(asVil ? [`我這邊是平民視角，沒有夜裡的資訊，只能從發言判斷：${nm(t.id)} ${why.replace(/^他/, '')}，我先投他。`] : []),
         `資訊還不多，硬要選的話我會投 ${nm(t.id)}，${why}。`,
         `我還沒很確定，目前比較在意 ${nm(t.id)}，${why}，有不同看法可以說服我。`,
         `${nm(t.id)} 我先打個問號，${why}，再聽聽其他人怎麼說。`,
