@@ -1147,6 +1147,23 @@ function runAiSpeeches() {
     adjustSus(gT, -1.5);
   }
 
+  // 2.45 守的人還是倒了：不是被毒就是同守同救奶穿，出來問女巫（只有守衛自己知道守了誰）
+  const gDead = gT != null && gT !== guard.id && P(gT).deathDay === S.day && ['wolf', 'poison', 'both'].includes(P(gT).deathCause);
+  if (gDead && guard.alive && !isHuman(guard.id) && !spoken.has(guard.id) && Math.random() < 0.5) {
+    S.claims.push({ by: guard.id, role: 'guard', t: gT, isWolf: false, day: S.day, kind: 'claim' });
+    speakLine(guard.id, rnd([
+      `我是守衛，昨晚守的就是 ${nm(gT)}，結果他還是倒了。不是被毒，就是女巫也救了他、同守同救奶穿了。女巫可以出來說一下嗎？`,
+      `守衛跳一下：${nm(gT)} 是我昨晚守的人，守衛擋得住刀擋不住毒。他倒了要嘛是被毒，要嘛是同守同救——女巫，你昨晚有沒有用藥？`,
+    ]), 'k', true);
+    spoken.add(guard.id);
+    const w = S.ps.find(p => p.role === 'witch');
+    if (w && w.alive && !isHuman(w.id) && S.savedTarget[S.day] === gT) { // 女巫回應：是同守同救
+      S.claims.push({ by: w.id, role: 'witch', t: gT, isWolf: false, day: S.day, kind: 'silver' });
+      speakLine(w.id, `我是女巫，昨晚狼刀的就是 ${nm(gT)}，我也救了他……結果同守同救奶穿了。${nm(gT)} 是好人，我的解藥用掉了。`, 'k', true);
+      spoken.add(w.id);
+    }
+  }
+
   // 2.5 AI 騎士：留到殘局（≤6 人）才決鬥。前期查殺反正會被票出，決鬥只會跳過投票、少一天票型資訊（實測勝率更低）
   const knight = S.ps.find(p => p.role === 'knight');
   const liar = knight && S.claims.find(c => c.role === 'seer' && c.t === knight.id && c.isWolf && c.day === S.day && P(c.by).alive);
@@ -1231,6 +1248,16 @@ function runAiSpeeches() {
     if (p.role === 'witch' && S.pot.poison && votedMe >= 2 && Math.random() < 0.5) {
       const top = topSuspectFor(p.id, alive());
       speakLine(p.id, `先別急著推我，我手上還有東西。${top ? `${nm(top.id)} 一直帶節奏，我今晚會好好想想要不要處理他。` : ''}`);
+      adjustSus(p.id, -0.8);
+      return;
+    }
+    // 守衛昨天被推票：暗示自己晚上有在做事（不直接跳）
+    if (p.role === 'guard' && votedMe >= 2 && Math.random() < 0.5) {
+      const top = topSuspectFor(p.id, alive());
+      speakLine(p.id, rnd([
+        `昨天 ${votedMe} 票投我？我晚上是有在做事的，出我等於拆掉好人的盾。${top ? `要找狼先看 ${nm(top.id)}。` : ''}`,
+        `我不方便講太多，但我出局對好人很虧，晚上會少一層保護。${top ? `${nm(top.id)} 比我更值得投。` : ''}`,
+      ]));
       adjustSus(p.id, -0.8);
       return;
     }
