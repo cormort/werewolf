@@ -491,6 +491,7 @@ function wolfProb(aiId) {
     S.claims.forEach(c => {
       if (c.kind === 'duel') { if (bad(c.by) || bad(c.t) !== c.isWolf) L = 0; }
       else if (c.role === 'hunter') { if (bad(c.by)) L *= c.kind === 'shot' ? 0 : 0.2; }
+      else if (c.role === 'guard') { if (ai.role === 'guard' ? c.by !== aiId && !bad(c.by) : bad(c.by)) L *= ai.role === 'guard' ? 0.03 : 0.3; }
       else if (c.role === 'witch') {
         if (ai.role === 'witch' && c.by !== aiId) { if (!bad(c.by)) L *= 0.03; }
         else if (bad(c.by)) L *= 0.15; else if (c.kind === 'silver' && bad(c.t)) L *= 0.02;
@@ -723,6 +724,7 @@ function threat(id) {
   const faking = S.claims.some(c => c.role === 'seer' && P(c.by).role === 'wolf' && P(c.by).alive);
   if (S.claims.some(c => c.role === 'seer' && mine(c))) t += faking ? -2 : 6;
   if (S.claims.some(c => c.role === 'witch' && mine(c))) t += 4;
+  if (S.claims.some(c => c.role === 'guard' && mine(c))) t += 3;
   if (S.claims.some(c => c.role === 'seer' && c.t === id && !c.isWolf && good(P(c.by)))) t += 2;
   if (P(id).role === 'knight' && S.claims.some(c => c.role === 'knight' && c.by === id)) t += 1;
   S.voteLog.forEach(v => { if (v.voters[id] != null && P(v.voters[id]).role === 'wolf') t += 1.5; });
@@ -944,6 +946,14 @@ function leaveLastWords(id, reason) {
       return;
     }
   }
+  if (p.role === 'guard') {
+    const g = S.guardHistory[S.day], seerC = S.claims.find(c => c.role === 'seer' && P(c.by).alive && getAiSus(id, c.by) < 3);
+    const top = !seerC && topSuspectFor(id, alive());
+    S.claims.push({ by: id, role: 'guard', t: id, isWolf: false, day: S.day, kind: 'claim' });
+    if (top) adjustSus(top.id, 1.2);
+    speakLine(id, `【遺言】我是守衛，${g != null && g !== id && P(g).alive ? `昨晚守的是 ${nm(g)}，` : ''}我走了晚上就沒人守了。${seerC ? `${nm(seerC.by)} 是我信的預言家，好人跟著他走。` : top ? `我最懷疑 ${nm(top.id)}，大家盯緊他。` : '好人要更小心夜裡的刀。'}`, 'k', true);
+    return;
+  }
   if (p.role === 'wolf' && S.claims.some(c => c.role === 'seer' && c.by === id)) {
     const real = S.claims.find(c => c.role === 'seer' && c.by !== id && P(c.by).alive);
     speakLine(id, real ? `【遺言】我才是真預言家！${nm(real.by)} 是悍跳的狼，好人千萬別跟錯！` : '【遺言】我是預言家，我報的查驗都是真的，大家照著走！', 'k', true);
@@ -1050,6 +1060,20 @@ function runAiSpeeches() {
     }
   }
 
+  // 2.4 AI 守衛：平安夜又剛好守了跳預言家的人，偶爾出來認領（會暴露自己，所以不常跳）
+  const guard = S.ps.find(p => p.role === 'guard');
+  const gT = guard && S.guardHistory[S.day];
+  if (guard && guard.alive && !isHuman(guard.id) && !spoken.has(guard.id) && !S.nightDeaths.length && gT != null && gT !== guard.id && P(gT).alive
+    && S.claims.some(c => c.role === 'seer' && c.by === gT) && !S.claims.some(c => c.role === 'witch' && c.day === S.day) && Math.random() < 0.3) {
+    S.claims.push({ by: guard.id, role: 'guard', t: gT, isWolf: false, day: S.day, kind: 'claim' });
+    speakLine(guard.id, rnd([
+      `我是守衛，昨晚守的就是 ${nm(gT)}。平安夜女巫又沒跳，多半是我守中了——狼想刀的就是他，${nm(gT)} 這個預言家我信。`,
+      `守衛跳一下：昨晚我守 ${nm(gT)}，結果平安夜。狼第一個想刀的就是他，他是真預言家的機會很大。今晚我不能連守，${nm(gT)} 自己小心。`,
+    ]), 'k', true);
+    spoken.add(guard.id);
+    adjustSus(gT, -1.5);
+  }
+
   // 2.5 AI 騎士：留到殘局（≤6 人）才決鬥。前期查殺反正會被票出，決鬥只會跳過投票、少一天票型資訊（實測勝率更低）
   const knight = S.ps.find(p => p.role === 'knight');
   const liar = knight && S.claims.find(c => c.role === 'seer' && c.t === knight.id && c.isWolf && c.day === S.day && P(c.by).alive);
@@ -1077,12 +1101,15 @@ function runAiSpeeches() {
     const wolf = p.role === 'wolf';
     // 被查殺：喊冤、反咬對方是悍跳（好人說的是真心話，狼人照樣喊冤）
     const called = S.claims.find(c => c.role === 'seer' && c.t === p.id && c.isWolf && c.day === S.day && c.by !== p.id && P(c.by).alive);
-    if (called && ['witch', 'hunter'].includes(p.role)) {
+    if (called && ['witch', 'hunter', 'guard'].includes(p.role)) {
+      const gLast = p.role === 'guard' && S.guardHistory[S.day];
       const silver = p.role === 'witch' && Object.values(S.savedTarget).find(i => P(i).alive && i !== p.id);
       S.claims.push({ by: p.id, role: p.role, t: p.id, isWolf: false, day: S.day, kind: 'claim' });
       speakLine(p.id, p.role === 'witch'
         ? `${nm(called.by)} 查殺我？我是女巫！${silver != null ? `${nm(silver)} 就是我救的。` : ''}查殺神職的一定是悍跳，今天出 ${nm(called.by)}。`
-        : `我是獵人，${nm(called.by)} 敢查殺我就是狼。要投我也行，我出局一定帶走他。`, 'k', true);
+        : p.role === 'guard'
+          ? `${nm(called.by)} 查殺我？我是守衛！${gLast != null && gLast !== p.id ? `昨晚我守的是 ${nm(gLast)}。` : ''}把守衛說成狼，他一定是悍跳，投我出去晚上就沒人保護大家了。今天出 ${nm(called.by)}。`
+          : `我是獵人，${nm(called.by)} 敢查殺我就是狼。要投我也行，我出局一定帶走他。`, 'k', true);
       adjustSus(called.by, 1.2);
       return;
     }
