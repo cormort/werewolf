@@ -752,10 +752,38 @@ function runAiSpeeches() {
 
   // 3. 其他存活 AI 發言（2~3 位）：狼人和好人用同一套說法，不會因為台詞露餡
   const claimants = [...new Set(S.claims.filter(c => c.role === 'seer').map(c => c.by))].filter(id => P(id).alive);
-  const others = shuffle(alive().filter(p => !isHuman(p.id) && !spoken.has(p.id))).slice(0, 3);
+  // 今天被查殺的人一定會站出來回應，其餘隨機
+  const calledToday = id => S.claims.some(c => c.role === 'seer' && c.t === id && c.isWolf && c.day === S.day && c.by !== id);
+  const others = shuffle(alive().filter(p => !isHuman(p.id) && !spoken.has(p.id)))
+    .sort((a, b) => calledToday(b.id) - calledToday(a.id)).slice(0, 3);
   others.forEach(p => {
     spoken.add(p.id);
     const wolf = p.role === 'wolf';
+    // 被查殺：喊冤、反咬對方是悍跳（好人說的是真心話，狼人照樣喊冤）
+    const called = S.claims.find(c => c.role === 'seer' && c.t === p.id && c.isWolf && c.day === S.day && c.by !== p.id && P(c.by).alive);
+    if (called) {
+      speakLine(p.id, rnd([
+        `${nm(called.by)} 查殺我？我自己是好人，我最清楚——他一定是悍跳的狼！今天請投 ${nm(called.by)}。`,
+        `我是好人！${nm(called.by)} 拿我開刀，說明他根本不是預言家。大家別被他帶走。`,
+        `${nm(called.by)} 你驗錯人了吧？我底牌乾淨，敢查殺我的就是狼，我今天一定投你。`,
+      ]), 'k');
+      adjustSus(called.by, 0.6);
+      return;
+    }
+    // 拿到金水：表態站在發金水的人這邊
+    const gold = S.claims.find(c => c.role === 'seer' && c.t === p.id && !c.isWolf && c.day === S.day && P(c.by).alive);
+    // 對跳時好人只在自己也信發金水的人時才站他，不然直說金水不代表站邊
+    const rival = gold && claimants.find(id => id !== gold.by);
+    if (gold && rival != null && !wolf && getAiSus(p.id, gold.by) > getAiSus(p.id, rival)) {
+      speakLine(p.id, `${nm(gold.by)} 給我金水，但我是好人不代表他就是真預言家。兩邊比起來我還是比較信 ${nm(rival)}。`);
+      adjustSus(gold.by, 0.6);
+      return;
+    }
+    if (gold && Math.random() < 0.6) {
+      const t = wolf ? wolfPick(alive().filter(x => x.id !== p.id && x.id !== gold.by)) : topSuspectFor(p.id, alive().filter(x => x.id !== gold.by));
+      speakLine(p.id, `我是 ${nm(gold.by)} 發的金水，謝謝信任。${t ? `我跟著 ${nm(gold.by)} 走，今天我比較想出 ${nm(t.id)}。` : ''}`);
+      return;
+    }
     // 對跳時表態站邊：好人站比較可信的；狼人多半挺悍跳的隊友，有時倒鉤去挺真預言家騙信任
     if (claimants.length > 1 && !claimants.includes(p.id) && Math.random() < 0.5) {
       const mate = claimants.find(id => P(id).role === 'wolf');
@@ -773,16 +801,25 @@ function runAiSpeeches() {
         return;
       }
     }
-    const t = wolf ? (Math.random() < 0.6 ? wolfPick(alive().filter(x => x.id !== p.id)) : null) : topSuspectFor(p.id, alive());
-    if (t != null && (wolf || getAiSus(p.id, t.id) > 4.5)) {
+    // 依把握程度說話：很有把握就直接點名；半信半疑就說「傾向」；沒頭緒就講性格台詞（狼人隨機挑一種語氣裝得一樣）
+    const t = wolf ? (Math.random() < 0.75 ? wolfPick(alive().filter(x => x.id !== p.id)) : null) : topSuspectFor(p.id, alive());
+    const sure = t == null ? 0 : wolf ? rnd([8, 6, 3.5]) : getAiSus(p.id, t.id);
+    if (t != null && sure > 3) {
       const why = reasonFor(t.id);
-      speakLine(p.id, rnd([
+      speakLine(p.id, rnd(sure >= 7.5 ? [
+        `我很確定 ${nm(t.id)} 是狼，${why}，這輪我投他。`,
+        `${why}——${nm(t.id)} 我幾乎可以確定了，大家集中票。`,
+        `不用再猶豫了，今天出 ${nm(t.id)}，${why}。`,
+      ] : sure >= 5 ? [
         `我最懷疑 ${nm(t.id)}，${why}，這輪我投他。`,
         `${why}，所以我覺得 ${nm(t.id)} 很可疑。`,
         `大家注意 ${nm(t.id)}——${why}。`,
-        `我想先出 ${nm(t.id)}，${why}。`,
+      ] : [
+        `資訊還不多，硬要選的話我會投 ${nm(t.id)}，${why}。`,
+        `我還沒很確定，目前比較在意 ${nm(t.id)}，${why}，有不同看法可以說服我。`,
+        `${nm(t.id)} 我先打個問號，${why}，再聽聽其他人怎麼說。`,
       ]));
-      adjustSus(t.id, 0.6);
+      adjustSus(t.id, sure >= 5 ? 0.6 : 0.3);
       return;
     }
     const pool = TRAIT_LINES[p.trait] || TRAIT_LINES.calm;
