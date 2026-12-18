@@ -235,6 +235,22 @@ function getAiSus(aiId, targetId) {
   return 10 * wolfProb(aiId)[targetId];
 }
 
+// 從公開資訊幫「懷疑某人」找一個說得出口的理由
+function reasonFor(id) {
+  const r = [];
+  S.claims.filter(c => c.role === 'seer' && c.t === id && c.isWolf && c.by !== id).forEach(c => r.push(`他被 ${nm(c.by)} 查殺`));
+  if (S.claims.some(c => c.role === 'seer' && c.by === id) && S.claims.some(c => c.role === 'seer' && c.by !== id)) r.push('他跳預言家的時機太巧');
+  S.voteLog.forEach(v => {
+    const t = v.voters[id];
+    if (t == null) return;
+    if (['wolf', 'poison', 'both'].includes(P(t).deathCause)) r.push(`他第 ${v.day} 天投了 ${nm(t)}，結果 ${nm(t)} 晚上就倒了`);
+    if (S.claims.some(c => (c.role === 'seer' && !c.isWolf && c.t === t) || (c.role === 'witch' && c.t === t))) r.push(`他把票投給被保的 ${nm(t)}`);
+    const tally = Object.values(v.voters).filter(x => x === t).length;
+    if (tally === 1) r.push(`他第 ${v.day} 天一個人把票投給 ${nm(t)}，像在分票`);
+  });
+  return r.length ? rnd(r) : rnd(['他的發言一直在跟風，沒有自己的判斷', '他講話一直在打太極，不敢站邊', '他前面的發言和投票對不起來', '他太安靜了，像在躲']);
+}
+
 function topSuspectFor(aiId, candidates) {
   const list = candidates.filter(p => p.id !== aiId && p.alive);
   if (!list.length) return null;
@@ -406,6 +422,15 @@ function threat(id) {
   S.voteLog.forEach(v => { if (v.voters[id] != null && P(v.voters[id]).role === 'wolf') t += 1.5; });
   if (S.claims.some(c => c.role === 'hunter' && c.by === id)) t -= 8; // 刀亮牌獵人會被帶走一隻狼
   return t;
+}
+
+// 狼人白天的目標：跟著好人最懷疑的那位好人衝票（票型像在跟風）；差不多時挑威脅大的
+function wolfPick(candidates) {
+  const goodCands = candidates.filter(good);
+  if (!goodCands.length) return candidates[0] || null;
+  const voters = alive().filter(a => good(a) && !isHuman(a.id));
+  const pull = g => voters.reduce((s, a) => s + (a.id === g.id ? 0 : getAiSus(a.id, g.id)), 0) + threat(g.id) / 2;
+  return goodCands.reduce((b, g) => (pull(g) > pull(b) ? g : b));
 }
 
 function pickWolfTarget(excludePlayer) {
@@ -621,8 +646,9 @@ function leaveLastWords(id, reason) {
   if (p.role === 'wolf') {
     const goods = alive().filter(good);
     if (goods.length) {
-      const scapegoat = rnd(goods);
-      speakLine(id, `【遺言】我真是好人啊…我看 ${nm(scapegoat.id)} 才最像狼，小心他！`, '', false);
+      const scapegoat = wolfPick(goods); // 跟好人用同一句遺言，把大家的懷疑引到最像狼的好人身上
+      speakLine(id, `【遺言】我是好人，如果我出局了，請大家重點盯緊 ${nm(scapegoat.id)}！`, '', false);
+      adjustSus(scapegoat.id, 1.2);
       return;
     }
   }
@@ -724,36 +750,40 @@ function runAiSpeeches() {
     }
   }
 
-  // 3. 其他存活 AI 村民/狼人發表有根據的發言（2~3 位）
+  // 3. 其他存活 AI 發言（2~3 位）：狼人和好人用同一套說法，不會因為台詞露餡
+  const claimants = [...new Set(S.claims.filter(c => c.role === 'seer').map(c => c.by))].filter(id => P(id).alive);
   const others = shuffle(alive().filter(p => !isHuman(p.id) && !spoken.has(p.id))).slice(0, 3);
   others.forEach(p => {
     spoken.add(p.id);
-    if (p.role === 'wolf') {
-      const seerClaim = S.claims.find(c => c.role === 'seer' && P(c.by).alive && good(P(c.by)));
-      if (seerClaim && Math.random() < 0.65) {
-        speakLine(p.id, `我覺得 ${nm(seerClaim.by)} 的預言家發言有點假，大家別盲從。`);
-        adjustSus(seerClaim.by, 1.0);
+    const wolf = p.role === 'wolf';
+    // 對跳時表態站邊：好人站比較可信的；狼人多半挺悍跳的隊友，有時倒鉤去挺真預言家騙信任
+    if (claimants.length > 1 && !claimants.includes(p.id) && Math.random() < 0.5) {
+      const mate = claimants.find(id => P(id).role === 'wolf');
+      const side = wolf
+        ? (mate != null && Math.random() < 0.65 ? mate : claimants.find(id => P(id).role !== 'wolf'))
+        : claimants.reduce((b, id) => (getAiSus(p.id, id) < getAiSus(p.id, b) ? id : b));
+      if (side != null) {
+        const foe = claimants.find(id => id !== side);
+        speakLine(p.id, rnd([
+          `兩個預言家我站 ${nm(side)}，${nm(foe)} 的查驗聽起來比較像編的。`,
+          `我信 ${nm(side)}，他報查驗的邏輯比較順；${nm(foe)} 跳出來的時機太巧了。`,
+          `對跳的話我選 ${nm(side)} 這邊，今天先把 ${nm(foe)} 投出去看看。`,
+        ]));
+        adjustSus(foe, 0.6);
         return;
       }
-      const goods = alive().filter(good);
-      if (goods.length && Math.random() < 0.6) {
-        const tg = rnd(goods);
-        speakLine(p.id, `聽完大家的發言，我覺得 ${nm(tg.id)} 最可疑，今天我傾向投他。`);
-        adjustSus(tg.id, 0.9);
-        return;
-      }
-    } else {
-      const sus = topSuspectFor(p.id, alive());
-      if (sus && getAiSus(p.id, sus.id) > 4.5) {
-        const phrases = [
-          `綜合目前資訊，我最懷疑 ${nm(sus.id)}，這輪我準備投給他。`,
-          `大家注意 ${nm(sus.id)}，他這輪的立場非常可疑！`,
-          `我支持目前比較可信的說法，建議今天先投 ${nm(sus.id)}。`,
-        ];
-        speakLine(p.id, rnd(phrases));
-        adjustSus(sus.id, 0.6);
-        return;
-      }
+    }
+    const t = wolf ? (Math.random() < 0.6 ? wolfPick(alive().filter(x => x.id !== p.id)) : null) : topSuspectFor(p.id, alive());
+    if (t != null && (wolf || getAiSus(p.id, t.id) > 4.5)) {
+      const why = reasonFor(t.id);
+      speakLine(p.id, rnd([
+        `我最懷疑 ${nm(t.id)}，${why}，這輪我投他。`,
+        `${why}，所以我覺得 ${nm(t.id)} 很可疑。`,
+        `大家注意 ${nm(t.id)}——${why}。`,
+        `我想先出 ${nm(t.id)}，${why}。`,
+      ]));
+      adjustSus(t.id, 0.6);
+      return;
     }
     const pool = TRAIT_LINES[p.trait] || TRAIT_LINES.calm;
     speakLine(p.id, rnd(pool));
@@ -964,12 +994,8 @@ function castVote(votes, isPk = false) {
 
   // 狼隊協同集火目標
   const wolfGoal = (() => {
-    const goodCands = candidates.filter(good);
-    if (!goodCands.length) return candidates[0] ? candidates[0].id : null;
-    // 跟著好人最懷疑的那位好人衝票（票型像在跟風，不會一看就是狼在集火）；差不多時挑威脅大的
-    const voters = al.filter(a => good(a) && !isHuman(a.id));
-    const pull = g => voters.reduce((s, a) => s + (a.id === g.id ? 0 : getAiSus(a.id, g.id)), 0) + threat(g.id) / 2;
-    return goodCands.reduce((b, g) => (pull(g) > pull(b) ? g : b)).id;
+    const t = wolfPick(candidates);
+    return t ? t.id : null;
   })();
 
   al.forEach(p => {
