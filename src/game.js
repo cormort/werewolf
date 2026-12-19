@@ -172,6 +172,7 @@ function addStance(by, t, dir) {
 // hit：好人懷疑到好人的折扣；mate：狼人懷疑隊友的折扣；shield：好人力保到狼的折扣；slip：發言出包每分的加權
 // 都比投票（0.6／0.15）輕；連同 VOTE_WOBBLE 用全電腦對局調過，好人勝率維持五成五上下
 const STANCE = { hit: 0.7, mate: 0.5, shield: 0.7, slip: 0.35 };
+const ABSTAIN = 0.75; // 棄票的人是狼的折扣；1 = 不補（第二天起被放逐率約為一般人兩倍），低於 0.7 狼人一直棄票會佔便宜
 const VOTE_WOBBLE = 2.5; // 電腦選可疑對象時的猶豫（懷疑度 ±一半）；越大越不準，好人越難贏
 // 整理成 wolfProb 要的形式：同一天也投了他就只算投票；一天點名很多人，總份量不變（洗版沒用）
 function stanceEvidence(aiId) {
@@ -268,6 +269,8 @@ function wolfProb(aiId) {
       if (+a === aiId) return;
       if (bad(+a)) { if (bad(t)) L *= 0.15; } else if (!bad(t)) L *= 0.6;
     }));
+    // 棄票沒有票型可以洗清自己，相對會被推成最可疑：補一點份量，讓棄票只算小扣分
+    S.voteLog.forEach(v => (v.skip || []).forEach(a => { if (a !== aiId && bad(a)) L *= ABSTAIN; }));
     // 發言立場：懷疑誰、力保誰，跟票型同一個道理。誰越像狼，早就懷疑他的人越可信、一直保他的人越可疑；
     // 電腦越不信任說話的人，他的指控就越沒份量
     talk.forEach(x => {
@@ -1715,7 +1718,7 @@ function castVote(votes, isPk = false) {
   const candidates = isPk ? S.pkList.map(P).filter(p => p.alive) : al;
   const tally = {};
   const voteDetails = {};
-  const lines = [];
+  const lines = [], skip = [];
 
   // 狼隊協同集火目標
   const wolfGoal = (() => {
@@ -1739,6 +1742,7 @@ function castVote(votes, isPk = false) {
     }
 
     if (t == null) {
+      skip.push(p.id);
       lines.push(`${nm(p.id)} 棄票`);
     } else {
       tally[t] = (tally[t] || 0) + 1;
@@ -1752,7 +1756,7 @@ function castVote(votes, isPk = false) {
   Object.entries(voteDetails).forEach(([t, vs]) => vs.forEach(v => { voters[v] = Number(t); }));
   // 說要投 A、A 也在名單上，結果投了別人：發言和投票對不起來
   const flip = Object.entries(S.said).filter(([by, t]) => voters[by] != null && voters[by] !== t && candidates.some(c => c.id === t)).map(([by]) => +by);
-  S.voteLog.push({ day: S.day, voters, flip, said: { ...S.said } });
+  S.voteLog.push({ day: S.day, voters, flip, skip, said: { ...S.said } });
   flip.filter(isHuman).forEach(id => say(`💬 你說要投 ${nm(S.said[id])}，最後投了 ${nm(voters[id])}，大家會記得。`, 's', { to: [id] }));
   say(`${isPk ? 'PK 投票' : '投票'}：${lines.join('、')}`, '', { key: true, votes: voteDetails });
 

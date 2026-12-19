@@ -68,6 +68,9 @@ const later = t => { flat(); speak(t); S.suspicion[5][1] = 12; S.talkRev++; retu
 assert(later('我懷疑阿明') < later('大家好') && later('大家好') < later('我相信阿明'), '事後回溯');
 // 發言後真的投他：只算票，不重複計算
 flat(); S.voteLog = [{ day: 2, voters: { 0: 1 } }]; S.talkRev++; const v1 = P5(1); speak('我懷疑阿明'); assert(Math.abs(P5(1) - v1) < 1e-9, '不重複計算');
+// 棄票：會記下來，而且比「沒補」時不可疑
+setup(); S.voteLog = []; S.phase = 'vote'; S.votes = {}; castVote({ 0: null, 2: 3 }); assert(S.voteLog[0].skip.join() === '0', '記下棄票');
+flat(); S.voteLog = [{ day: 1, voters: { 1: 3, 2: 3, 4: 3 }, skip: [] }]; S.talkRev++; { const raw = P5(0); S.voteLog[0].skip = [0]; S.talkRev++; assert(P5(0) < raw, '棄票調輕'); }
 // 提示只有自己看得到，按鈕和打字走同一套
 flat(); speak('我懷疑阿明'); const e = S.log[S.log.length - 1]; assert(sees(e, 0) && !sees(e, 2) && txt(e.t, 0).includes('已記住你的立場：懷疑 阿明'));
 const typed = P5(1); flat(); addStance(0, 1, 1); assert(P5(1) === typed);
