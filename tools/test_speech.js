@@ -1,6 +1,6 @@
 // 發言解析與信任度自我檢查：node tools/test_speech.js
 const fs = require('fs'), vm = require('vm'), assert = require('assert');
-const src = fs.readFileSync(__dirname + '/../src/game.js', 'utf8');
+const src = ['words', 'game'].map(f => fs.readFileSync(__dirname + `/../src/${f}.js`, 'utf8')).join('\n');
 const run = `
 function setup() {
   start('classic8', 'random', [0, 2]); ME = 0; S.day = 2; S.phase = 'speak'; S.log = [];
@@ -35,6 +35,12 @@ const dir = t => { setup(); return analyzeFreeText(t).sentiments[1]; };
 for (const t of ['阿明不是好人', '阿明假裝好人，一定是狼', '阿明是假預言家，不要保他']) assert(dir(t) === 'neg', t);
 for (const t of ['阿明不是假預言家', '阿明不會是狼', '阿明沒可能是狼', '阿明不可能是壞人']) assert(dir(t) === 'pos', t);
 for (const t of ['阿明不會是好人', '我不保阿明']) assert(dir(t) === 'neg', t);
+// 字典聯想：口語、否定、反問、「他」接前一句、兩個人立場不同
+for (const t of ['阿明怪怪的', '阿明不太對勁', '阿明很安靜，他一定有鬼', '難道阿明不可疑嗎', '最可疑的是阿明', '我信小美，阿明很怪', '阿明你別再裝了', '還有人要保阿明喔？', '如果不把阿明投出去，好人會輸']) assert(dir(t) === 'neg', t);
+for (const t of ['阿明不可疑', '別把阿明投出去', '不要冤枉阿明', '阿明講得很有道理', '阿明怎麼可能是狼？', '我信阿明，小美很怪']) assert(dir(t) === 'pos', t);
+for (const t of ['阿明是狼嗎', '阿明一直踩我', '阿明昨天投了小美', '阿明懷疑小美', '如果阿明是狼就麻煩了', '我覺得小美比阿明可疑', '不知道阿明在想什麼']) assert(dir(t) === 'neu', t);
+// 狼人挑投票目標不能偏向真人：大家的懷疑度都一樣時，真人和電腦的分數要相同
+setup(); { const v = alive().filter(a => good(a) && !isHuman(a.id)); const real = getAiSus; getAiSus = () => 3; assert(crowdSus(P(0), v) === 3 && crowdSus(v[0], v) === 3, '公平'); getAiSus = real; }
 // 轉述句不要把說話者一起算成可疑
 setup(); r = analyzeFreeText('阿明說小美是狼').sentiments;
 assert(r[1] !== 'neg' && r[2] === 'neg', '轉述只算對象');

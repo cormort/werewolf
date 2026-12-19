@@ -863,7 +863,7 @@ const clock = new THREE.Clock();
     const bubRec = activeBubbles.get(i);
     if (bubRec && bubRec.el) {
       bubRec.el.style.visibility = visible ? '' : 'hidden';
-      const by = camMode === 'fp' ? sy - 46 : sy - 56;
+      const by = sy - el.offsetHeight - 8; // 名牌高度會隨標籤變，泡泡放在它正上方
       bubRec.el.style.transform = `translate(${sx}px,${by}px) translate(-50%,-100%)`;
       bubRec.el.style.zIndex = String(Math.round((1 - v3.z) * 1000) + 500);
     }
@@ -1007,8 +1007,30 @@ const PN_RE = new RegExp(`(?:${NAMES})(?![^<>]*>)`, 'g');
 const pn = html => html.replace(PN_RE, '<u class="pn">$&</u>');
 const AT_RE = new RegExp(`@(你|${NAMES})`, 'g'); // 紀錄裡的 @ 點名標成金色
 
+// ── 名牌上的發言次數；點開看這個人每天說了什麼、投給誰、被誰投（都是公開資訊） ──
+let talkId = null;
+const talksOf = id => (S.log || []).filter(e => e.speaker === id && e.bubble && !e.to);
+function renderTalk() {
+  const el = document.getElementById('talk');
+  if (!S.ps || !P(talkId)) talkId = null;
+  el.hidden = talkId == null;
+  if (el.hidden) return;
+  const id = talkId, talks = talksOf(id), who = x => esc(txt(nm(x)));
+  const days = Array.from({ length: S.day }, (_, i) => i + 1).map(d => {
+    const said = talks.filter(e => e.day === d).map(e => `<li>${esc(txt(e.bubble))}</li>`).join('');
+    const votes = S.voteLog.filter(v => v.day === d).map((v, i) => {
+      const by = Object.keys(v.voters).filter(x => v.voters[x] === id);
+      return `<p>${i ? 'PK 投票' : '投票'}：${v.voters[id] != null ? `投給 ${who(v.voters[id])}` : '沒投票'}；${by.length ? `被 ${by.map(x => who(+x)).join('、')} 投` : '沒人投他'}</p>`;
+    }).join('');
+    return said || votes ? `<h4>第 ${d} 天</h4><ul>${said || '<li class="none">沒有發言</li>'}</ul>${votes}` : '';
+  }).join('');
+  el.innerHTML = pn(`<div class="talk-head"><b>${who(id)}</b> 發言 ${talks.length} 次<button type="button" class="tbtn" aria-label="關閉發言紀錄">✕</button></div>${days || '<p>還沒有發言。</p>'}`);
+  el.querySelector('button').onclick = () => { talkId = null; renderTalk(); };
+}
+
 let logRenderKey = '';
 function renderLog(force = false) {
+  renderTalk();
   const lg = document.getElementById('log');
   if (!lg) return;
   // 只有紀錄長度/視角/篩選真的變了才重建；否則每次點名牌都會重畫整份戰報（也讓螢幕閱讀器重複朗讀）
@@ -1053,9 +1075,13 @@ function render(forceLog = false) {
         + (i === ME ? ' me' : '')
         + (canPick ? ' pick' : '')
         + (S.sel === i ? ' sel' : '');
-      el.innerHTML = `<span class="sname"><i class="dot" style="background:${ch.cloak}"></i>${p.name}${i === ME && p.name !== '你' ? '（你）' : ''}${p.alive ? '' : ' · 出局'}</span>` + txt(tag(p));
-      el.onclick = () => {
-        if (pickable(p)) {
+      el.innerHTML = `<span class="sname"><i class="dot" style="background:${ch.cloak}"></i>${p.name}${i === ME && p.name !== '你' ? '（你）' : ''}${p.alive ? '' : ' · 出局'}</span><span class="tags"><em class="talk">💬 ${talksOf(i).length}</em></span>` + txt(tag(p));
+      el.title = '點「💬」看各輪發言與投票';
+      el.onclick = e => {
+        if (!pickable(p) || e.target.closest('.talk')) { // 不能選的時候，點整張名牌都能看
+          talkId = talkId === i ? null : i;
+          renderTalk();
+        } else {
           S.sel = S.sel === i ? null : i;
           render();
         }

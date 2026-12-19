@@ -1,8 +1,9 @@
-# 潔淨組裝 index.html：src/head.html + src/game.js + src/llm.js + src/audio.js + src/tts.js + src/net.js + src/three.js
+# 潔淨組裝 index.html：src/head.html + src/words.js + src/game.js + src/llm.js + src/audio.js + src/tts.js + src/net.js + src/three.js
 import pathlib
 
 d = pathlib.Path(__file__).parent
 parts = [
+    (d / "words.js").read_text(encoding="utf-8"),
     (d / "game.js").read_text(encoding="utf-8"),
     (d / "llm.js").read_text(encoding="utf-8"),
     (d / "audio.js").read_text(encoding="utf-8"),

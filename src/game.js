@@ -606,13 +606,19 @@ function threat(id) {
   return t;
 }
 
+// 電腦好人對某人的平均懷疑度。要取平均：真人不在 voters 裡，用加總的話電腦會因為「不懷疑自己」少算一份，狼人就老是挑真人
+function crowdSus(g, voters) {
+  const vs = voters.filter(a => a.id !== g.id);
+  return vs.length ? vs.reduce((s, a) => s + getAiSus(a.id, g.id), 0) / vs.length : 0;
+}
+
 // 狼人白天的目標：跟著好人最懷疑的那位好人衝票（票型像在跟風）；差不多時挑威脅大的
 function wolfPick(candidates) {
   const goodCands = candidates.filter(good);
   if (!goodCands.length) return candidates[0] || null;
   const voters = alive().filter(a => good(a) && !isHuman(a.id));
   // 每位候選人只算一次分數（threat 含隨機值，重複計算會讓比較不穩定也較慢）
-  const pull = g => voters.reduce((s, a) => s + (a.id === g.id ? 0 : getAiSus(a.id, g.id)), 0) + threat(g.id) / 2;
+  const pull = g => crowdSus(g, voters) * voters.length + threat(g.id) / 2;
   let best = goodCands[0], bestS = pull(best);
   for (let i = 1; i < goodCands.length; i++) {
     const sc = pull(goodCands[i]);
@@ -990,7 +996,7 @@ function runAiSpeeches() {
     const pool = alive().filter(p => p.id !== fake.id && !told.has(p.id) && !S.claims.some(c => c.by === p.id));
     const goods = pool.filter(good), mates = pool.filter(p => p.role === 'wolf');
     const voters = alive().filter(a => good(a) && !isHuman(a.id));
-    const sus = g => voters.reduce((s, a) => s + (a.id === g.id ? 0 : getAiSus(a.id, g.id)), 0);
+    const sus = g => crowdSus(g, voters);
     const rival = S.claims.find(c => c.role === 'seer' && c.by !== fake.id && P(c.by).alive && !told.has(c.by));
     let t = null, isWolf = false;
     const planned = nextPlanned(fake.id, pool);
@@ -1505,63 +1511,98 @@ function markSpeech(text, sentiments) {
   if (notes.length) say(`💬 ${notes.join('；')}。`, 's', { to: [ME] });
 }
 
+// ── 用字典讀一個分句（字典在 src/words.js）：找出立場詞、看有沒有被否定、再決定在講誰 ──
+const WORD_OF = []; // 每個詞條一個 { re, kind, … }，長的先比
+Object.values(WORDS).forEach(g => g.w.split(' ').forEach(w => WORD_OF.push({ w, kind: 'hit', dir: g.dir, obj: !!g.obj, vote: !!g.vote })));
+WORDS_SKIP.forEach(w => WORD_OF.push({ w, kind: 'skip' }));
+WORDS_NOT.near.forEach(w => WORD_OF.push({ w, kind: 'not', far: false }));
+WORDS_NOT.far.forEach(w => WORD_OF.push({ w, kind: 'not', far: true }));
+WORD_OF.forEach(e => { e.re = new RegExp(e.w, 'y'); });
+const REPORT_RE = /^(?:昨天|今天|剛剛|剛才|剛|一直|也|都|就|還|又|可能|大概|真的|明明|居然|竟然|自己|他|她|要|在)*(?:說(?![得的完法話])|表示|講(?![得的完法話])|提到|認為|覺得|指出|指控|懷疑|相信)/;
+
+function readClause(c, people, focus, mark) {
+  // 斷詞：人名（「阿明和小美」算一組）、立場詞、否定詞
+  const toks = [];
+  for (let i = 0; i < c.length;) {
+    const p = people.find(x => c.startsWith(x.name, i));
+    if (p) {
+      const last = toks[toks.length - 1];
+      if (last && last.kind === 'who' && /^[\s、和跟與及@＠]*$/.test(c.slice(last.end, i))) { last.ids.push(p.id); last.end = i + p.name.length; }
+      else toks.push({ kind: 'who', ids: [p.id], at: i, end: i + p.name.length });
+      i += p.name.length;
+      continue;
+    }
+    let best = null;
+    WORD_OF.forEach(e => { e.re.lastIndex = i; const m = e.re.exec(c); if (m && (!best || m[0].length > best.len)) best = { ...e, len: m[0].length }; });
+    if (!best) { i++; continue; }
+    if (best.kind !== 'skip') toks.push({ ...best, at: i, end: i + best.len });
+    i += best.len;
+  }
+  const whos = toks.filter(t => t.kind === 'who');
+  const next = whos.length ? whos[0].ids : focus;
+  // 單純發問不算表態；反問（難道、不覺得…嗎）算
+  const rhetoric = /難道|不覺得|還有人|還要|怎麼可能|誰信/.test(c);
+  if (!rhetoric && (/嗎[？?]?$/.test(c) || /(誰|什麼|怎麼看).*[？?]$/.test(c))) return next;
+  const twist = !/難道只有我/.test(c) && /(難道|不覺得).*(嗎|[？?])/.test(c); // 反問：「難道他不可疑嗎」＝他可疑
+  const asking = !rhetoric && /是不是|會不會/.test(c); // 「他是不是狼」是問，「他是不是想帶節奏」是懷疑
+  const must = /不先|不把|不投|不出/.test(c) && /如果|說不過去|不行|輸|完蛋/.test(c); // 「不把他投出去說不過去」＝要投他
+  const iff = !must && /如果|假如|假設|要是|萬一/.test(c);
+  let who = null, nots = [], reported = false;
+  toks.forEach((t, i) => {
+    if (t.kind === 'who') {
+      const gap = who ? c.slice(who.end, t.at) : '';
+      if (who && /比(?!較)/.test(gap)) return; // 「阿明比小美可疑」是在講阿明
+      who = t;
+      if (REPORT_RE.test(c.slice(t.end)) && toks.slice(i + 1).some(x => x.kind === 'hit')) { // 「阿明說小美是狼」是轉述，不是在講阿明
+        const m = c.slice(t.end).match(REPORT_RE);
+        if (toks[i + 1] && (c.slice(t.end + m[0].length).match(/^\s*[我你他她]/) || toks.slice(i + 1).some(x => x.kind === 'who'))) { who = null; reported = true; }
+      }
+      return;
+    }
+    if (t.kind === 'not') { nots.push(t); return; }
+    const told = t.dir > 0 && !t.obj && !(toks[i + 1] && toks[i + 1].kind === 'who'); // 「你別再裝了」是在唸他，不是幫他說話
+    const flips = nots.filter(n => t.at - n.end <= (n.far ? 9 : 3) && !(told && /^(別|不要|先別|先不要)$/.test(n.w) && t.at - n.end <= 2));
+    nots = WORDS_NOT.far.includes(t.w) || (flips.length % 2 && /^相?信/.test(t.w)) ? [{ ...t, far: true }] : []; // 「我不信阿明是好人」：不信也否定後面的好人
+    if (asking && (t.vote || t.dir < 0)) return;
+    const before = c.slice(0, t.at), after = c.slice(t.end);
+    if (/沒有?(要|想|打算)[^，]{0,3}$/.test(before)) return; // 「沒有要保他」只是不表態
+    if (iff) return; // 「如果阿明是狼」是假設
+    const dir = !must && (flips.length + twist) % 2 ? -t.dir : t.dir;
+    const nx = toks[i + 1] && toks[i + 1].kind === 'who' ? toks[i + 1] : null;
+    let ids = null;
+    if (t.obj) {
+      if (/^\s*(?:過|了)?[我咱誰]/.test(after) || /誰[^，]{0,2}$/.test(before)) return; // 「他一直踩我」「今天要投誰」「誰踩他」都不是我的立場
+      if (nx && nx.at - t.end <= 4) {
+        if (who && !/我/.test(c.slice(who.end, t.at)) && !/[把將]/.test(before) && t.at - who.end <= 5) return; // 「阿明懷疑小美」是阿明的立場
+        ids = nx.ids;
+      }
+    } else {
+      if (/我(?:自己|真的|就|才|也|們|都|不|絕對|當然)*(?:是|像|當|很|這個|一個)*(?:個|張)?$/.test(before)) return; // 「我是好人」
+      if (nx && /^[的人就還應該也一定\s]*是?[的人就還應該也一定\s]*$/.test(c.slice(t.end, nx.at)) && (!who || /[的是]/.test(c.slice(t.end, nx.at)))) ids = nx.ids; // 「最可疑的是阿明」
+    }
+    ids ||= who ? who.ids : reported ? [] : focus;
+    ids.forEach(id => mark(id, dir, t.vote));
+  });
+  return next;
+}
+
 const atBare = c => /^[\s和跟與、]*$/.test(atPool().reduce((s, p) => s.split(p.name).join(''), c).replace(/[@＠]/g, ''));
 function analyzeFreeText(text) {
-  const posStrongRe = /(?:不是|不像|不會(?:是)?|不可能(?:是)?|沒可能(?:是)?)(?:假|偽)(?:預言家|女巫|守衛|獵人|騎士)|(?:不是|不像|不會(?:是)?|不可能(?:是)?|沒可能(?:是)?)(?:狼|壞人)/;
-  const negOverrideRe = /不是好人|不像好人|不會(?:是)?好人|不可能(?:是)?好人|沒可能(?:是)?好人|非好人|假裝好人|假好人|不是清白|不像清白|假裝清白|不要保|別保|不保(?!證)|不會保|不想保|別信|不要信|不相信|不信任|假預言家|假女巫|假守衛|假獵人|假騎士/;
-  const posRe = /不是狼|不像狼|非狼|不是壞人|不覺得.{0,6}是狼|不認為.{0,6}是狼|不太像狼|別投|不要投|別踩|不懷疑|好人|金水|銀水|保|信任|(?<!不)相信|真的|無辜|可信|清白/;
-  const negRe = /狼|懷疑|可疑|踩|投|假|悍跳|出他|出掉|怪|殺|騙/;
   // 「別投我」是求情不是指控；「@阿珍 你很可疑 @阿杰 我相信你」沒打標點也要拆成兩句（「@阿珍 和 @阿杰 很可疑」不拆）
-  const clauses = text.replace(/(別|不要|先別)再?投我/g, '').split(/[，。！？；,\.!?\n]+/).filter(Boolean)
+  const clauses = text.replace(/(別|不要|先別)再?投我/g, '').split(/(?<=[？?])|[，。！；,\.!\n]+|(?=但是|但我|可是|不過(?!去)|反而)/).filter(Boolean)
     .flatMap(c => (/^\s*[@＠]/.test(c) ? c.split(/(?=[@＠])/) : [c])
       .reduce((a, x) => { if (a.length && atBare(a[a.length - 1])) a[a.length - 1] += x; else a.push(x); return a; }, []));
   const mentioned = alive().filter(p => p.id !== ME && text.includes(p.name));
-  const sentiments = {};
-  // 「@阿明，你很可疑」：@ 完之後沒提到別人的句子，都算在對他說
-  const said = {};
-  let to = [];
-  // 「阿明說小美是狼」是轉述：只算被轉述的對象（小美），不要把說話的阿明也算進去；
-  // 動詞前必須緊接人名（中間可隔時間修飾詞），「@阿明 我覺得你很可疑」是對著阿明說的，不是轉述
-  const speechRe = /說|表示|講|提到|認為|覺得|指出|指控/g;
-  const REPORT_TAIL = /(?:昨天|今天|剛剛|剛才|一直|也|都|就|還|又|可能|大概|真的|明明|居然|竟然|自己)+$/;
-  const reportTargets = c => {
-    speechRe.lastIndex = 0;
-    let m;
-    while ((m = speechRe.exec(c))) {
-      const before = c.slice(0, m.index).replace(/[\s@＠，,、]+$/, '');
-      const subject = before.replace(REPORT_TAIL, '');
-      if (mentioned.some(p => subject.endsWith(p.name))) {
-        const after = c.slice(m.index + m[0].length);
-        return mentioned.filter(p => after.includes(p.name)).map(p => p.id);
-      }
-    }
-    return null;
-  };
-  clauses.forEach(c => {
-    const here = mentioned.filter(p => c.includes(p.name)).map(p => p.id);
-    if (here.length) {
-      to = atIds(c);
-      const rep = reportTargets(c);
-      (rep || here).forEach(id => { (said[id] ||= []).push(c); });
-    } else {
-      to.forEach(id => { (said[id] ||= []).push(c); });
-    }
-  });
-
-  mentioned.forEach(p => {
-    const cls = said[p.id] || [];
-    let dir = 'neu';
-    cls.forEach(c => {
-      if (posStrongRe.test(c)) dir = 'pos';
-      else if (negOverrideRe.test(c)) dir = 'neg';
-      else if (posRe.test(c)) dir = 'pos';
-      else if (negRe.test(c)) dir = 'neg';
-    });
-    sentiments[p.id] = dir;
-  });
+  const sentiments = {}, votes = new Set();
+  mentioned.forEach(p => { sentiments[p.id] = 'neu'; });
+  let focus = []; // 沒提到名字的句子接著講前一句的人（「阿明很安靜，他一定有鬼」「@阿明，你很可疑」）
+  clauses.forEach(c => { focus = readClause(c, mentioned, focus, (id, dir, vote) => {
+    sentiments[id] = dir > 0 ? 'neg' : 'pos';
+    votes[dir > 0 && vote ? 'add' : 'delete'](id);
+  }); });
   mentioned.forEach(p => { if (sentiments[p.id] !== 'neu') addStance(ME, p.id, sentiments[p.id] === 'neg' ? 1 : -1); });
   const neg = mentioned.filter(p => sentiments[p.id] === 'neg'), neu = mentioned.filter(p => sentiments[p.id] !== 'pos');
-  if (neg.length === 1 && /投|出他|是狼/.test((said[neg[0].id] || [text]).join(' '))) S.said[ME] = neg[0].id; // 只算明講要投誰的
+  if (neg.length === 1 && votes.has(neg[0].id)) S.said[ME] = neg[0].id; // 只算明講要投誰的
   if (/預言家.{0,8}(驗|查)/.test(text) && neu.length === 1) S.askCheck[ME] = { t: neu[0].id, day: S.day };
   return { mentioned, sentiments };
 }
