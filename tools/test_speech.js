@@ -20,7 +20,7 @@ r = analyzeFreeText('@阿珍 你很可疑 @阿杰 我相信你').sentiments;
 assert(r[4] === 'neg' && r[7] === 'pos');
 assert.strictEqual(atIds('@小美 和 ＠阿明 還有老王').join(), '2,1');
 assert.strictEqual(atTokens('⟦99⟧@小美 你好'), '99@⟦2⟧ 你好');
-assert.strictEqual(txt(atTokens('@小美 你好'), 2), '@你 你好');
+assert.strictEqual(txt(atTokens('@小美 你好')), '@小美 你好');
 // 護欄：只抓出包
 assert(slip('過') > 0 && slip('阿明你這個白痴') > 0 && slip('阿明昨天投了老王') === 1);
 assert(slip('我是狼') === 1.5 && slip('我們昨晚殺了小美') > 0 && slip('小美說阿明第 1 天投了老王') > 0);
@@ -53,7 +53,7 @@ assert(r[1] !== 'neg' && r[2] === 'neg', '轉述中間可隔時間詞');
 setup(); r = analyzeFreeText('@阿明 我覺得你很可疑').sentiments;
 assert(r[1] === 'neg', '@ 點名後的「我覺得」不是轉述');
 // 玩家打出的座位記號不能讓 txt() 爆掉
-assert.strictEqual(txt('⟦99⟧ 你好', 0), ' 你好');
+assert.strictEqual(txt('⟦99⟧ 你好'), ' 你好');
 // 推理：固定成全好人視角，初始印象歸零
 const flat = () => { setup(); S.ps.forEach((p, i) => { p.role = [3, 6].includes(i) ? 'wolf' : 'vil'; }); S.voteLog = []; S.suspicion = S.ps.map(() => Array(8).fill(0)); S.talkRev++; };
 flat(); const base = P5(1);
@@ -72,7 +72,7 @@ flat(); S.voteLog = [{ day: 2, voters: { 0: 1 } }]; S.talkRev++; const v1 = P5(1
 setup(); S.voteLog = []; S.phase = 'vote'; S.votes = {}; castVote({ 0: null, 2: 3 }); assert(S.voteLog[0].skip.join() === '0', '記下棄票');
 flat(); S.voteLog = [{ day: 1, voters: { 1: 3, 2: 3, 4: 3 }, skip: [] }]; S.talkRev++; { const raw = P5(0); S.voteLog[0].skip = [0]; S.talkRev++; assert(P5(0) < raw, '棄票調輕'); }
 // 提示只有自己看得到，按鈕和打字走同一套
-flat(); speak('我懷疑阿明'); const e = S.log[S.log.length - 1]; assert(sees(e, 0) && !sees(e, 2) && txt(e.t, 0).includes('已記住你的立場：懷疑 阿明'));
+flat(); speak('我懷疑阿明'); const e = S.log[S.log.length - 1]; assert(sees(e, 0) && !sees(e, 2) && txt(e.t).includes('已記住你的立場：懷疑 阿明'));
 const typed = P5(1); flat(); addStance(0, 1, 1); assert(P5(1) === typed);
 // 首夜襲擊、女巫不能救：首夜不能用、看不到誰被襲擊；第 2 夜起恢復
 start('classic8', 'witch'); Object.assign(S, { noSave1: true, day: 1, phase: 'witch', kill: 1 }); ME = 0;

@@ -1001,7 +1001,7 @@ function renderRoleCard() {
 // 紀錄裡有玩家自由發言與 WebLLM 生成的台詞，一律當純文字顯示
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const NAMES = ['阿遠', ...CHARS.slice(1).map(c => c.name)].join('|');
+const NAMES = CHARS.map(c => c.name).join('|');
 // 私名號：人名下方加底線（吃跳脫過的 HTML；後面的條件用來略過標籤屬性）。「你」不是人名，不加
 const PN_RE = new RegExp(`(?:${NAMES})(?![^<>]*>)`, 'g');
 const pn = html => html.replace(PN_RE, '<u class="pn">$&</u>');
@@ -1075,7 +1075,7 @@ function render(forceLog = false) {
         + (i === ME ? ' me' : '')
         + (canPick ? ' pick' : '')
         + (S.sel === i ? ' sel' : '');
-      el.innerHTML = `<span class="sname"><i class="dot" style="background:${ch.cloak}"></i>${p.name}${i === ME && p.name !== '你' ? '（你）' : ''}${p.alive ? '' : ' · 出局'}</span><span class="tags"><em class="talk">💬 ${talksOf(i).length}</em></span>` + txt(tag(p));
+      el.innerHTML = `<span class="sname"><i class="dot" style="background:${ch.cloak}"></i>${p.name}${i === ME ? '（你）' : ''}${p.alive ? '' : ' · 出局'}</span><span class="tags"><em class="talk">💬 ${talksOf(i).length}</em></span>` + txt(tag(p));
       el.title = '點「💬」看各輪發言與投票';
       el.onclick = e => {
         if (!pickable(p) || e.target.closest('.talk')) { // 不能選的時候，點整張名牌都能看
@@ -1096,7 +1096,7 @@ function render(forceLog = false) {
       const ch = CHARS[i];
       const el = document.createElement('div');
       el.className = 'seat preview' + (i === ME ? ' me' : '');
-      const pname = i === ME ? '你' : NET.role && i === 0 ? '阿遠' : ch.name;
+      const pname = ch.name + (i === ME ? '（你）' : '');
       el.innerHTML = `<span class="sname"><i class="dot" style="background:${ch.cloak}"></i>${pname}</span><span class="tags"><em class="c">${ch.title}</em></span>`;
       L.append(el);
       labels.push(el);

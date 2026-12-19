@@ -3,7 +3,7 @@
 // ponytail: 只有 STUN、沒有 TURN，嚴格的公司／公部門網路可能連不上；要更穩再加 TURN 伺服器
 const NET = { role: null, peer: null, conn: null, conns: new Map(), code: '', modOnly: false, allRandom: false, busy: false, err: '', lobby: null, copied: false, copyTimer: null, qr: '' };
 const ROOM_PREFIX = 'werewolf3d-room-';
-const seatName = i => (i === 0 ? '阿遠' : CHARS[i].name);
+const seatName = i => CHARS[i].name;
 const roomLink = () => `${location.origin}${location.pathname}?room=${NET.code}`;
 
 function loadLib(src, get) {
@@ -216,7 +216,7 @@ function onClientData(m) {
   NET.lobby = m.lobby || {};
   S = Object.assign(m.S, keep);
   S.day = Number(S.day) || 0;
-  (S.ps || []).forEach((p, i) => { p.id = i; p.name = i === 0 && S.mp ? '阿遠' : CHARS[i].name; p.title = CHARS[i].title; });
+  (S.ps || []).forEach((p, i) => { p.id = i; p.name = CHARS[i].name; p.title = CHARS[i].title; });
   if (S.sel != null && !(S.ps && S.ps[S.sel] && pickable(S.ps[S.sel]))) S.sel = null;
   render(true); // 房主的 WebLLM 可能原地改寫了某則紀錄，長度不變也要重畫
 }

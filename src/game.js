@@ -39,7 +39,7 @@ const MODES = {
 };
 
 const CHARS = [
-  { name: '你',   title: '旅人',     trait: 'calm',    cloak: '#982c38', trim: '#e6be6c', hairColor: '#251710', skin: '#efc5a2', hair: 'HairShort', acc: ['AccScarf'],               hatColor: '#2c1f1a', scarfColor: '#d49a3a', pitch: 1.00 },
+  { name: '阿遠', title: '旅人',     trait: 'calm',    cloak: '#982c38', trim: '#e6be6c', hairColor: '#251710', skin: '#efc5a2', hair: 'HairShort', acc: ['AccScarf'],               hatColor: '#2c1f1a', scarfColor: '#d49a3a', pitch: 1.00 },
   { name: '阿明', title: '學者',     trait: 'sharp',   cloak: '#2a5f54', trim: '#c9b37c', hairColor: '#3a2214', skin: '#ecc09d', hair: 'HairShort', acc: ['AccGlasses'],             hatColor: '#283c36', scarfColor: '#5c8f7d', pitch: 0.94 },
   { name: '小美', title: '占星少女', trait: 'keen',    cloak: '#554082', trim: '#d7b2ff', hairColor: '#171522', skin: '#f4cfb3', hair: 'HairLong',  acc: ['AccWitchHat'],            hatColor: '#352659', scarfColor: '#a67ce0', pitch: 1.24 },
   { name: '老王', title: '村中長老', trait: 'elder',   cloak: '#7b5528', trim: '#d8b46e', hairColor: '#c8c4bc', skin: '#e1b08c', hair: 'HairShort', acc: ['AccBeard', 'AccHat'],     hatColor: '#4c341d', scarfColor: '#9c6e38', pitch: 0.78 },
@@ -81,11 +81,10 @@ const me = () => (S.ps && S.ps[ME]) || MOD;
 const isHuman = id => (S.humans || [0]).includes(id);
 const alive = () => S.ps.filter(p => p.alive);
 const good = p => p.role !== 'wolf';
-// 名字先存成座位記號，顯示時才依視角換成「你」或角色名（多人連線時每個人看到的不同）
+// 名字先存成座位記號，顯示時換成角色名；提到自己也用名字，不寫「你」
 const nm = i => `⟦${i}⟧`;
-const txt = (s, v = ME) => String(s)
-  .replace(/⟦(\d+)⟧/g, (_, i) => (+i === v ? '你' : (S.ps?.[+i]?.name ?? ''))) // 玩家可能自己打出 ⟦99⟧ 之類的記號，不能讓它中斷遊戲
-  .replace(/獵人 你 /g, '你');
+const txt = s => String(s)
+  .replace(/⟦(\d+)⟧/g, (_, i) => S.ps?.[+i]?.name ?? ''); // 玩家可能自己打出 ⟦99⟧ 之類的記號，不能讓它中斷遊戲
 // 私密紀錄（to = 看得到的座位）；主持人全看得到
 const sees = (e, v = ME) => !e.to || v < 0 || e.to.includes(v);
 
@@ -467,7 +466,7 @@ function start(modeOverride, prefOverride, humans, prefs) {
     day: 1,
     ps: roles.map((r, i) => ({
       id: i,
-      name: i === 0 && mp ? '阿遠' : CHARS[i].name,
+      name: CHARS[i].name,
       title: CHARS[i].title,
       trait: CHARS[i].trait,
       role: r,
@@ -1416,7 +1415,7 @@ function atIds(text) {
   return atPool().map(p => ({ p, i: Math.max(text.indexOf('@' + p.name), text.indexOf('＠' + p.name)) }))
     .filter(x => x.i >= 0).sort((a, b) => a.i - b.i).map(x => x.p.id);
 }
-// 「@阿明」存成座位記號，被點名的真人看到的是「@你」；順便拿掉玩家自己打的記號字元
+// 「@阿明」存成座位記號；順便拿掉玩家自己打的記號字元
 function atTokens(text) {
   return atPool().reduce((s, p) => s.split('@' + p.name).join('@' + nm(p.id)).split('＠' + p.name).join('@' + nm(p.id)),
     text.replace(/[⟦⟧]/g, ''));
@@ -1432,16 +1431,16 @@ function replyToMentions(text, sentiments, leaving = false) {
     const dir = sentiments[id];
     let line;
     if (leaving) {
-      line = dir === 'neg' ? '你臨走前還要懷疑我？我是好人，大家看我接下來的發言和投票就知道。'
-        : dir === 'pos' ? '謝謝你最後還願意相信我，我會繼續把狼找出來。'
-        : '你的話我記住了，接下來我會特別留意。';
-    } else if (dir === 'neg') line = '你點名懷疑我？我是好人，要投我請先拿出具體的理由。';
-    else if (dir === 'pos') line = '謝謝你願意相信我，我也會站在好人這邊！';
+      line = dir === 'neg' ? `${nm(ME)} 臨走前還要懷疑我？我是好人，大家看我接下來的發言和投票就知道。`
+        : dir === 'pos' ? `謝謝 ${nm(ME)} 最後還願意相信我，我會繼續把狼找出來。`
+        : `${nm(ME)} 的話我記住了，接下來我會特別留意。`;
+    } else if (dir === 'neg') line = `${nm(ME)} 點名懷疑我？我是好人，要投我請先拿出具體的理由。`;
+    else if (dir === 'pos') line = `謝謝 ${nm(ME)} 願意相信我，我也會站在好人這邊！`;
     else {
       const pool = alive().filter(p => p.id !== id);
       const t = P(id).role === 'wolf' ? wolfPick(pool) : topSuspectFor(id, pool);
-      line = t && t.id === ME ? `老實說，我目前最在意的就是你，${reasonFor(t.id, id).replace(/^他/, '你')}。`
-        : t ? `你問我的話，我目前最在意的是 ${nm(t.id)}，${reasonFor(t.id, id)}。` : '你問我的話，我還沒有頭緒。';
+      line = t && t.id === ME ? `老實說，我目前最在意的就是 ${nm(ME)}，${reasonFor(t.id, id)}。`
+        : t ? `${nm(ME)} 問我的話，我目前最在意的是 ${nm(t.id)}，${reasonFor(t.id, id)}。` : `${nm(ME)} 問我的話，我還沒有頭緒。`;
     }
     speakLine(id, line, '', false, `剛才「${P(ME).name}」${leaving ? '在遺言裡' : '發言時'}點名你，說：「${text}」。請以你的身分與性格簡短直接回應，並表達你的立場。`);
   });
@@ -1626,10 +1625,10 @@ function playerSpeakCustom(rawText) {
   if (responder) {
     const dir = sentiments[responder.id];
     const fallback = dir === 'neg'
-      ? '你別亂扣帽子，我可是好人，大家聽我解釋！'
+      ? `${nm(ME)} 別亂扣帽子，我可是好人，大家聽我解釋！`
       : dir === 'pos'
-        ? '謝謝你願意相信我，我也會站在好人這邊！'
-        : '我聽到你的觀點了，待會投票我會把這點算進去。';
+        ? `謝謝 ${nm(ME)} 願意相信我，我也會站在好人這邊！`
+        : `我聽到 ${nm(ME)} 的觀點了，待會投票我會把這點算進去。`;
     const intent = `剛才「${P(ME).name}」發言說：「${text}」。請以你的身分與性格簡短直接回應他的這句話，並表達你的立場。`;
     speakLine(responder.id, fallback, '', false, intent);
   }

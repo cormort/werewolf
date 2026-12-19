@@ -392,7 +392,7 @@ const MODES = {
 };
 
 const CHARS = [
-  { name: '你',   title: '旅人',     trait: 'calm',    cloak: '#982c38', trim: '#e6be6c', hairColor: '#251710', skin: '#efc5a2', hair: 'HairShort', acc: ['AccScarf'],               hatColor: '#2c1f1a', scarfColor: '#d49a3a', pitch: 1.00 },
+  { name: '阿遠', title: '旅人',     trait: 'calm',    cloak: '#982c38', trim: '#e6be6c', hairColor: '#251710', skin: '#efc5a2', hair: 'HairShort', acc: ['AccScarf'],               hatColor: '#2c1f1a', scarfColor: '#d49a3a', pitch: 1.00 },
   { name: '阿明', title: '學者',     trait: 'sharp',   cloak: '#2a5f54', trim: '#c9b37c', hairColor: '#3a2214', skin: '#ecc09d', hair: 'HairShort', acc: ['AccGlasses'],             hatColor: '#283c36', scarfColor: '#5c8f7d', pitch: 0.94 },
   { name: '小美', title: '占星少女', trait: 'keen',    cloak: '#554082', trim: '#d7b2ff', hairColor: '#171522', skin: '#f4cfb3', hair: 'HairLong',  acc: ['AccWitchHat'],            hatColor: '#352659', scarfColor: '#a67ce0', pitch: 1.24 },
   { name: '老王', title: '村中長老', trait: 'elder',   cloak: '#7b5528', trim: '#d8b46e', hairColor: '#c8c4bc', skin: '#e1b08c', hair: 'HairShort', acc: ['AccBeard', 'AccHat'],     hatColor: '#4c341d', scarfColor: '#9c6e38', pitch: 0.78 },
@@ -434,11 +434,10 @@ const me = () => (S.ps && S.ps[ME]) || MOD;
 const isHuman = id => (S.humans || [0]).includes(id);
 const alive = () => S.ps.filter(p => p.alive);
 const good = p => p.role !== 'wolf';
-// 名字先存成座位記號，顯示時才依視角換成「你」或角色名（多人連線時每個人看到的不同）
+// 名字先存成座位記號，顯示時換成角色名；提到自己也用名字，不寫「你」
 const nm = i => `⟦${i}⟧`;
-const txt = (s, v = ME) => String(s)
-  .replace(/⟦(\d+)⟧/g, (_, i) => (+i === v ? '你' : (S.ps?.[+i]?.name ?? ''))) // 玩家可能自己打出 ⟦99⟧ 之類的記號，不能讓它中斷遊戲
-  .replace(/獵人 你 /g, '你');
+const txt = s => String(s)
+  .replace(/⟦(\d+)⟧/g, (_, i) => S.ps?.[+i]?.name ?? ''); // 玩家可能自己打出 ⟦99⟧ 之類的記號，不能讓它中斷遊戲
 // 私密紀錄（to = 看得到的座位）；主持人全看得到
 const sees = (e, v = ME) => !e.to || v < 0 || e.to.includes(v);
 
@@ -820,7 +819,7 @@ function start(modeOverride, prefOverride, humans, prefs) {
     day: 1,
     ps: roles.map((r, i) => ({
       id: i,
-      name: i === 0 && mp ? '阿遠' : CHARS[i].name,
+      name: CHARS[i].name,
       title: CHARS[i].title,
       trait: CHARS[i].trait,
       role: r,
@@ -1769,7 +1768,7 @@ function atIds(text) {
   return atPool().map(p => ({ p, i: Math.max(text.indexOf('@' + p.name), text.indexOf('＠' + p.name)) }))
     .filter(x => x.i >= 0).sort((a, b) => a.i - b.i).map(x => x.p.id);
 }
-// 「@阿明」存成座位記號，被點名的真人看到的是「@你」；順便拿掉玩家自己打的記號字元
+// 「@阿明」存成座位記號；順便拿掉玩家自己打的記號字元
 function atTokens(text) {
   return atPool().reduce((s, p) => s.split('@' + p.name).join('@' + nm(p.id)).split('＠' + p.name).join('@' + nm(p.id)),
     text.replace(/[⟦⟧]/g, ''));
@@ -1785,16 +1784,16 @@ function replyToMentions(text, sentiments, leaving = false) {
     const dir = sentiments[id];
     let line;
     if (leaving) {
-      line = dir === 'neg' ? '你臨走前還要懷疑我？我是好人，大家看我接下來的發言和投票就知道。'
-        : dir === 'pos' ? '謝謝你最後還願意相信我，我會繼續把狼找出來。'
-        : '你的話我記住了，接下來我會特別留意。';
-    } else if (dir === 'neg') line = '你點名懷疑我？我是好人，要投我請先拿出具體的理由。';
-    else if (dir === 'pos') line = '謝謝你願意相信我，我也會站在好人這邊！';
+      line = dir === 'neg' ? `${nm(ME)} 臨走前還要懷疑我？我是好人，大家看我接下來的發言和投票就知道。`
+        : dir === 'pos' ? `謝謝 ${nm(ME)} 最後還願意相信我，我會繼續把狼找出來。`
+        : `${nm(ME)} 的話我記住了，接下來我會特別留意。`;
+    } else if (dir === 'neg') line = `${nm(ME)} 點名懷疑我？我是好人，要投我請先拿出具體的理由。`;
+    else if (dir === 'pos') line = `謝謝 ${nm(ME)} 願意相信我，我也會站在好人這邊！`;
     else {
       const pool = alive().filter(p => p.id !== id);
       const t = P(id).role === 'wolf' ? wolfPick(pool) : topSuspectFor(id, pool);
-      line = t && t.id === ME ? `老實說，我目前最在意的就是你，${reasonFor(t.id, id).replace(/^他/, '你')}。`
-        : t ? `你問我的話，我目前最在意的是 ${nm(t.id)}，${reasonFor(t.id, id)}。` : '你問我的話，我還沒有頭緒。';
+      line = t && t.id === ME ? `老實說，我目前最在意的就是 ${nm(ME)}，${reasonFor(t.id, id)}。`
+        : t ? `${nm(ME)} 問我的話，我目前最在意的是 ${nm(t.id)}，${reasonFor(t.id, id)}。` : `${nm(ME)} 問我的話，我還沒有頭緒。`;
     }
     speakLine(id, line, '', false, `剛才「${P(ME).name}」${leaving ? '在遺言裡' : '發言時'}點名你，說：「${text}」。請以你的身分與性格簡短直接回應，並表達你的立場。`);
   });
@@ -1979,10 +1978,10 @@ function playerSpeakCustom(rawText) {
   if (responder) {
     const dir = sentiments[responder.id];
     const fallback = dir === 'neg'
-      ? '你別亂扣帽子，我可是好人，大家聽我解釋！'
+      ? `${nm(ME)} 別亂扣帽子，我可是好人，大家聽我解釋！`
       : dir === 'pos'
-        ? '謝謝你願意相信我，我也會站在好人這邊！'
-        : '我聽到你的觀點了，待會投票我會把這點算進去。';
+        ? `謝謝 ${nm(ME)} 願意相信我，我也會站在好人這邊！`
+        : `我聽到 ${nm(ME)} 的觀點了，待會投票我會把這點算進去。`;
     const intent = `剛才「${P(ME).name}」發言說：「${text}」。請以你的身分與性格簡短直接回應他的這句話，並表達你的立場。`;
     speakLine(responder.id, fallback, '', false, intent);
   }
@@ -3751,7 +3750,7 @@ addEventListener('pointerdown', narrDecode);   // audio.js 的解鎖先跑，這
 // 旁白文字 → 句子 id；名字依 CHARS 座位編號
 function narrIds(text) {
   if (!NARR.clips) return null;
-  const idx = name => (name === '阿遠' ? 9 : CHARS.findIndex(c => c.name === name)); // 9 = 多人連線時 0 號位的阿遠
+  const idx = name => (name === '阿遠' ? 9 : CHARS.findIndex(c => c.name === name)); // 阿遠是後來才補錄的第 9 號
   const t = String(text);
   let m, ids = null;
   if ((m = t.match(/第 (\d+) 夜 · 天黑請閉眼/))) ids = [`night${m[1]}`];
@@ -3759,9 +3758,7 @@ function narrIds(text) {
   else if ((m = t.match(/^(\S+) 昨晚倒下了/))) ids = [`dead${idx(m[1])}`];
   else if ((m = t.match(/^(\S+) 被投票放逐/))) ids = [`out${idx(m[1])}`];
   else if ((m = t.match(/獵人 (\S+) 開槍帶走了 (\S+?)！/))) ids = [`shoot${idx(m[1])}`, `took${idx(m[2])}`];
-  else if ((m = t.match(/你開槍帶走了 (\S+?)！/))) ids = ['shoot0', `took${idx(m[1])}`];
   else if ((m = t.match(/獵人 (\S+) 選擇不開槍/))) ids = [`nofire${idx(m[1])}`];
-  else if (t.includes('你選擇不開槍')) ids = ['nofire0'];
   else if ((m = t.match(/騎士 (\S+) 決鬥 (\S+?)：\S+ 是(狼人|好人)/))) ids = [`duel${idx(m[1])}`, `duel${m[3] === '狼人' ? 'wolf' : 'good'}${idx(m[2])}`];
   else if (t.includes('平安夜')) ids = ['peace'];
   else if (t.includes('二次平票')) ids = ['pk2'];
@@ -3840,7 +3837,7 @@ if (ttsBtn) ttsBtn.onclick = () => {
 // ponytail: 只有 STUN、沒有 TURN，嚴格的公司／公部門網路可能連不上；要更穩再加 TURN 伺服器
 const NET = { role: null, peer: null, conn: null, conns: new Map(), code: '', modOnly: false, allRandom: false, busy: false, err: '', lobby: null, copied: false, copyTimer: null, qr: '' };
 const ROOM_PREFIX = 'werewolf3d-room-';
-const seatName = i => (i === 0 ? '阿遠' : CHARS[i].name);
+const seatName = i => CHARS[i].name;
 const roomLink = () => `${location.origin}${location.pathname}?room=${NET.code}`;
 
 function loadLib(src, get) {
@@ -4053,7 +4050,7 @@ function onClientData(m) {
   NET.lobby = m.lobby || {};
   S = Object.assign(m.S, keep);
   S.day = Number(S.day) || 0;
-  (S.ps || []).forEach((p, i) => { p.id = i; p.name = i === 0 && S.mp ? '阿遠' : CHARS[i].name; p.title = CHARS[i].title; });
+  (S.ps || []).forEach((p, i) => { p.id = i; p.name = CHARS[i].name; p.title = CHARS[i].title; });
   if (S.sel != null && !(S.ps && S.ps[S.sel] && pickable(S.ps[S.sel]))) S.sel = null;
   render(true); // 房主的 WebLLM 可能原地改寫了某則紀錄，長度不變也要重畫
 }
@@ -5187,7 +5184,7 @@ function renderRoleCard() {
 // 紀錄裡有玩家自由發言與 WebLLM 生成的台詞，一律當純文字顯示
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const NAMES = ['阿遠', ...CHARS.slice(1).map(c => c.name)].join('|');
+const NAMES = CHARS.map(c => c.name).join('|');
 // 私名號：人名下方加底線（吃跳脫過的 HTML；後面的條件用來略過標籤屬性）。「你」不是人名，不加
 const PN_RE = new RegExp(`(?:${NAMES})(?![^<>]*>)`, 'g');
 const pn = html => html.replace(PN_RE, '<u class="pn">$&</u>');
@@ -5261,7 +5258,7 @@ function render(forceLog = false) {
         + (i === ME ? ' me' : '')
         + (canPick ? ' pick' : '')
         + (S.sel === i ? ' sel' : '');
-      el.innerHTML = `<span class="sname"><i class="dot" style="background:${ch.cloak}"></i>${p.name}${i === ME && p.name !== '你' ? '（你）' : ''}${p.alive ? '' : ' · 出局'}</span><span class="tags"><em class="talk">💬 ${talksOf(i).length}</em></span>` + txt(tag(p));
+      el.innerHTML = `<span class="sname"><i class="dot" style="background:${ch.cloak}"></i>${p.name}${i === ME ? '（你）' : ''}${p.alive ? '' : ' · 出局'}</span><span class="tags"><em class="talk">💬 ${talksOf(i).length}</em></span>` + txt(tag(p));
       el.title = '點「💬」看各輪發言與投票';
       el.onclick = e => {
         if (!pickable(p) || e.target.closest('.talk')) { // 不能選的時候，點整張名牌都能看
@@ -5282,7 +5279,7 @@ function render(forceLog = false) {
       const ch = CHARS[i];
       const el = document.createElement('div');
       el.className = 'seat preview' + (i === ME ? ' me' : '');
-      const pname = i === ME ? '你' : NET.role && i === 0 ? '阿遠' : ch.name;
+      const pname = ch.name + (i === ME ? '（你）' : '');
       el.innerHTML = `<span class="sname"><i class="dot" style="background:${ch.cloak}"></i>${pname}</span><span class="tags"><em class="c">${ch.title}</em></span>`;
       L.append(el);
       labels.push(el);

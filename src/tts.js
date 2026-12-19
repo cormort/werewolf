@@ -24,7 +24,7 @@ addEventListener('pointerdown', narrDecode);   // audio.js 的解鎖先跑，這
 // 旁白文字 → 句子 id；名字依 CHARS 座位編號
 function narrIds(text) {
   if (!NARR.clips) return null;
-  const idx = name => (name === '阿遠' ? 9 : CHARS.findIndex(c => c.name === name)); // 9 = 多人連線時 0 號位的阿遠
+  const idx = name => (name === '阿遠' ? 9 : CHARS.findIndex(c => c.name === name)); // 阿遠是後來才補錄的第 9 號
   const t = String(text);
   let m, ids = null;
   if ((m = t.match(/第 (\d+) 夜 · 天黑請閉眼/))) ids = [`night${m[1]}`];
@@ -32,9 +32,7 @@ function narrIds(text) {
   else if ((m = t.match(/^(\S+) 昨晚倒下了/))) ids = [`dead${idx(m[1])}`];
   else if ((m = t.match(/^(\S+) 被投票放逐/))) ids = [`out${idx(m[1])}`];
   else if ((m = t.match(/獵人 (\S+) 開槍帶走了 (\S+?)！/))) ids = [`shoot${idx(m[1])}`, `took${idx(m[2])}`];
-  else if ((m = t.match(/你開槍帶走了 (\S+?)！/))) ids = ['shoot0', `took${idx(m[1])}`];
   else if ((m = t.match(/獵人 (\S+) 選擇不開槍/))) ids = [`nofire${idx(m[1])}`];
-  else if (t.includes('你選擇不開槍')) ids = ['nofire0'];
   else if ((m = t.match(/騎士 (\S+) 決鬥 (\S+?)：\S+ 是(狼人|好人)/))) ids = [`duel${idx(m[1])}`, `duel${m[3] === '狼人' ? 'wolf' : 'good'}${idx(m[2])}`];
   else if (t.includes('平安夜')) ids = ['peace'];
   else if (t.includes('二次平票')) ids = ['pk2'];
