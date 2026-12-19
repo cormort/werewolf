@@ -1465,8 +1465,8 @@ const atBar = () => `<div id="at-list" class="pills" role="group" aria-label="�
 function replyToMentions(text, sentiments, leaving = false, named = []) {
   const at = atIds(text), ids = (at.length ? at : named).filter(id => !isHuman(id)).slice(0, 3);
   const why = /為什麼|為何|憑什麼|理由|怎麼(?:會)?這麼/.test(text), ask = /[你妳]們?(?:覺得|怎麼看|認為|怎麼想|呢|想投|懷疑誰|說說)|怎麼看|投誰[？?]|懷疑誰/.test(text);
-  const NEG = shuffle(['我是好人，要投我請先拿出具體的理由。', '可以啊，那請說清楚我哪一句話有問題。', '我沒什麼好躲的，大家可以回頭看我講過的話和投票。']); // 一次點名好幾個人時，回答不要一模一樣
-  ids.forEach((id, i) => {
+  const NEG = () => fresh(['我是好人，要投我請先拿出具體的理由。', '可以啊，那請說清楚我哪一句話有問題。', '我沒什麼好躲的，大家可以回頭看我講過的話和投票。']); // 一次點名好幾個人時，回答不要一模一樣
+  ids.forEach(id => {
     const dir = sentiments[id];
     let line;
     if (leaving) {
@@ -1474,7 +1474,7 @@ function replyToMentions(text, sentiments, leaving = false, named = []) {
         : dir === 'pos' ? `謝謝 ${nm(ME)} 最後還願意相信我，我會繼續把狼找出來。`
         : `${nm(ME)} 的話我記住了，接下來我會特別留意。`;
     } else if (why && S.why[id]?.day === S.day) line = `${nm(ME)} 要聽理由，我就說清楚：我懷疑 ${nm(S.why[id].t)}，是因為${S.why[id].why}。`;
-    else if (dir === 'neg') line = `${nm(ME)} 點名懷疑我？${NEG[i]}`;
+    else if (dir === 'neg') line = `${nm(ME)} 點名懷疑我？${NEG()}`;
     else if (dir === 'pos' && !ask) line = `謝謝 ${nm(ME)} 願意相信我，我也會站在好人這邊！`;
     else {
       const pool = alive().filter(p => p.id !== id);
@@ -1698,7 +1698,8 @@ function speechPreview(text) {
   text = text.trim();
   if (!text) return '';
   const got = speechSummary(readSpeech(text)), bad = SPEECH_RULES.filter(r => r.test(text)).map(r => r.why);
-  return [got ? `電腦會聽成：${got}` : '電腦聽不出你懷疑誰或相信誰', ...bad].join('；');
+  const at = atIds(text).map(nm).join('、'); // @ 是對他說，會回應；只打名字是提到他
+  return [at && `對 ${at} 說`, got ? `電腦會聽成：${got}` : '電腦聽不出你懷疑誰或相信誰', ...bad].filter(Boolean).join('；');
 }
 
 // 只讀不記：送出前的預覽也會呼叫，不能改到局面
@@ -2199,7 +2200,7 @@ ${targetSelect()}
 
     return `
       <div class="phead"><span class="badge day">☀️ 第 ${S.day} 天 · 發言階段</span><h2>輪到你發言</h2></div>
-      <p>從下拉選單（或點 3D 角色）選一名玩家，可以「懷疑」或「力保」他；也可直接打字發言，用 <b>@</b> 點名，被點名的電腦玩家會回應你！</p>
+      <p>從下拉選單（或點 3D 角色）選一名玩家，可以「懷疑」或「力保」他；也可直接打字發言，用 <b>@名字</b> 是對他說，他會回應你；只打名字是提到他。</p>
       ${targetSelect()}
       <div class="free-chat">
         <textarea id="chat-in" rows="1" enterkeyhint="send" aria-label="發言內容" maxlength="100" placeholder="${typeof LLM !== 'undefined' && LLM.isReady() ? '輸入自由發言（WebLLM 將即時針對你的話回應）…' : '例：@阿明 你很可疑／我是女巫，我救過小美'}" autocomplete="off"></textarea>

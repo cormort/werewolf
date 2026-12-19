@@ -129,5 +129,7 @@ assert(r[1] === 'neg' && r[2] !== 'neg', '@ 之後的「這理由」講的是被
   const b = wolfProb(6)[0]; reactClaims(analyzeFreeText('我是獵人，阿杰很可疑').claims);
   assert(S.claims.some(c => c.by === 3 && c.role === 'hunter') && wolfProb(6)[0] > b && wolfProb(3)[0] > 0.8, '冒充獵人 ' + [b, wolfProb(6)[0], wolfProb(3)[0]]);
 }
+setup(); r = analyzeFreeText('我反而覺得 @阿杰 跟 @老王 剛才互踩比較值得再聽一下').sentiments; assert(r[7] === 'neu' && r[3] === 'neu', '互踩不是在懷疑他們');
+assert(txt(speechPreview('@阿明 你覺得小美可疑嗎？')).startsWith('對 阿明 說') && !speechPreview('阿明很可疑').startsWith('對'), '@ 是對他說');
 console.log('ok');`;
 vm.runInNewContext(src + run, { assert, console, document: { getElementById: () => null } });
