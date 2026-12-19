@@ -122,6 +122,12 @@ main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);heigh
 #act>.btns:last-child{position:sticky;bottom:-14px;margin:0 -16px -14px;padding:10px 16px 14px;border-radius:0 0 15px 15px;background:var(--pan)} /* 內容要捲動時，按鈕仍看得到 */
 
 .grp{margin:0 0 9px}
+.grp summary{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:13px;font-weight:700;color:var(--gold);letter-spacing:.05em;cursor:pointer;list-style:none;user-select:none}
+.grp summary::-webkit-details-marker{display:none}
+.grp summary::before{content:"▸"}
+.grp[open] summary::before{content:"▾"}
+.grp summary .now{margin-left:auto;color:var(--ink);letter-spacing:0;text-align:right}
+.grp summary:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px;border-radius:6px}
 .grp label{display:block;font-size:12px;font-weight:700;color:var(--gold);margin-bottom:5px;letter-spacing:.05em}
 .chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 #llm-modal .chips{grid-template-columns:1fr}

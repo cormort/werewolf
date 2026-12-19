@@ -1925,6 +1925,12 @@ function targetSelect() {
       </div>`;
 }
 
+// 開局選項可收合：標題列一直顯示目前選了什麼；記住收起來的是哪幾組
+const FOLDED = new Set();
+try { JSON.parse(localStorage.getItem('ww-fold') || '[]').forEach(k => FOLDED.add(k)); } catch (e) {}
+// force：有錯誤訊息之類一定要看到的內容時強制展開，不動記住的狀態
+const fold = (key, title, now, body, force = false) => `<details class="grp" data-fold="${key}"${force ? ' data-force' : ''}${force || !FOLDED.has(key) ? ' open' : ''}><summary>${title}<span class="now">${now}</span></summary>${body}</details>`;
+
 function panel() {
   const s = S.sel;
   const sn = s != null && S.ps ? P(s).name : '';
@@ -1948,15 +1954,15 @@ function panel() {
       `<button class="pill${S.rolePref === k ? ' on' : ''}" data-pref="${k}">${lbl}</button>`
     ).join('');
 
+    const safeOpts = [['🗡️ 首夜就襲擊', !S.safeFirst && !S.noSave1], ['🕊️ 首夜不殺人', !!S.safeFirst], ['🩸 首夜襲擊，女巫不能救', !!S.noSave1]];
+
     return `
       <div class="phead"><span class="badge night">🌙 月下村莊</span><h2>準備入座</h2></div>
       <p>選擇角色配置與想玩的身分。夜晚依序：（守衛守護 →）狼人襲擊 → 預言家查驗 → 女巫用藥；白天發言推理、平票 PK 放逐。</p>
-      <div class="grp"><label>角色配置</label><div class="chips">${modeOpts}</div></div>
-      ${NET.role === 'host' ? '' : `<div class="grp"><label>體驗身分</label><div class="pills">${prefOpts}</div></div>`}
-      <div class="grp"><label>首夜規則</label><div class="pills">
-        ${[['🗡️ 首夜就襲擊', !S.safeFirst && !S.noSave1], ['🕊️ 首夜不殺人', !!S.safeFirst], ['🩸 首夜襲擊，女巫不能救', !!S.noSave1]].map(([t, on], i) =>
-          `<button class="pill${on ? ' on' : ''}" data-safe="${i}" aria-pressed="${on}">${t}</button>`).join('')}
-      </div></div>
+      ${fold('mode', '角色配置', MODES[S.mode].short, `<div class="chips">${modeOpts}</div>`)}
+      ${NET.role === 'host' ? '' : fold('pref', '體驗身分', (prefList.find(([k]) => k === S.rolePref) || prefList[0])[1], `<div class="pills">${prefOpts}</div>`)}
+      ${fold('safe', '首夜規則', safeOpts.find(o => o[1])[0], `<div class="pills">${safeOpts.map(([t, on], i) =>
+        `<button class="pill${on ? ' on' : ''}" data-safe="${i}" aria-pressed="${on}">${t}</button>`).join('')}</div>`)}
       ${netLobbyBox()}
       <div class="btns">${btn('start', '⚔️ 開始遊戲', false, 'primary')}</div>`;
   }

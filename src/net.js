@@ -257,25 +257,22 @@ function netLobbyBox() {
   if (NET.role === 'host') {
     const seats = [...NET.conns.values()].sort((a, b) => a - b);
     const who = [NET.modOnly ? '' : '阿遠（你，房主）', ...seats.map(s => `${seatName(s)}（玩家）`)].filter(Boolean);
-    return `
-      <div class="grp"><label>多人連線 · 房間代碼 <b class="room-code">${NET.code}</b></label>
+    return fold('net', '多人連線 · 房間代碼', `<b class="room-code">${NET.code}</b>`, `
         <p>邀請連結：<span class="room-link">${roomLink()}</span><br>入座：${who.join('、') || '（還沒有人）'}。空位由電腦補上。${NET.modOnly ? '<br>🎙️ 你只當主持人：不上座、看得到所有身分與夜晚行動。' : ''}</p>
         <div class="btns">
           ${btn('netCopy', NET.copied ? '✅ 已複製' : '📋 複製邀請連結', false, 'alt')}
           ${btn('netMod', `🎙️ 只當主持人：${NET.modOnly ? '開' : '關'}`, NET.modOnly && seats.includes(0), 'alt')}
           ${btn('netClose', '關閉房間', false, 'alt')}
-        </div>${err}
-      </div>`;
+        </div>${err}`, !!NET.err);
   }
   if (NET.busy) return `<div class="grp"><label>多人連線</label><p>連線中…</p></div>`;
-  return `
-      <div class="grp"><label>多人連線（和朋友一起玩，空位由電腦補上）</label>
+  return fold('net', '多人連線', '和朋友一起玩', `
+        <p>空位由電腦補上。</p>
         <div class="free-chat">
           <input id="room-in" type="text" maxlength="4" placeholder="輸入 4 碼房間代碼" autocomplete="off" value="${NET.code}">
           ${btn('netJoin', '🚪 加入房間', false, 'alt')}
           ${btn('netHost', '🌐 建立房間', false, 'alt')}
-        </div>${err}
-      </div>`;
+        </div>${err}`, !!(NET.err || NET.code));
 }
 
 function netClientLobby() {

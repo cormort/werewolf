@@ -122,6 +122,12 @@ main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);heigh
 #act>.btns:last-child{position:sticky;bottom:-14px;margin:0 -16px -14px;padding:10px 16px 14px;border-radius:0 0 15px 15px;background:var(--pan)} /* 內容要捲動時，按鈕仍看得到 */
 
 .grp{margin:0 0 9px}
+.grp summary{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:13px;font-weight:700;color:var(--gold);letter-spacing:.05em;cursor:pointer;list-style:none;user-select:none}
+.grp summary::-webkit-details-marker{display:none}
+.grp summary::before{content:"▸"}
+.grp[open] summary::before{content:"▾"}
+.grp summary .now{margin-left:auto;color:var(--ink);letter-spacing:0;text-align:right}
+.grp summary:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px;border-radius:6px}
 .grp label{display:block;font-size:12px;font-weight:700;color:var(--gold);margin-bottom:5px;letter-spacing:.05em}
 .chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 #llm-modal .chips{grid-template-columns:1fr}
@@ -2269,6 +2275,12 @@ function targetSelect() {
       </div>`;
 }
 
+// 開局選項可收合：標題列一直顯示目前選了什麼；記住收起來的是哪幾組
+const FOLDED = new Set();
+try { JSON.parse(localStorage.getItem('ww-fold') || '[]').forEach(k => FOLDED.add(k)); } catch (e) {}
+// force：有錯誤訊息之類一定要看到的內容時強制展開，不動記住的狀態
+const fold = (key, title, now, body, force = false) => `<details class="grp" data-fold="${key}"${force ? ' data-force' : ''}${force || !FOLDED.has(key) ? ' open' : ''}><summary>${title}<span class="now">${now}</span></summary>${body}</details>`;
+
 function panel() {
   const s = S.sel;
   const sn = s != null && S.ps ? P(s).name : '';
@@ -2292,15 +2304,15 @@ function panel() {
       `<button class="pill${S.rolePref === k ? ' on' : ''}" data-pref="${k}">${lbl}</button>`
     ).join('');
 
+    const safeOpts = [['🗡️ 首夜就襲擊', !S.safeFirst && !S.noSave1], ['🕊️ 首夜不殺人', !!S.safeFirst], ['🩸 首夜襲擊，女巫不能救', !!S.noSave1]];
+
     return `
       <div class="phead"><span class="badge night">🌙 月下村莊</span><h2>準備入座</h2></div>
       <p>選擇角色配置與想玩的身分。夜晚依序：（守衛守護 →）狼人襲擊 → 預言家查驗 → 女巫用藥；白天發言推理、平票 PK 放逐。</p>
-      <div class="grp"><label>角色配置</label><div class="chips">${modeOpts}</div></div>
-      ${NET.role === 'host' ? '' : `<div class="grp"><label>體驗身分</label><div class="pills">${prefOpts}</div></div>`}
-      <div class="grp"><label>首夜規則</label><div class="pills">
-        ${[['🗡️ 首夜就襲擊', !S.safeFirst && !S.noSave1], ['🕊️ 首夜不殺人', !!S.safeFirst], ['🩸 首夜襲擊，女巫不能救', !!S.noSave1]].map(([t, on], i) =>
-          `<button class="pill${on ? ' on' : ''}" data-safe="${i}" aria-pressed="${on}">${t}</button>`).join('')}
-      </div></div>
+      ${fold('mode', '角色配置', MODES[S.mode].short, `<div class="chips">${modeOpts}</div>`)}
+      ${NET.role === 'host' ? '' : fold('pref', '體驗身分', (prefList.find(([k]) => k === S.rolePref) || prefList[0])[1], `<div class="pills">${prefOpts}</div>`)}
+      ${fold('safe', '首夜規則', safeOpts.find(o => o[1])[0], `<div class="pills">${safeOpts.map(([t, on], i) =>
+        `<button class="pill${on ? ' on' : ''}" data-safe="${i}" aria-pressed="${on}">${t}</button>`).join('')}</div>`)}
       ${netLobbyBox()}
       <div class="btns">${btn('start', '⚔️ 開始遊戲', false, 'primary')}</div>`;
   }
@@ -4068,25 +4080,22 @@ function netLobbyBox() {
   if (NET.role === 'host') {
     const seats = [...NET.conns.values()].sort((a, b) => a - b);
     const who = [NET.modOnly ? '' : '阿遠（你，房主）', ...seats.map(s => `${seatName(s)}（玩家）`)].filter(Boolean);
-    return `
-      <div class="grp"><label>多人連線 · 房間代碼 <b class="room-code">${NET.code}</b></label>
+    return fold('net', '多人連線 · 房間代碼', `<b class="room-code">${NET.code}</b>`, `
         <p>邀請連結：<span class="room-link">${roomLink()}</span><br>入座：${who.join('、') || '（還沒有人）'}。空位由電腦補上。${NET.modOnly ? '<br>🎙️ 你只當主持人：不上座、看得到所有身分與夜晚行動。' : ''}</p>
         <div class="btns">
           ${btn('netCopy', NET.copied ? '✅ 已複製' : '📋 複製邀請連結', false, 'alt')}
           ${btn('netMod', `🎙️ 只當主持人：${NET.modOnly ? '開' : '關'}`, NET.modOnly && seats.includes(0), 'alt')}
           ${btn('netClose', '關閉房間', false, 'alt')}
-        </div>${err}
-      </div>`;
+        </div>${err}`, !!NET.err);
   }
   if (NET.busy) return `<div class="grp"><label>多人連線</label><p>連線中…</p></div>`;
-  return `
-      <div class="grp"><label>多人連線（和朋友一起玩，空位由電腦補上）</label>
+  return fold('net', '多人連線', '和朋友一起玩', `
+        <p>空位由電腦補上。</p>
         <div class="free-chat">
           <input id="room-in" type="text" maxlength="4" placeholder="輸入 4 碼房間代碼" autocomplete="off" value="${NET.code}">
           ${btn('netJoin', '🚪 加入房間', false, 'alt')}
           ${btn('netHost', '🌐 建立房間', false, 'alt')}
-        </div>${err}
-      </div>`;
+        </div>${err}`, !!(NET.err || NET.code));
 }
 
 function netClientLobby() {
@@ -5269,6 +5278,13 @@ function render(forceLog = false) {
       }
     }
   }
+  actEl.querySelectorAll('[data-fold]').forEach(el => {
+    el.ontoggle = () => {
+      if (el.open && 'force' in el.dataset) return;
+      FOLDED[el.open ? 'delete' : 'add'](el.dataset.fold);
+      try { localStorage.setItem('ww-fold', JSON.stringify([...FOLDED])); } catch (e) {}
+    };
+  });
   const chatVal = () => (document.getElementById('chat-in') || {}).value || '';
   document.querySelectorAll('[data-a]').forEach(el => {
     el.onclick = () => doAct(el.dataset.a, { t: el.dataset.t, text: chatVal() });

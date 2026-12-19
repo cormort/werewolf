@@ -1143,6 +1143,13 @@ function render(forceLog = false) {
       }
     }
   }
+  actEl.querySelectorAll('[data-fold]').forEach(el => {
+    el.ontoggle = () => {
+      if (el.open && 'force' in el.dataset) return;
+      FOLDED[el.open ? 'delete' : 'add'](el.dataset.fold);
+      try { localStorage.setItem('ww-fold', JSON.stringify([...FOLDED])); } catch (e) {}
+    };
+  });
   const chatVal = () => (document.getElementById('chat-in') || {}).value || '';
   document.querySelectorAll('[data-a]').forEach(el => {
     el.onclick = () => doAct(el.dataset.a, { t: el.dataset.t, text: chatVal() });
