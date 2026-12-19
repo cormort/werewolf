@@ -1965,7 +1965,7 @@ function markSpeech(text, read) {
   bad.forEach(r => { mine[`${S.day}:${r.why}`] = r.v; });
   if (bad.length) S.talkRev++;
   const got = speechSummary(read);
-  const notes = [...(got ? [`已記住你的立場：${got}`] : []), ...bad.map(r => r.why)];
+  const notes = [...(got ? [`電腦聽到你${got}，之後會用這句話判斷你可不可信`] : []), ...bad.map(r => r.why)];
   if (notes.length) say(`💬 ${notes.join('；')}。`, 's', { to: [ME] });
 }
 

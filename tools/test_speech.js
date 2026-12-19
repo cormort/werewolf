@@ -72,7 +72,7 @@ flat(); S.voteLog = [{ day: 2, voters: { 0: 1 } }]; S.talkRev++; const v1 = P5(1
 setup(); S.voteLog = []; S.phase = 'vote'; S.votes = {}; castVote({ 0: null, 2: 3 }); assert(S.voteLog[0].skip.join() === '0', '記下棄票');
 flat(); S.voteLog = [{ day: 1, voters: { 1: 3, 2: 3, 4: 3 }, skip: [] }]; S.talkRev++; { const raw = P5(0); S.voteLog[0].skip = [0]; S.talkRev++; assert(P5(0) < raw, '棄票調輕'); }
 // 提示只有自己看得到，按鈕和打字走同一套
-flat(); speak('我懷疑阿明'); const e = S.log[S.log.length - 1]; assert(sees(e, 0) && !sees(e, 2) && txt(e.t).includes('已記住你的立場：懷疑 阿明'));
+flat(); speak('我懷疑阿明'); const e = S.log[S.log.length - 1]; assert(sees(e, 0) && !sees(e, 2) && txt(e.t).includes('電腦聽到你懷疑 阿明，之後會用這句話判斷你可不可信'));
 const typed = P5(1); flat(); addStance(0, 1, 1); assert(P5(1) === typed);
 // 首夜襲擊、女巫不能救：首夜不能用、看不到誰被襲擊；第 2 夜起恢復
 start('classic8', 'witch'); Object.assign(S, { noSave1: true, day: 1, phase: 'witch', kill: 1 }); ME = 0;
