@@ -7,7 +7,11 @@
 <meta name="claude:search" content="3D 單人狼人殺網頁遊戲：你和七至八名電腦村民圍著燭光圓桌站在月夜村莊裡，可旋轉視角。支援 8 人預女獵／9 人標準局／9 人騎士局／9 人守衛局，隨機或指定體驗狼人、預言家、女巫、獵人、騎士、守衛與村民，含白天發言互動、3D 對話氣泡、平票 PK、遺言與多情緒即時合成配樂。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" crossorigin>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/192.png">
+<link rel="apple-touch-icon" href="icons/180.png">
+<meta name="theme-color" content="#090d1a">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <style>
 :root{
@@ -280,6 +284,7 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
       <div id="log" aria-live="polite"></div>
     </section>
     <p id="stage-tip" class="tip">拖曳旋轉視角、滾輪縮放；按 V 切換第一人稱；點選 3D 角色或名牌選擇目標。</p>
+    <p id="pwa-tip" class="tip" role="status" hidden></p>
   </div>
 </main>
 
@@ -5736,6 +5741,26 @@ function bindStageUI() {
 
 bindStageUI();
 render();
+
+// ── PWA：註冊 sw.js，整個遊戲存進瀏覽器，離線也能單人玩 ──
+if ('serviceWorker' in navigator) {
+  const tip = document.getElementById('pwa-tip'), sw = navigator.serviceWorker;
+  const say = t => { tip.textContent = t; tip.hidden = !t; };
+  const hadOld = !!sw.controller;
+  // 有新版：還在開局畫面就直接換新，玩到一半不打斷，下次打開才換
+  sw.addEventListener('controllerchange', () => {
+    if (hadOld && S.phase === 'start' && !NET.role && !NET.busy && LLM.status === 'idle') location.reload();
+  });
+  sw.register('sw.js').then(reg => {
+    const w = reg.installing;
+    if (hadOld || !w) return;
+    say('📥 正在下載離線資料（約 12 MB）…');
+    w.addEventListener('statechange', () => {
+      if (w.state === 'activated') say('✅ 已可離線單人遊玩');
+      else if (w.state === 'redundant') say('⚠️ 離線資料沒下載完，下次連網打開會接著抓');
+    });
+  }).catch(() => {});
+}
 
 }
 </script>
