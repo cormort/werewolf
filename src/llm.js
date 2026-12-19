@@ -209,7 +209,8 @@ const LLM = {
   },
 
   buildMessages(ctx) {
-    const modelObj = LLM_MODELS.find(m => m.key === this.selectedKey) || LLM_MODELS[0];
+    const modelObj = LLM_MODELS.find(m => m.f16 === this.loadedId || m.f32 === this.loadedId)
+      || LLM_MODELS.find(m => m.key === this.selectedKey) || LLM_MODELS[0];
     const noThink = modelObj.qwen3 ? ' /no_think' : '';
     const traitDesc = {
       calm: '冷靜理性、語氣沉穩',
@@ -231,7 +232,7 @@ const LLM = {
 
     const user = [
       `你的名字：${ctx.name}（${ctx.title}，性格：${traitDesc}）`,
-      `你的真實身分：${ctx.roleName}${ctx.wolfMates ? `（狼隊友：${ctx.wolfMates}，絕不可出賣隊友）` : ''}`,
+      `你的真實身分：${ctx.roleName}${ctx.wolfMates ? `（狼隊友：${ctx.wolfMates}，通常互相掩護，除非本次發言意圖明確要倒鉤踩隊友）` : ''}`,
       `目前場況：第 ${ctx.day} 天，存活玩家：${ctx.aliveNames}`,
       ctx.recent ? `近期關鍵紀錄：${ctx.recent}` : '',
       `本次發言核心意圖（請用你的性格自然說出來）：${ctx.intent}`,

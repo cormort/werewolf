@@ -830,6 +830,8 @@ function renderLog() {
   lg.scrollTop = lg.scrollHeight;
 }
 
+let lastActKey = '';
+
 function render() {
   const L = document.getElementById('labels');
   L.innerHTML = '';
@@ -881,7 +883,33 @@ function render() {
     phaseEl.textContent = `${isDay ? '☀️' : '🌙'} 第 ${S.day} ${isDay ? '天' : '夜'} · ${label} · 存活 ${alive().length} 人${me().role === 'wolf' ? `（${wolvesLeft}狼）` : ''}`;
   }
 
-  document.getElementById('act').innerHTML = txt(panel());
+  const actEl = document.getElementById('act');
+  const actKey = `${S.gameId || ''}:${S.phase}:${S.day || 0}`;
+  let draft = null;
+  if (actKey === lastActKey) {
+    const prevIn = actEl.querySelector('#chat-in, #room-in');
+    if (prevIn && (prevIn.value || document.activeElement === prevIn)) {
+      draft = {
+        id: prevIn.id,
+        val: prevIn.value,
+        focused: document.activeElement === prevIn,
+        start: prevIn.selectionStart,
+        end: prevIn.selectionEnd,
+      };
+    }
+  }
+  lastActKey = actKey;
+  actEl.innerHTML = txt(panel());
+  if (draft) {
+    const nextIn = document.getElementById(draft.id);
+    if (nextIn) {
+      nextIn.value = draft.val;
+      if (draft.focused) {
+        nextIn.focus();
+        try { if (draft.start != null) nextIn.setSelectionRange(draft.start, draft.end); } catch (e) {}
+      }
+    }
+  }
   const chatVal = () => (document.getElementById('chat-in') || {}).value || '';
   document.querySelectorAll('[data-a]').forEach(el => {
     el.onclick = () => doAct(el.dataset.a, { t: el.dataset.t, text: chatVal() });
@@ -960,7 +988,10 @@ function bindStageUI() {
   document.querySelectorAll('[data-filter]').forEach(el => {
     el.onclick = () => {
       S.logFilter = el.dataset.filter;
-      render();
+      document.querySelectorAll('[data-filter]').forEach(t => {
+        t.classList.toggle('on', t.dataset.filter === S.logFilter);
+      });
+      renderLog();
     };
   });
 }

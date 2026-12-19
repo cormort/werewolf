@@ -22,8 +22,9 @@ const genCode = () => Array.from({ length: 4 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23
 
 function netReset(msg) {
   const wasClient = NET.role === 'client';
+  clearTimeout(NET.copyTimer);
   try { NET.peer && NET.peer.destroy(); } catch (e) {}
-  Object.assign(NET, { role: null, peer: null, conn: null, code: wasClient ? NET.code : '', busy: false, err: msg || '', lobby: null, copied: false });
+  Object.assign(NET, { role: null, peer: null, conn: null, code: wasClient ? NET.code : '', busy: false, err: msg || '', lobby: null, copied: false, copyTimer: null });
   NET.conns.clear();
   ME = 0;
   if (wasClient) {
@@ -119,9 +120,9 @@ function netHumans() {
   return [...(NET.modOnly ? [] : [0]), ...NET.conns.values()].sort((a, b) => a - b);
 }
 
-// 只留這個座位看得到的資訊：別人的身分、預言家查驗、女巫藥水、狼刀、守衛、別人的私密紀錄與未公開的票都拿掉
+// 只留這個座位看得到的資訊：別人的身分、預言家查驗、女巫藥水、狼刀、守衛、AI 內部計畫與未公開的票都拿掉
 function viewFor(k) {
-  const v = JSON.parse(JSON.stringify({ ...S, suspicion: null, sel: null }));
+  const v = JSON.parse(JSON.stringify({ ...S, suspicion: null, sel: null, hook: {}, knightWarn: null, seerPlan: {} }));
   if (!v.ps) return v;
   const mine = S.ps[k], end = S.phase === 'end';
   v.ps.forEach(p => {
