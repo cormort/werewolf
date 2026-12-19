@@ -1,21 +1,37 @@
 // ── 多人連線：房主的瀏覽器跑遊戲引擎，其他人用 PeerJS（WebRTC）連進來 ──
 // PeerJS 公用伺服器只負責牽線；房主只把「這個座位看得到的」狀態傳給各玩家，玩家只回傳操作。
 // ponytail: 只有 STUN、沒有 TURN，嚴格的公司／公部門網路可能連不上；要更穩再加 TURN 伺服器
-const NET = { role: null, peer: null, conn: null, conns: new Map(), code: '', modOnly: false, busy: false, err: '', lobby: null, copied: false, copyTimer: null };
+const NET = { role: null, peer: null, conn: null, conns: new Map(), code: '', modOnly: false, busy: false, err: '', lobby: null, copied: false, copyTimer: null, qr: '' };
 const ROOM_PREFIX = 'werewolf3d-room-';
 const seatName = i => (i === 0 ? '阿遠' : CHARS[i].name);
 const roomLink = () => `${location.origin}${location.pathname}?room=${NET.code}`;
 
-function loadPeer() {
-  const get = () => window.Peer || (window.peerjs && window.peerjs.Peer);
+function loadLib(src, get) {
   if (get()) return Promise.resolve(get());
   return new Promise((ok, no) => {
     const s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
+    s.src = 'https://cdn.jsdelivr.net/npm/' + src;
     s.onload = () => ok(get());
     s.onerror = () => no(new Error('load'));
     document.head.append(s);
   });
+}
+const loadPeer = () => loadLib('peerjs@1.5.4/dist/peerjs.min.js', () => window.Peer || (window.peerjs && window.peerjs.Peer));
+
+// 邀請連結的 QR code，在本機產生；元件載不到就不顯示，連結和代碼照樣能用
+async function makeQr() {
+  if (NET.qr) return; // 斷線重連會再觸發一次
+  const code = NET.code;
+  try {
+    const q = (await loadLib('qrcode-generator@1.4.4/qrcode.js', () => window.qrcode))(0, 'M');
+    q.addData(roomLink());
+    q.make();
+    if (NET.code !== code) return;
+    NET.qr = q.createSvgTag({ scalable: true, margin: 4 });
+    render();
+    const el = document.querySelector('.room-qr');
+    if (el) el.scrollIntoView({ block: 'center' });
+  } catch (e) {}
 }
 
 const genCode = () => Array.from({ length: 4 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
@@ -24,7 +40,7 @@ function netReset(msg) {
   const wasClient = NET.role === 'client';
   clearTimeout(NET.copyTimer);
   try { NET.peer && NET.peer.destroy(); } catch (e) {}
-  Object.assign(NET, { role: null, peer: null, conn: null, code: wasClient ? NET.code : '', busy: false, err: msg || '', lobby: null, copied: false, copyTimer: null });
+  Object.assign(NET, { role: null, peer: null, conn: null, code: wasClient ? NET.code : '', busy: false, err: msg || '', lobby: null, copied: false, copyTimer: null, qr: '' });
   NET.conns.clear();
   ME = 0;
   if (wasClient) {
@@ -50,6 +66,7 @@ async function netHost() {
       Object.assign(NET, { busy: false, role: 'host', err: '' });
       ME = NET.modOnly ? -1 : 0;
       render();
+      makeQr();
     });
     peer.on('connection', onConnect);
     peer.on('disconnected', () => { if (NET.peer === peer && !peer.destroyed) peer.reconnect(); });
@@ -266,6 +283,7 @@ function netLobbyBox() {
     const seats = [...NET.conns.values()].sort((a, b) => a - b);
     const who = [NET.modOnly ? '' : '阿遠（你，房主）', ...seats.map(s => `${seatName(s)}（玩家）`)].filter(Boolean);
     return fold('net', '多人連線 · 房間代碼', `<b class="room-code">${NET.code}</b>`, `
+        ${NET.qr ? `<div class="room-qr"><div role="img" aria-label="加入房間的 QR code">${NET.qr}</div><p>用手機相機掃一下就能加入</p></div>` : ''}
         <p>邀請連結：<span class="room-link">${roomLink()}</span><br>入座：${who.join('、') || '（還沒有人）'}。空位由電腦補上。${NET.modOnly ? '<br>🎙️ 你只當主持人：不上座、看得到所有身分與夜晚行動。' : ''}</p>
         <div class="btns">
           ${btn('netCopy', NET.copied ? '✅ 已複製' : '📋 複製邀請連結', false, 'alt')}
