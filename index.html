@@ -46,7 +46,15 @@ main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);heigh
 .hud-title h1{font:900 30px/1.05 "Noto Serif TC",serif;margin:0;letter-spacing:.04em;background:linear-gradient(135deg,#fff8e6,var(--gold));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
 #phase{margin:4px 0 0;color:#e5eaf7;font-size:15px;font-weight:700}
 
-.toolbar{display:flex;flex-wrap:wrap;gap:6px;pointer-events:auto}
+.hud-menu{display:flex;gap:6px;margin-left:auto;pointer-events:auto}
+#settings{position:relative}
+.toolbar{position:absolute;right:0;top:calc(100% + 6px);display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:14px;background:rgba(10,14,28,.94);border:1px solid var(--line);box-shadow:var(--shadow);white-space:nowrap}
+.toolbar .tbtn{text-align:left}
+#settings summary{display:inline-flex;align-items:center;gap:6px;list-style:none;user-select:none}
+#settings summary::-webkit-details-marker{display:none}
+#settings summary::after{content:"▸"}
+#settings[open] summary::after{content:"▾"}
+#settings summary:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
 .tbtn{min-height:36px;padding:0 12px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:var(--glass);backdrop-filter:blur(8px);color:var(--ink);font:700 13px "Noto Sans TC",sans-serif;cursor:pointer;transition:transform .12s,border-color .15s,background .15s}
 .tbtn:hover{border-color:var(--gold);background:rgba(28,36,64,.88);transform:translateY(-1px)}
 .tbtn.off{opacity:.68}
@@ -197,8 +205,6 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
   /* 手機：標題與工具列移到 3D 畫面上方，不再蓋住後排名牌 */
   #stage{display:flex;flex-direction:column}
   #hud{position:relative;inset:auto;order:-1;padding:10px 10px 8px;gap:8px;background:#0a1024}
-  .toolbar{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}
-  .tbtn{flex:none}
   #cv{height:52vh;height:52dvh;min-height:320px}
   .hud-title h1{font-size:24px}
   .role-card{left:10px;bottom:10px;min-width:185px;padding:9px 11px}
@@ -225,6 +231,10 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
         <h1>狼人殺 3D</h1>
         <p id="phase">🌙 月下村莊</p>
       </div>
+      <div class="hud-menu">
+      <button id="btn-rules" class="tbtn">📖 規則</button>
+      <details id="settings">
+      <summary class="tbtn">⚙️ 設定</summary>
       <div class="toolbar">
         <button id="btn-llm" class="tbtn off">🤖 本機AI：關</button>
         <button id="btn-music" class="tbtn" aria-pressed="true">🎵 配樂：開</button>
@@ -233,7 +243,8 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
         <button id="btn-pace" class="tbtn" aria-pressed="false">⏩ 語速：正常</button>
         <button id="btn-view" class="tbtn" aria-pressed="false" title="切換俯瞰／第一人稱視角（快速鍵 V）">👁️ 第一人稱</button>
         <button id="btn-cam" class="tbtn">🎯 重置視角</button>
-        <button id="btn-rules" class="tbtn">📖 規則</button>
+      </div>
+      </details>
       </div>
     </div>
     <div id="role-card" class="role-card" hidden></div>
@@ -5350,6 +5361,11 @@ function render(forceLog = false) {
 function bindStageUI() {
   bindAudioControls();
   if (typeof bindLlmModal === 'function') bindLlmModal();
+
+  // 設定按鈕列可收合，記住上次的選擇
+  const settings = document.getElementById('settings');
+  try { settings.open = localStorage.getItem('ww-settings') === 'on'; } catch (e) {}
+  settings.ontoggle = () => { try { localStorage.setItem('ww-settings', settings.open ? 'on' : 'off'); } catch (e) {} };
 
   const viewBtn = document.getElementById('btn-view');
   if (viewBtn) viewBtn.onclick = () => setCamMode(camMode === 'fp' ? 'overview' : 'fp');

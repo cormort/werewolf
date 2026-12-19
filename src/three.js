@@ -1236,6 +1236,11 @@ function bindStageUI() {
   bindAudioControls();
   if (typeof bindLlmModal === 'function') bindLlmModal();
 
+  // 設定按鈕列可收合，記住上次的選擇
+  const settings = document.getElementById('settings');
+  try { settings.open = localStorage.getItem('ww-settings') === 'on'; } catch (e) {}
+  settings.ontoggle = () => { try { localStorage.setItem('ww-settings', settings.open ? 'on' : 'off'); } catch (e) {} };
+
   const viewBtn = document.getElementById('btn-view');
   if (viewBtn) viewBtn.onclick = () => setCamMode(camMode === 'fp' ? 'overview' : 'fp');
   try {
