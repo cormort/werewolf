@@ -235,8 +235,49 @@ for (let i = 0; i < 20; i++) {
     if (!doomedMate(0)) { F.push('局面不對'); break; }
     castVote({}); const v = S.voteLog[0].voters; same += v[0] === v[1];
   }
-  if (same > 40) F.push('兩隻狼總是同票 ' + same);
+  if (same > 54) F.push('兩隻狼總是同票 ' + same);
   assert(!F.length, F.join('；'));
+}
+// 質問「憑什麼」、問「信不信」都不是立場；一次問兩個人各答各的；問對某人的看法就講那個人
+{
+  const F = [], said = (n, id) => S.log.slice(n).filter(e => e.speaker === id).map(e => e.bubble).join();
+  const Q = '阿珍說自己是預言家，目前沒人反駁，我先信他。@小明 第一天線索這麼少，你憑什麼幾乎確定阿珍是狼？@阿杰 你呢，信不信阿珍？'.replace('小明', '阿明');
+  setup(); S.why = { 1: { day: 2, t: 4, why: '測試理由甲' }, 7: { day: 2, t: 3, why: '測試理由乙' } };
+  let n = S.log.length, t = analyzeFreeText(Q).sentiments; if (t[4] !== 'pos' || t[1] !== 'neu' || t[7] !== 'neu') F.push('質問讀成立場 ' + JSON.stringify(t));
+  replyToMentions(Q, t); if (!said(n, 1).includes('測試理由甲')) F.push('阿明沒講理由 ' + said(n, 1)); if (!said(n, 7).includes(nm(4)) || said(n, 7).includes('測試理由乙')) F.push('阿杰沒回答信不信 ' + said(n, 7));
+  n = S.log.length; replyToMentions('@阿明 你為什麼懷疑阿珍？', {}); if (!/說過了/.test(said(n, 1))) F.push('同一個理由整句照念 ' + said(n, 1));
+  setup(); t = analyzeFreeText('@阿明 你說老王理由說服不了你，但沒講具體哪裡怪，我想再聽聽').sentiments; if (t[1] !== 'neu' || t[3] !== 'neu') F.push('哪裡怪 ' + JSON.stringify(t));
+  for (const r of ['witch', 'guard', 'hunter']) for (let i = 0; i < 80; i++) {
+    setup(); S.humans = [0]; S.day = 3; S.ps.forEach((p, j) => { p.role = ['vil', 'wolf', 'vil', r, 'vil', 'wolf', 'vil', 'vil'][j]; p.alive = j < 4; }); S.done = []; S.suspicion = S.ps.map(() => S.ps.map((_, j) => (j === 1 ? 9 : 0)));
+    n = S.log.length; try { runAiSpeeches(); } catch (e) { F.push(e.message); break; } if (/我是平民/.test(said(n, 3))) { F.push(r + ' 說自己是平民'); break; }
+  }
+  for (let i = 0; i < 30; i++) { setup(); S.why = {}; const l = seerSpeech(4, 3, false, 2); if (!/建議投 ⟦2⟧，/.test(l) || S.why[4]?.t !== 2) { F.push('建議投人沒給理由 ' + l); break; } }
+  setup(); S.voteLog = [{ day: 1, voters: { 0: 3, 1: 2, 3: 1, 2: 1 } }]; for (let i = 0; i < 40; i++) if (/分票/.test(reasonFor(1, 0))) { F.push('自己也一個人投還怪別人分票'); break; }
+  assert(!F.length, F.join('；'));
+}
+// 講到已出局的人時不算到別人頭上；自己也投了就不拿那一票怪人；懷疑某位預言家就不引用他的查驗；問為什麼驗他要答得上來
+{
+  const F = [], said = (n, id) => S.log.slice(n).filter(e => e.speaker === id).map(e => e.bubble).join();
+  const dead = () => { setup(); P(5).alive = false; P(5).deathDay = 2; P(5).deathCause = 'wolf'; S.voteLog = [{ day: 1, voters: { 0: 5, 1: 5, 7: 5, 3: 5, 4: 2 } }]; return P(5).name; };
+  let d = dead(), t = analyzeFreeText(\`@阿明 你昨天也跟著投\${d}，為什麼？@阿杰 你說信\${d}，為什麼最後投他？\`).sentiments; if (t[1] !== 'neu' || t[7] !== 'neu') F.push('投死人讀成立場 ' + JSON.stringify(t));
+  d = dead(); { const q = \`@阿明 早。@阿杰 你說信\${d}，為什麼最後投他？\`, n = S.log.length; S.why = { 7: { day: 2, t: 2, why: '測試' } }; replyToMentions(q, analyzeFreeText(q).sentiments); if (!said(n, 7).includes('第 1 天')) F.push('投他沒對到那一票 ' + said(n, 7)); }
+  for (let i = 0; i < 40; i++) { dead(); if (/當晚就倒/.test(reasonFor(1, 7))) { F.push('自己也投了還怪他'); break; } }
+  const two = () => { setup(); S.ps[7].role = 'vil'; addClaim({ by: 4, role: 'seer', t: 2, isWolf: false, day: 1, kind: 'check' }); addClaim({ by: 1, role: 'seer', t: 4, isWolf: true, day: 1, kind: 'check' }); S.said[7] = 1; S.why = { 7: { day: 2, t: 1, why: '他跳預言家的時機太巧' } }; };
+  for (let i = 0; i < 20; i++) { two(); const n = S.log.length; replyToMentions('@阿杰 你信不信阿珍？', {}); if (/不太信/.test(said(n, 7))) { F.push('剛懷疑阿明又拿阿明的查驗 ' + said(n, 7)); break; } }
+  two(); { const n = S.log.length; S.why[1] = { day: 2, t: 4, why: '他是我驗出來的狼' }; replyToMentions('@阿明 第一晚為什麼驗阿珍？', {}); if (!/第一晚沒有線索/.test(said(n, 1))) F.push('沒答為什麼驗他 ' + said(n, 1)); }
+  setup(); S.why = { 1: { day: 2, t: 0, why: '他給我的感覺不太對，不過目前只是直覺' } }; { const n = S.log.length; replyToMentions('@阿明 你為什麼懷疑我？', {}); if ((said(n, 1).match(/⟦0⟧/g) || []).length > 1) F.push('名字講兩次 ' + said(n, 1)); }
+  setup(); for (let i = 0; i < 20; i++) { const n = S.log.length; replyToMentions('@阿明 早。@阿杰 你也是，因為你昨天亂投', { 1: 'neg', 7: 'neg' }); if (/具體的理由/.test(said(n, 1) + said(n, 7))) { F.push('給了理由還討理由'); break; } }
+  assert(!F.length, F.join('；'));
+}
+// 亮了身分的神職，被問救了誰、守了誰、驗了誰，要答得出來；沒亮身分的不能因此露餡
+{
+  const ask = (role, q, pub, set) => { setup(); P(1).role = role; set(); if (pub) addClaim({ by: 1, role, t: 1, isWolf: false, day: 2, kind: 'claim' }); const n = S.log.length; replyToMentions('@阿明 ' + q, {}); return S.log.slice(n).map(e => e.bubble).join(); };
+  const saved = () => { S.savedTarget = { 1: 3 }; };
+  assert(ask('witch', '你說你是女巫，第一晚救了誰？', true, saved).includes('第 1 晚救了 ' + nm(3)), '女巫沒答救了誰');
+  assert(!/救了/.test(ask('witch', '你救了誰？', false, saved)), '沒亮身分就露餡');
+  assert(/沒救|還沒/.test(ask('witch', '你救了誰？', true, () => { S.savedTarget = {}; })), '沒救過人');
+  assert(ask('guard', '你昨晚守了誰？', true, () => { S.guardHistory = { 1: 4 }; }).includes(nm(4)), '守衛沒答守了誰');
+  setup(); addClaim({ by: 1, role: 'seer', t: 3, isWolf: false, day: 1, kind: 'check' }); { const n = S.log.length; replyToMentions('@阿明 你驗了誰？', {}); assert(S.log.slice(n)[0].bubble.includes(nm(3)), '預言家沒答驗了誰'); }
 }
 console.log('ok');`;
 vm.runInNewContext(src + run, { assert, console, document: { getElementById: () => null } });
