@@ -20,11 +20,26 @@ function narrDecode() {
     removeEventListener('pointerdown', narrDecode);
   }).catch(() => { NARR.decoding = false; });
 }
+// 隨機姓名的句子每個名字一個小檔（audio/names/10.mp3 起，順序＝CHARS 的 alt 由上而下），只載入這局抽到的，換局就丟掉
+const ALT_NAMES = CHARS.flatMap(c => c.alt), altNo = id => { const n = +String(id).match(/\d*$/)[0]; return n >= 10 ? n : 0; };
+NARR.names = {};
+function narrNames() {
+  if (!NARR.clips || !SND.ctx || !S.ps) return;
+  const need = S.ps.map(p => 10 + ALT_NAMES.indexOf(p.name)).filter(n => n >= 10 && NARR.clips[`dead${n}`]);
+  Object.keys(NARR.names).forEach(n => { if (!need.includes(+n)) delete NARR.names[n]; });
+  need.filter(n => !(n in NARR.names)).forEach(n => {
+    NARR.names[n] = null; // 載入中
+    fetch(`audio/names/${n}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => SND.ctx.decodeAudioData(b))
+      .then(buf => { if (n in NARR.names) NARR.names[n] = buf; }).catch(() => { delete NARR.names[n]; });
+  });
+}
+const narrBuf = id => (altNo(id) ? NARR.names[altNo(id)] : NARR.buf);
 addEventListener('pointerdown', narrDecode);   // audio.js 的解鎖先跑，這時 SND.ctx 已建立
 // 旁白文字 → 句子 id；名字依 CHARS 座位編號
 function narrIds(text) {
   if (!NARR.clips) return null;
-  const idx = name => (name === '阿遠' ? 9 : CHARS.findIndex(c => c.name === name)); // 阿遠是後來才補錄的第 9 號
+  const alt = name => (ALT_NAMES.includes(name) ? 10 + ALT_NAMES.indexOf(name) : -1);
+  const idx = name => (name === '阿遠' ? 9 : CHARS.some(c => c.name === name) ? CHARS.findIndex(c => c.name === name) : alt(name)); // 阿遠是後來才補錄的第 9 號
   const t = String(text);
   let m, ids = null;
   if ((m = t.match(/第 (\d+) 夜 · 天黑請閉眼/))) ids = [`night${m[1]}`];
@@ -44,7 +59,8 @@ function narrIds(text) {
 }
 // 播出需要音檔已解碼完成
 function narrClips(text) {
-  return NARR.buf ? narrIds(text) : null;
+  const ids = narrIds(text);
+  return ids && ids.every(narrBuf) ? ids : null;
 }
 function narrPlay(ids) {
   if (!SND.ctx) audioInit();
@@ -55,7 +71,7 @@ function narrPlay(ids) {
   ids.forEach(id => {
     const [off, dur] = NARR.clips[id];
     const src = A.createBufferSource();
-    src.buffer = NARR.buf;
+    src.buffer = narrBuf(id);
     src.connect(SND.buses.master);
     src.start(when, off, dur);
     NARR.srcs.push(src);
@@ -75,6 +91,7 @@ function ttsDuck(on) {
 // 旁白要念多久（毫秒），讓後面的事件等它念完；沒錄音的句子是 0
 // 用句子表算長度，音檔還在解碼也要先預留時間，免得解碼完成後突然有聲、跟後面的事件重疊
 function ttsMs(text) {
+  if (ttsOn()) narrNames();
   const clips = ttsOn() && narrIds(text);
   return clips ? clips.reduce((t, c) => t + NARR.clips[c][1] * 1000, 0) + 300 : 0;
 }

@@ -50,7 +50,7 @@ const CHARS = [
   { name: '林伯', alt: ['財伯', '旺伯', '福伯'], title: '老旅商',   trait: 'witty',   cloak: '#265c66', trim: '#dfb86c', hairColor: '#b7b3ab', skin: '#dfa985', hair: 'HairShort', acc: ['AccBeard', 'AccGlasses', 'AccCap'], hatColor: '#243d44', scarfColor: '#c9974c', pitch: 0.82 },
 ];
 
-// 隨機姓名：每個角色從自己的名字庫抽（原名也在裡面）。旁白只錄了原名，抽到別的名字時，念到名字的句子不出聲
+// 隨機姓名：每個角色從自己的名字庫抽（原名也在裡面）。改名單要重錄旁白（tools/narrator_tts.ipynb 的 NAMES 順序要一致）
 const namesOf = i => [CHARS[i].name, ...CHARS[i].alt];
 
 const TRAIT_LINES = {
@@ -534,6 +534,7 @@ function start(modeOverride, prefOverride, humans, prefs) {
     winner: null,
     nightDeaths: [],
   };
+  if (S.ps.some(p => p.name === '小雨')) S.ps.forEach(p => { if (p.name === '小宇') p.name = CHARS[p.id].name; }); // 同音，旁白聽不出是誰
 
   say(`新局開始：${mode.label}（${mode.summary}）`, 'k', { key: true });
   humans.forEach(h => {
@@ -2097,7 +2098,7 @@ function panel() {
       ${fold('safe', '首夜規則', safeOpts.find(o => o[1])[0], `<div class="pills">${safeOpts.map(([t, on], i) =>
         `<button class="pill${on ? ' on' : ''}" data-safe="${i}" aria-pressed="${on}">${t}</button>`).join('')}</div>`)}
       ${fold('name', '姓名', S.randName ? '🎲 每局隨機' : '📛 固定姓名', `<div class="pills">${[['📛 固定姓名', !S.randName], ['🎲 每局隨機', !!S.randName]].map(([t, on], i) =>
-        `<button class="pill${on ? ' on' : ''}" data-rand="${i}" aria-pressed="${on}">${t}</button>`).join('')}</div>${S.randName ? '<p>旁白只錄了固定姓名，抽到新名字時，念到名字的句子不會出聲。</p>' : ''}`)}
+        `<button class="pill${on ? ' on' : ''}" data-rand="${i}" aria-pressed="${on}">${t}</button>`).join('')}</div>`)}
       ${netLobbyBox()}
       <div class="btns">${btn('start', '⚔️ 開始遊戲', false, 'primary')}</div>`;
   }

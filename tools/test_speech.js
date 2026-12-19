@@ -137,8 +137,9 @@ assert(txt(speechPreview('@阿明 你覺得小美可疑嗎？')).startsWith('對
   assert(new Set(all).size === all.length && all.every(n => n.length === 2), '名字重複');
   assert(all.every(n => !WORD_OF.some(e => { e.re.lastIndex = 0; return e.re.test(n); })), '名字和字典撞字');
   S.randName = true;
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 120; i++) {
     setup(); S.ps.forEach((p, j) => { if (!namesOf(j).includes(p.name)) throw new Error('抽錯名字 ' + p.name); draws.add(p.name); });
+    assert(!(S.ps[0].name === '小宇' && S.ps[2].name === '小雨'), '同音名字同局');
     const a = readSpeech('@' + P(1).name + ' 你很可疑，我相信' + P(3).name).sentiments;
     assert(a[1] === 'neg' && a[3] === 'pos', P(1).name + P(3).name);
   }
