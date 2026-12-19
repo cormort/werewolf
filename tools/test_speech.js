@@ -79,5 +79,15 @@ start('classic8', 'witch'); Object.assign(S, { noSave1: true, day: 1, phase: 'wi
 assert(!canPlayerWitchSave() && !panel().includes(nm(1) + '</b> 遭到'), '首夜不能救');
 act(0, 'save'); assert(S.kill === 1 && S.pot.save === 1, '硬送 save 也沒用');
 S.day = 2; assert(canPlayerWitchSave() && panel().includes('遭到狼人襲擊'), '第 2 夜可救');
+// 多人選身分：撞到時只給一個人且兩邊都有機會，牌組不變，沒有的身分當隨機
+{
+  const won = [0, 0], deck = [...MODES.classic8.roles].sort().join();
+  for (let i = 0; i < 400; i++) {
+    const r = dealPrefs(shuffle(MODES.classic8.roles), { 0: 'seer', 1: 'seer', 2: 'wolf', 3: 'guard', 4: undefined, 5: 'wolf' });
+    if ((r[0] === 'seer') === (r[1] === 'seer') || r[2] !== 'wolf' || r[5] !== 'wolf' || [...r].sort().join() !== deck) throw new Error('發牌錯誤 ' + r);
+    won[r[0] === 'seer' ? 0 : 1]++;
+  }
+  if (Math.min(...won) < 140) throw new Error('撞身分不公平 ' + won);
+}
 console.log('ok');`;
 vm.runInNewContext(src + run, { assert, console, document: { getElementById: () => null } });

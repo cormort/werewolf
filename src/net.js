@@ -1,7 +1,7 @@
 // ── 多人連線：房主的瀏覽器跑遊戲引擎，其他人用 PeerJS（WebRTC）連進來 ──
 // PeerJS 公用伺服器只負責牽線；房主只把「這個座位看得到的」狀態傳給各玩家，玩家只回傳操作。
 // ponytail: 只有 STUN、沒有 TURN，嚴格的公司／公部門網路可能連不上；要更穩再加 TURN 伺服器
-const NET = { role: null, peer: null, conn: null, conns: new Map(), code: '', modOnly: false, busy: false, err: '', lobby: null, copied: false, copyTimer: null, qr: '' };
+const NET = { role: null, peer: null, conn: null, conns: new Map(), code: '', modOnly: false, allRandom: false, busy: false, err: '', lobby: null, copied: false, copyTimer: null, qr: '' };
 const ROOM_PREFIX = 'werewolf3d-room-';
 const seatName = i => (i === 0 ? '阿遠' : CHARS[i].name);
 const roomLink = () => `${location.origin}${location.pathname}?room=${NET.code}`;
@@ -108,6 +108,7 @@ function onHostData(conn, m) {
   conn.lastSeen = Date.now();
   if (m && m.k === 'bye') return onLeave(conn);
   const seat = NET.conns.get(conn);
+  if (m && m.k === 'pref') { conn.pref = String(m.v); return; }
   if (seat == null || !m || m.k !== 'act' || typeof m.a !== 'string' || m.a === 'start' || m.a === 'lobby') return;
   act(seat, m.a, {
     sel: Number.isInteger(m.sel) ? m.sel : null,
@@ -137,9 +138,15 @@ function netHumans() {
   return [...(NET.modOnly ? [] : [0]), ...NET.conns.values()].sort((a, b) => a - b);
 }
 
+// 各座位想玩的身分；亂填的值發牌時配不到牌，等於隨機
+function netPrefs() {
+  if (NET.allRandom) return {};
+  return Object.fromEntries([...(NET.modOnly ? [] : [[0, S.rolePref]]), ...[...NET.conns].map(([c, seat]) => [seat, c.pref])]);
+}
+
 // 只留這個座位看得到的資訊：別人的身分、預言家查驗、女巫藥水、狼刀、守衛、AI 內部計畫與未公開的票都拿掉
 function viewFor(k) {
-  const v = JSON.parse(JSON.stringify({ ...S, suspicion: null, sel: null, hook: {}, knightWarn: null, seerPlan: {}, marks: {} }));
+  const v = JSON.parse(JSON.stringify({ ...S, suspicion: null, rolePref: null, sel: null, hook: {}, knightWarn: null, seerPlan: {}, marks: {} }));
   if (!v.ps) return v;
   const mine = S.ps[k], end = S.phase === 'end';
   v.ps.forEach(p => {
@@ -161,7 +168,7 @@ function viewFor(k) {
 
 function netSync() {
   if (NET.role !== 'host') return;
-  const lobby = { code: NET.code, mode: S.mode, safeFirst: !!S.safeFirst, noSave1: !!S.noSave1, modOnly: NET.modOnly, seats: netHumans() };
+  const lobby = { code: NET.code, mode: S.mode, safeFirst: !!S.safeFirst, noSave1: !!S.noSave1, modOnly: NET.modOnly, allRandom: NET.allRandom, seats: netHumans() };
   NET.conns.forEach((seat, conn) => {
     if (conn.open) conn.send({ k: 'state', seat, S: viewFor(seat), lobby });
   });
@@ -185,6 +192,7 @@ async function netJoin(code) {
       const llmBtn = document.getElementById('btn-llm');
       if (llmBtn) llmBtn.hidden = true; // 電腦玩家的台詞由房主生成
       history.replaceState(null, '', `${location.pathname}?room=${code}`);
+      conn.send({ k: 'pref', v: S.rolePref });
     });
     conn.on('data', onClientData);
     conn.on('close', () => { if (NET.conn === conn) netReset(NET.err || '與房主的連線中斷了'); });
@@ -203,7 +211,7 @@ function onClientData(m) {
   if (m.k === 'full') { NET.err = String(m.msg || '無法加入'); return; }
   if (m.k !== 'state' || !m.S || !Number.isInteger(m.seat) || !CHARS[m.seat] || !MODES[m.S.mode]) return;
   const fresh = m.S.gameId !== S.gameId || m.S.phase !== S.phase;
-  const keep = { sel: fresh ? null : S.sel, logFilter: S.logFilter || 'all' };
+  const keep = { sel: fresh ? null : S.sel, logFilter: S.logFilter || 'all', rolePref: S.rolePref };
   ME = m.seat;
   NET.lobby = m.lobby || {};
   S = Object.assign(m.S, keep);
@@ -240,6 +248,7 @@ const NET_ACT = {
     ME = NET.modOnly ? -1 : 0;
     render();
   },
+  netRandom() { NET.allRandom = !NET.allRandom; render(); },
   netCopy() {
     const url = roomLink();
     const done = () => {
@@ -288,6 +297,7 @@ function netLobbyBox() {
         <div class="btns">
           ${btn('netCopy', NET.copied ? '✅ 已複製' : '📋 複製邀請連結', false, 'alt')}
           ${btn('netMod', `🎙️ 只當主持人：${NET.modOnly ? '開' : '關'}`, NET.modOnly && seats.includes(0), 'alt')}
+          ${btn('netRandom', `🎲 全部隨機分配身分：${NET.allRandom ? '開' : '關'}`, false, 'alt')}
           ${btn('netClose', '關閉房間', false, 'alt')}
         </div>${err}`, !!NET.err);
   }
@@ -306,7 +316,8 @@ function netClientLobby() {
   const seats = (L.seats || []).filter(Number.isInteger).filter(i => CHARS[i]);
   return `
       <div class="phead"><span class="badge night">🌐 房間 ${NET.code}</span><h2>已加入，等待房主開始</h2></div>
-      <p>你的座位：<b>${seatName(ME)}</b>（${CHARS[ME].title}）。角色配置：${MODES[L.mode] ? MODES[L.mode].short : ''}${L.safeFirst ? '，首夜不殺人' : ''}${L.noSave1 ? '，首夜女巫不能用解藥' : ''}${L.modOnly ? '，房主擔任主持人' : ''}。<br>玩家：${seats.map(seatName).join('、')}。空位由電腦補上，身分開局時隨機發。</p>
+      <p>你的座位：<b>${seatName(ME)}</b>（${CHARS[ME].title}）。角色配置：${MODES[L.mode] ? MODES[L.mode].short : ''}${L.safeFirst ? '，首夜不殺人' : ''}${L.noSave1 ? '，首夜女巫不能用解藥' : ''}${L.modOnly ? '，房主擔任主持人' : ''}。<br>玩家：${seats.map(seatName).join('、')}。空位由電腦補上。</p>
+      ${prefBox()}
       <div class="btns">${btn('netLeave', '離開房間', false, 'alt')}</div>`;
 }
 

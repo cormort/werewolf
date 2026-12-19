@@ -1216,6 +1216,7 @@ function render(forceLog = false) {
   document.querySelectorAll('[data-pref]').forEach(el => {
     el.onclick = () => {
       S.rolePref = el.dataset.pref;
+      if (NET.role === 'client' && NET.conn && NET.conn.open) NET.conn.send({ k: 'pref', v: S.rolePref });
       render();
     };
   });

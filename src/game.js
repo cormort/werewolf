@@ -428,19 +428,25 @@ function topSuspectFor(aiId, candidates, bonus = null) {
 }
 
 // ── 開局與發牌 ──
-function start(modeOverride, prefOverride, humans) {
+// 依序（順序隨機）把想玩的身分換給各座位；已經給出去的不會再被換走，搶不到的人拿剩下的隨機身分
+function dealPrefs(roles, prefs) {
+  const taken = new Set();
+  shuffle(Object.keys(prefs).map(Number)).forEach(seat => {
+    const i = roles[seat] === prefs[seat] ? seat : roles.findIndex((r, k) => r === prefs[seat] && !taken.has(k));
+    if (i < 0) return;
+    [roles[seat], roles[i]] = [roles[i], roles[seat]];
+    taken.add(seat);
+  });
+  return roles;
+}
+
+function start(modeOverride, prefOverride, humans, prefs) {
   const mp = !!humans;
   humans = humans || [0];
   const modeKey = modeOverride || S.mode || 'classic8';
   const mode = MODES[modeKey] || MODES.classic8;
   const pref = prefOverride !== undefined ? prefOverride : (S.rolePref || 'random');
-  let roles = shuffle(mode.roles);
-
-  // 若玩家選擇指定體驗角色，且此模式含該角色，則交換到 0 號位
-  if (pref && pref !== 'random' && !mp) {
-    const idx = roles.indexOf(pref);
-    if (idx > 0) [roles[0], roles[idx]] = [roles[idx], roles[0]];
-  }
+  const roles = dealPrefs(shuffle(mode.roles), mp ? prefs || {} : { 0: pref });
 
   const n = roles.length;
   if (typeof LLM !== 'undefined') LLM.clearQueue();
@@ -1931,6 +1937,24 @@ try { JSON.parse(localStorage.getItem('ww-fold') || '[]').forEach(k => FOLDED.ad
 // force：有錯誤訊息之類一定要看到的內容時強制展開，不動記住的狀態
 const fold = (key, title, now, body, force = false) => `<details class="grp" data-fold="${key}"${force ? ' data-force' : ''}${force || !FOLDED.has(key) ? ' open' : ''}><summary>${title}<span class="now">${now}</span></summary>${body}</details>`;
 
+// 想玩的身分：單機、房主、連進來的玩家共用；多人時每個人只看得到自己選的
+function prefBox() {
+  if (NET.role === 'host' ? NET.allRandom : NET.role && NET.lobby && NET.lobby.allRandom) return '<p>🎲 房主設定：這個房間的身分全部隨機分配。</p>';
+  const list = [
+    ['random', '🎲 隨機身分'],
+    ['wolf', '🐺 狼人'],
+    ['seer', '🔮 預言家'],
+    ['witch', '🧪 女巫'],
+    ['hunter', '🏹 獵人'],
+    ['knight', '⚔️ 騎士'],
+    ['guard', '🪖 守衛'],
+    ['vil', '🛡️ 村民'],
+  ].filter(([k]) => k === 'random' || MODES[S.mode].roles.includes(k));
+  const cur = list.find(([k]) => k === S.rolePref) || list[0];
+  return fold('pref', '體驗身分', cur[1], `${NET.role ? '<p>只有你看得到自己選的；和別人選到同一個時，隨機決定給誰。</p>' : ''}<div class="pills">${list.map(([k, lbl]) =>
+    `<button class="pill${k === cur[0] ? ' on' : ''}" data-pref="${k}" aria-pressed="${k === cur[0]}">${lbl}</button>`).join('')}</div>`);
+}
+
 function panel() {
   const s = S.sel;
   const sn = s != null && S.ps ? P(s).name : '';
@@ -1940,27 +1964,13 @@ function panel() {
     const modeOpts = Object.values(MODES).map(m =>
       `<button class="chip${S.mode === m.id ? ' on' : ''}" data-mode="${m.id}"><strong>${m.short}</strong><small>${m.summary}</small></button>`
     ).join('');
-    const prefList = [
-      ['random', '🎲 隨機身分'],
-      ['wolf', '🐺 狼人'],
-      ['seer', '🔮 預言家'],
-      ['witch', '🧪 女巫'],
-      ['hunter', '🏹 獵人'],
-      ['knight', '⚔️ 騎士'],
-      ['guard', '🪖 守衛'],
-      ['vil', '🛡️ 村民'],
-    ].filter(([k]) => k === 'random' || MODES[S.mode].roles.includes(k));
-    const prefOpts = prefList.map(([k, lbl]) =>
-      `<button class="pill${S.rolePref === k ? ' on' : ''}" data-pref="${k}">${lbl}</button>`
-    ).join('');
-
     const safeOpts = [['🗡️ 首夜就襲擊', !S.safeFirst && !S.noSave1], ['🕊️ 首夜不殺人', !!S.safeFirst], ['🩸 首夜襲擊，女巫不能救', !!S.noSave1]];
 
     return `
       <div class="phead"><span class="badge night">🌙 月下村莊</span><h2>準備入座</h2></div>
       <p>選擇角色配置與想玩的身分。夜晚依序：（守衛守護 →）狼人襲擊 → 預言家查驗 → 女巫用藥；白天發言推理、平票 PK 放逐。</p>
       ${fold('mode', '角色配置', MODES[S.mode].short, `<div class="chips">${modeOpts}</div>`)}
-      ${NET.role === 'host' ? '' : fold('pref', '體驗身分', (prefList.find(([k]) => k === S.rolePref) || prefList[0])[1], `<div class="pills">${prefOpts}</div>`)}
+      ${ME < 0 ? '' : prefBox()}
       ${fold('safe', '首夜規則', safeOpts.find(o => o[1])[0], `<div class="pills">${safeOpts.map(([t, on], i) =>
         `<button class="pill${on ? ' on' : ''}" data-safe="${i}" aria-pressed="${on}">${t}</button>`).join('')}</div>`)}
       ${netLobbyBox()}
@@ -2179,6 +2189,7 @@ ${targetSelect()}
         <div class="recap-row"><span class="recap-k">✨ 神職</span><span>${gods}</span></div>
         ${fallen ? `<ul class="recap-list">${fallen}</ul>` : ''}
       </div>
+      ${NET.role === 'client' ? prefBox() : ''}
       <div class="btns">
         ${NET.role === 'client' ? '等待房主開新局…' + btn('netLeave', '離開房間', false, 'alt') : btn('start', '🔄 同樣配置再來一局', false, 'primary') + btn('lobby', '⚙️ 更換配置／身分', false, 'alt')}
       </div>`;
@@ -2240,7 +2251,7 @@ function act(seat, a, d = {}) {
 
 // ── 玩家操作（由 act() 呼叫；ME = 操作的座位、S.sel = 他選的目標）──
 const ACT = {
-  start() { start(undefined, undefined, netHumans()); },
+  start() { start(undefined, undefined, netHumans(), netPrefs()); },
   lobby() {
     if (typeof LLM !== 'undefined') LLM.clearQueue();
     S = { gameId: Date.now() + Math.random(), phase: 'start', mode: S.mode || 'classic8', rolePref: S.rolePref || 'random', safeFirst: !!S.safeFirst, noSave1: !!S.noSave1, logFilter: 'all' };
