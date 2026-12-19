@@ -6,9 +6,12 @@ function setup() {
   start('classic8', 'random', [0, 2]); ME = 0; S.day = 2; S.phase = 'speak'; S.log = [];
   S.ps.forEach(p => { p.alive = true; p.deathDay = p.deathCause = null; });
   S.voteLog = [{ day: 1, voters: { 0: 3, 1: 2, 3: 1 } }]; S.suspicion = initSuspicion(8);
+  Object.assign(S, { claims: [], stances: [], marks: {}, said: {}, askCheck: {} }); // 開局可能已自動跑到電腦發言
+ 
 }
-const say1 = t => { scoreSpeech(t, analyzeFreeText(t).sentiments); return +(S.trust[0] || 0).toFixed(2); };
-const one = t => { setup(); return say1(t); };
+const speak = t => { const r = analyzeFreeText(t); markSpeech(t, r.sentiments); return r; };
+const slip = t => { setup(); speak(t); return slipSum(0); };
+const P5 = id => wolfProb(5)[id]; // 座位 5（村民）眼中 id 是狼的機率
 // @ 點名
 setup();
 let r = analyzeFreeText('@阿明，你昨天很可疑。我信任 @小美').sentiments;
@@ -18,37 +21,34 @@ assert(r[4] === 'neg' && r[7] === 'pos');
 assert.strictEqual(atIds('@小美 和 ＠阿明 還有老王').join(), '2,1');
 assert.strictEqual(atTokens('⟦99⟧@小美 你好'), '99@⟦2⟧ 你好');
 assert.strictEqual(txt(atTokens('@小美 你好'), 2), '@你 你好');
-// 信任度：方向
-assert(one('我懷疑阿明，因為他第 1 天投了小美') === 1.5);      // 理由＋紀錄正確，單次封頂
-assert(one('阿明昨天投了老王') < 0);                            // 紀錄錯
-assert(one('我第一天投了老王') > 0);
-assert(one('我今天要投阿明') > 0);                              // 打算，不是紀錄
-assert(one('過') < 0);
-assert(one('阿明你這個白痴') < 0);
-assert(one('我是狼') === -1.5 && one('我們昨晚殺了小美') < 0);
-for (const t of ['你憑什麼說我是狼', '如果我是狼我才不會這樣投', '阿明懷疑我是狼？', '我不是狼']) assert(one(t) >= 0, t);
-assert(one('大家好') === 0);
-// 累積、重複、改口、單日上限、總封頂
-setup(); const a = say1('我懷疑阿明，因為他很安靜'); assert(say1('我懷疑阿明，因為他很安靜！') === a, '重複不加分');
-const b = say1('阿明是好人'); assert(b < a, '沒理由就改口');
-setup(); for (let i = 0; i < 4; i++) say1('我懷疑阿明，因為他第 1 天投了小美' + i); assert(S.trust[0] === 1.5, '單日正分上限');
-setup(); for (let d = 2; d <= 5; d++) { S.day = d; say1('我懷疑阿明，因為他第 1 天投了小美' + d); } assert(S.trust[0] === 4, '總上限');
-assert(sway() === 1.5);
-// 本次 review 修正的誤判案例
-for (const t of ['我隊友阿明是好人', '我的隊友很可疑', '難道我是狼', '就算我是狼也不會這樣投', '你誣賴我是狼', '你指控我是狼', '他咬定我是狼']) assert(one(t) >= 0, t);
-assert(one('我沒理由') === 0 && one('說不出原因') === 0 && one('沒根據') === 0, '否定理由不加分');
-setup(); say1('我懷疑阿明'); assert(say1('阿明是好人，我沒理由') < 0.4, '否定理由不能免除改口扣分');
-setup(); assert(analyzeFreeText('阿明不是好人').sentiments[1] === 'neg', '不是好人');
-setup(); assert(analyzeFreeText('阿明假裝好人，一定是狼').sentiments[1] === 'neg', '假裝好人');
-setup(); assert(analyzeFreeText('阿明是假預言家，不要保他').sentiments[1] === 'neg', '不要保他');
-setup(); assert(one('老王說阿明第 1 天投了小美') > 0 && one('小美說阿明第 1 天投了老王') < 0, '轉述句正確抓主詞');
-setup(); assert(one('阿明昨天想投老王') >= 0 && one('我第 1 天說要投小美') >= 0 && one('如果阿明第 1 天投了小美') >= 0, '意圖與假設不誤扣');
-setup(); S.ps.forEach(p => { if (p.role === 'wolf') p.role = 'vil'; });
-const susBefore = S.suspicion[5][1]; const p = analyzeFreeText('我是狼，阿明很可疑', false); scoreSpeech('我是狼，阿明很可疑', p.sentiments); p.apply();
-assert(Math.abs((S.suspicion[5][1] - susBefore) - 1.8 * (1 - 1.5 / 8)) < 1e-9, '先計分再套用新 sway');
-// 懷疑度真的跟著動，而且只有自己看得到分數
-setup(); S.ps.forEach(p => { if (p.role === 'wolf') p.role = 'vil'; }); const was = S.suspicion[5][0]; say1('我懷疑阿明，因為他第 1 天投了小美');
-assert(Math.abs(was - S.suspicion[5][0] - 1.5) < 1e-9);
-const e = S.log[S.log.length - 1]; assert(sees(e, 0) && !sees(e, 2));
+// 護欄：只抓出包
+assert(slip('過') > 0 && slip('阿明你這個白痴') > 0 && slip('阿明昨天投了老王') === 1);
+assert(slip('我是狼') === 1.5 && slip('我們昨晚殺了小美') > 0 && slip('小美說阿明第 1 天投了老王') > 0);
+for (const t of ['大家好', '我懷疑阿明，因為他第 1 天投了小美', '我第一天投了老王', '我今天要投阿明', '老王說阿明第 1 天投了小美',
+  '你憑什麼說我是狼', '如果我是狼我才不會這樣投', '阿明懷疑我是狼？', '我不是狼', '我隊友阿明是好人', '我的隊友很可疑', '難道我是狼',
+  '就算我是狼也不會這樣投', '你誣賴我是狼', '你指控我是狼', '他咬定我是狼', '阿明昨天想投老王', '我第 1 天說要投小美', '如果阿明第 1 天投了小美',
+]) assert(slip(t) === 0, t);
+setup(); for (let i = 0; i < 5; i++) speak('過'); assert(slipSum(0) === 0.5, '同一種一天只算一次');
+setup(); for (let d = 2; d < 9; d++) { S.day = d; speak('我是狼'); } assert(slipSum(0) === 3, '封頂');
+// 立場解析
+const dir = t => { setup(); return analyzeFreeText(t).sentiments[1]; };
+for (const t of ['阿明不是好人', '阿明假裝好人，一定是狼', '阿明是假預言家，不要保他']) assert(dir(t) === 'neg', t);
+// 推理：固定成全好人視角，初始印象歸零
+const flat = () => { setup(); S.ps.forEach((p, i) => { p.role = [3, 6].includes(i) ? 'wolf' : 'vil'; }); S.voteLog = []; S.suspicion = S.ps.map(() => Array(8).fill(0)); S.talkRev++; };
+flat(); const base = P5(1);
+speak('我懷疑阿明'); const plain = P5(1); assert(plain > base, '懷疑有用');
+flat(); speak('我懷疑阿明，因為他第 1 天怪怪的，大家集中票'); assert(Math.abs(P5(1) - plain) < 1e-9 && P5(0) <= base + 0.1, '背句型沒有額外好處');
+flat(); speak('我相信阿明'); assert(P5(1) < base, '力保有用');
+flat(); ['阿明', '小美', '老王', '阿珍', '大雄', '小芳', '阿杰'].forEach(n => { if (n !== P(5).name) speak('我懷疑' + n); }); assert(P5(1) < plain, '洗版沒用');
+// 說服力看聽的人信不信你
+flat(); S.suspicion[5][0] = 6; S.talkRev++; const b2 = P5(1); speak('我懷疑阿明'); assert(P5(1) - b2 < plain - base, '不被信任時份量小');
+// 事後回溯：後來大家認定阿明是狼，早先懷疑他的人比力保他的人可信
+const later = t => { flat(); speak(t); S.suspicion[5][1] = 12; S.talkRev++; return P5(0); };
+assert(later('我懷疑阿明') < later('大家好') && later('大家好') < later('我相信阿明'), '事後回溯');
+// 發言後真的投他：只算票，不重複計算
+flat(); S.voteLog = [{ day: 2, voters: { 0: 1 } }]; S.talkRev++; const v1 = P5(1); speak('我懷疑阿明'); assert(Math.abs(P5(1) - v1) < 1e-9, '不重複計算');
+// 提示只有自己看得到，按鈕和打字走同一套
+flat(); speak('我懷疑阿明'); const e = S.log[S.log.length - 1]; assert(sees(e, 0) && !sees(e, 2) && txt(e.t, 0).includes('已記住你的立場：懷疑 阿明'));
+const typed = P5(1); flat(); addStance(0, 1, 1); assert(P5(1) === typed);
 console.log('ok');`;
 vm.runInNewContext(src + run, { assert, console, document: { getElementById: () => null } });

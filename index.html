@@ -254,7 +254,7 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
     </ul>
     <h3>🌙 回合流程</h3>
     <ul>
-      <li><b>打字發言與信任度</b>：用 <b>@</b> 點名，被點名的電腦會回應。電腦會依你說的話累積信任度：有理由、引用正確的投票紀錄、立場清楚會加分；說溜嘴、說錯紀錄、沒理由就改口、人身攻擊會扣分。信任度越高，你越不容易被懷疑，指控也越有份量。</li>
+      <li><b>發言與信任</b>：用 <b>@</b> 點名，被點名的電腦會回應。電腦會記住你懷疑誰、相信誰：早早懷疑到狼的人會越來越可信，一直保狼的人會越來越可疑。電腦越信任你，你的指控就越有份量。說一套投一套、說錯投票紀錄、說溜嘴都會讓人起疑。</li>
       <li><b>夜晚</b>：（守衛守護 →）狼人襲擊 → 預言家查驗 → 女巫用藥 → 天亮公告。首夜出局者可留下遺言。開局可選「首夜不殺人」：第一晚只有預言家查驗，狼人從第二晚才開始襲擊，自救與遺言也改以第二晚為準。</li>
       <li><b>白天發言</b>：AI 村民會依邏輯表態，輪到你時可報查驗結果、公開女巫救過的人、公開身分、冒充預言家，或指定「懷疑／力保」對象直接影響 AI 投票判斷！</li>
       <li><b>投票與平票 PK</b>：最高票者放逐並留遺言；若兩人以上平票，將進入 <b>PK 辯論與決選投票</b>，PK 台上的玩家不能投票；二次平票則當日無人出局。</li>
@@ -457,6 +457,27 @@ function addClaim(c) {
   if (!dup) S.claims.push(c);
 }
 
+// 公開發言的立場：真人打字、按鈕和電腦發言共用，wolfProb 把它當成比較弱的一票
+function addStance(by, t, dir) {
+  if (t == null || t === by) return;
+  S.stances = S.stances.filter(x => !(x.by === by && x.t === t && x.day === S.day)); // 同一天對同一人以最後說的為準
+  S.stances.push({ by, t, dir, day: S.day });
+  S.talkRev++;
+}
+// hit：好人懷疑到好人的折扣；mate：狼人懷疑隊友的折扣；shield：好人力保到狼的折扣；slip：發言出包每分的加權
+// 都比投票（0.6／0.15）輕；連同 VOTE_WOBBLE 用全電腦對局調過，好人勝率維持五成五上下
+const STANCE = { hit: 0.7, mate: 0.5, shield: 0.7, slip: 0.35 };
+const VOTE_WOBBLE = 2.5; // 電腦選可疑對象時的猶豫（懷疑度 ±一半）；越大越不準，好人越難贏
+// 整理成 wolfProb 要的形式：同一天也投了他就只算投票；一天點名很多人，總份量不變（洗版沒用）
+function stanceEvidence(aiId) {
+  const list = S.stances.filter(x => x.by !== aiId && !(x.dir > 0 && S.voteLog.some(v => v.day === x.day && v.voters[x.by] === x.t)));
+  return list.map(x => {
+    const w = 1 / S.stances.filter(y => y.by === x.by && y.day === x.day).length;
+    return { by: x.by, t: x.t, sus: x.dir > 0, hit: STANCE.hit ** w, mate: STANCE.mate ** w, shield: STANCE.shield ** w };
+  });
+}
+const slipSum = id => Math.min(3, Object.values(S.marks[id] || {}).reduce((a, b) => a + b, 0)); // 封頂，蓋不過查驗和票型
+
 // ── AI 推理：列舉「誰是狼」的每一種組合，用公開資訊與自己知道的事加權，算出每人是狼的機率 ──
 // 只用玩家看得到的資訊（夜裡死因不公開；女巫知道自己救過誰、毒過誰）。
 const WP = new Map(); // 快取：同樣的局面不重算
@@ -468,7 +489,7 @@ function combos(a, k, from = 0, cur = [], out = []) {
 function wolfProb(aiId) {
   const ai = P(aiId), n = S.ps.length;
   if (ai.role === 'wolf') return S.ps.map(p => +(p.role === 'wolf'));
-  const key = JSON.stringify([S.gameId, aiId, S.claims.length, S.voteLog.length, S.ps.map(p => p.alive), S.suspicion[aiId], S.checks, S.savedTarget, ai.role === 'guard' ? S.guardHistory : null]);
+  const key = JSON.stringify([S.gameId, aiId, S.claims.length, S.voteLog.length, S.talkRev, S.ps.map(p => p.alive), S.suspicion[aiId], S.checks, S.savedTarget, ai.role === 'guard' ? S.guardHistory : null]);
   if (WP.has(key)) return WP.get(key);
   const k = S.ps.filter(p => p.role === 'wolf').length; // 狼數是板子公開的
   const nightDead = S.ps.filter(p => ['wolf', 'poison', 'both'].includes(p.deathCause));
@@ -476,10 +497,11 @@ function wolfProb(aiId) {
   const seerClaims = S.claims.filter(c => c.role === 'seer');
   const claimants = [...new Set(seerClaims.map(c => c.by))];
   const prob = Array(n).fill(0);
+  const talk = stanceEvidence(aiId), slips = Object.keys(S.marks).map(id => [+id, Math.exp(STANCE.slip * slipSum(id))]);
   let total = 0;
   combos(S.ps.map(p => p.id).filter(id => id !== aiId), k).forEach(W => {
     const w = new Set(W), bad = id => w.has(id);
-    let L = Math.exp(0.35 * W.reduce((s, t) => s + S.suspicion[aiId][t], 0)); // 發言印象（含真人的指控／保人）
+    let L = Math.exp(0.35 * W.reduce((s, t) => s + S.suspicion[aiId][t], 0)); // 初始印象與跳身分的影響
     // 自己知道的事（女巫與守衛改採極低係數而非硬歸零，避免狼人自刀後與騎士決鬥矛盾導致整局推理失效）
     if (ai.role === 'seer') for (const t in S.checks) if (bad(+t) !== S.checks[t]) return;
     if (ai.role === 'witch') Object.values(S.savedTarget).forEach(t => { if (bad(t)) L *= 0.04; });
@@ -536,6 +558,13 @@ function wolfProb(aiId) {
       if (+a === aiId) return;
       if (bad(+a)) { if (bad(t)) L *= 0.15; } else if (!bad(t)) L *= 0.6;
     }));
+    // 發言立場：懷疑誰、力保誰，跟票型同一個道理。誰越像狼，早就懷疑他的人越可信、一直保他的人越可疑；
+    // 電腦越不信任說話的人，他的指控就越沒份量
+    talk.forEach(x => {
+      if (x.sus) { if (bad(x.by)) { if (bad(x.t)) L *= x.mate; } else if (!bad(x.t)) L *= x.hit; }
+      else if (!bad(x.by) && bad(x.t)) L *= x.shield;
+    });
+    slips.forEach(([id, f]) => { if (id !== aiId && bad(id)) L *= f; });
     // 說一套投一套的人比較可能是狼
     S.voteLog.forEach(v => (v.flip || []).forEach(a => { if (a !== aiId && bad(a)) L *= SPEECH.flip; }));
     if (!L) return;
@@ -656,12 +685,12 @@ function trustLine(p, suspectId) {
   if (!b || (p.role !== 'wolf' && getAiSus(p.id, b.id) > 2.5)) return '';
   const why = trustReason(b.id);
   if (!why) return '';
-  adjustSus(b.id, -0.3);
+  addStance(p.id, b.id, -1);
   return `我覺得 ${nm(b.id)} 比較像好人，${why}。`;
 }
 
 // 發言影響判斷：加權與似然比都用全電腦對局實測調過
-const SPEECH = { lead: 1.5, keep: 1, flip: 1.5, ask: 1, trust: 1 };
+const SPEECH = { lead: 1.5, keep: 2, flip: 1.5, ask: 1, trust: 1 };
 const PRO_ROLES = ['seer', 'witch', 'hunter', 'guard', 'knight'];
 const proClaim = id => S.claims.some(c => c.by === id && PRO_ROLES.includes(c.role));
 // 自己信得過的神職（或幾乎確定是好人的人）今天說要投誰，就多一分理由跟票，免得好人分票
@@ -679,7 +708,7 @@ function topSuspectFor(aiId, candidates, bonus = null) {
   if (!list.length) return null;
   let best = list[0], bestS = -Infinity;
   list.forEach(p => {
-    const sc = getAiSus(aiId, p.id) + (Math.random() - 0.5) * 0.9 + (bonus ? bonus(aiId, p.id) : 0);
+    const sc = getAiSus(aiId, p.id) + (Math.random() - 0.5) * VOTE_WOBBLE + (bonus ? bonus(aiId, p.id) : 0);
     if (sc > bestS) { bestS = sc; best = p; }
   });
   return best;
@@ -710,9 +739,9 @@ function start(modeOverride, prefOverride, humans) {
     rolePref: pref,
     safeFirst: !!S.safeFirst, // 首夜不殺人
     said: {},      // 今天誰說要投誰（公開發言）
-    trust: {},     // 真人玩家的發言信任度 -4～4（見 scoreSpeech）
-    views: {},     // 真人玩家對每個人最近一次的立場 pos／neg
-    spoken: {},    // 真人玩家講過的話，重複的不再加分
+    stances: [],   // 公開發言的立場 { by, t, dir: 1 懷疑／-1 相信, day }
+    marks: {},     // 發言出包的扣分 { 座位: { 天:原因: 分數 } }（見 markSpeech）
+    talkRev: 0,    // stances／marks 改過幾次（wolfProb 快取用）
     askCheck: {},  // 昨天誰請預言家驗誰
     logFilter: S.logFilter || 'all',
     day: 1,
@@ -739,7 +768,6 @@ function start(modeOverride, prefOverride, humans) {
     poisonT: null,
     wolfSuggest: null,
     claims: [],
-    publicSus: [],
     suspicion: initSuspicion(n),
     pkList: [],
     hunterQueue: null,
@@ -1152,14 +1180,14 @@ function leaveLastWords(id, reason) {
     const pz = S.ps.find(x => ['poison', 'both'].includes(x.deathCause)), top = topSuspectFor(id, alive());
     addClaim({ by: id, role: 'witch', t: id, isWolf: false, day: S.day, kind: 'claim' });
     speakLine(id, `【遺言】我是女巫，${pz ? `第 ${pz.deathDay} 晚毒的是 ${nm(pz.id)}，` : S.pot.poison ? '毒藥還沒用就要走了，' : ''}之後再有人說自己是女巫都別信。${top ? `我最懷疑 ${nm(top.id)}，大家盯緊他。` : ''}`, 'k', true);
-    if (top) adjustSus(top.id, 1.2);
+    if (top) addStance(id, top.id, 1);
     return;
   }
   if (p.role === 'guard') {
     const seerC = S.claims.find(c => c.role === 'seer' && P(c.by).alive && getAiSus(id, c.by) < 3);
     const top = !seerC && topSuspectFor(id, alive());
     addClaim({ by: id, role: 'guard', t: id, isWolf: false, day: S.day, kind: 'claim' });
-    if (top) adjustSus(top.id, 1.2);
+    if (top) addStance(id, top.id, 1);
     speakLine(id, `【遺言】我是守衛，${guardOrder(id) ? `${guardOrder(id)}。` : '還沒守過人，之後再有人說自己是守衛都別信。'}我走了晚上就沒人守了。${seerC ? `${nm(seerC.by)} 是我信的預言家，好人跟著他走。` : top ? `我最懷疑 ${nm(top.id)}，大家盯緊他。` : '好人要更小心夜裡的刀。'}`, 'k', true);
     return;
   }
@@ -1173,14 +1201,14 @@ function leaveLastWords(id, reason) {
     if (goods.length) {
       const scapegoat = wolfPick(goods); // 跟好人用同一句遺言，把大家的懷疑引到最像狼的好人身上
       speakLine(id, civilLastWords(id, scapegoat.id), '', false);
-      adjustSus(scapegoat.id, 1.2);
+      addStance(id, scapegoat.id, 1);
       return;
     }
   }
   const top = topSuspectFor(id, alive());
   if (top) {
     speakLine(id, civilLastWords(id, top.id), '', false);
-    adjustSus(top.id, 1.2);
+    addStance(id, top.id, 1);
   } else {
     speakLine(id, reason === 'night' ? '【遺言】沒想到首夜就倒了，祝好人順利贏下這局！' : '【遺言】你們投錯好人了，加油找出真狼吧！', '', false);
   }
@@ -1264,7 +1292,7 @@ function runAiSpeeches() {
       speakLine(witch.id, `${nm(caller)} 說 ${nm(t)} 是狼？我是女巫，第 ${savedDay} 晚被狼襲擊的就是 ${nm(t)}，是我用解藥救的。狼不會殺自己人，${nm(caller)} 連我救的人都硬說是狼，他就是假冒預言家的狼！`, 'k', true);
       spoken.add(witch.id);
       adjustSus(t, -2.6);
-      adjustSus(caller, 1.2);
+      addStance(witch.id, caller, 1);
     }
     const savedId = S.savedTarget[S.day];
     if (!spoken.has(witch.id) && savedId != null && P(savedId).alive && savedId !== witch.id && Math.random() < 0.55) {
@@ -1390,7 +1418,7 @@ function runAiSpeeches() {
           ? `${nm(called.by)} 說我是狼？我是守衛！${guardOrder(p.id) ? `${guardOrder(p.id)}。` : ''}把守衛說成狼，他一定是假預言家，投我出去晚上就沒人保護大家了。今天投 ${nm(called.by)}。`
           : `我是獵人，${nm(called.by)} 敢說我是狼就是假預言家。要投我也行，我出局一定帶走他。`, 'k', true);
       S.said[p.id] = called.by;
-      adjustSus(called.by, 1.2);
+      addStance(p.id, called.by, 1);
       return;
     }
     if (called) {
@@ -1400,7 +1428,7 @@ function runAiSpeeches() {
         `${nm(called.by)} 你驗錯人了吧？我真的是好人，敢隨便指我是狼的才是狼，我今天一定投你。`,
       ]), 'k');
       S.said[p.id] = called.by;
-      adjustSus(called.by, 0.6);
+      addStance(p.id, called.by, 1);
       return;
     }
     if (leads(p)) {
@@ -1413,7 +1441,7 @@ function runAiSpeeches() {
           : p.role === 'hunter'
             ? `我是獵人，今天請大家跟我一起投 ${nm(t.id)}，${why}。要是投成我，我出局就帶走他。`
             : `我是守衛，${guardOrder(p.id) ? `${guardOrder(p.id)}。` : ''}今天請大家跟我投 ${nm(t.id)}，${why}。`, 'k', true);
-        adjustSus(t.id, 0.6);
+        addStance(p.id, t.id, 1);
         return;
       }
     }
@@ -1489,7 +1517,7 @@ function runAiSpeeches() {
         `昨晚倒的是 ${nm(victim.id)}，他昨天投的是 ${nm(lastVote)}。狼挑他下手，會不會是怕他繼續懷疑 ${nm(lastVote)}？${nm(lastVote)} 要好好解釋。`,
         `我在想狼為什麼挑 ${nm(victim.id)} 下手——他前一天一直在針對 ${nm(lastVote)}。這條線我會跟。`,
       ]));
-      if (!wolf) adjustSus(lastVote, 0.3);
+      addStance(p.id, lastVote, 1);
       return;
     }
     // 被預言家驗出是好人：表態相信哪一邊
@@ -1498,7 +1526,7 @@ function runAiSpeeches() {
     const rival = gold && claimants.find(id => id !== gold.by);
     if (gold && rival != null && !wolf && getAiSus(p.id, gold.by) > getAiSus(p.id, rival)) {
       speakLine(p.id, `${nm(gold.by)} 說我是好人，但我是好人不代表他就是真預言家。兩邊比起來我還是比較信 ${nm(rival)}。`);
-      adjustSus(gold.by, 0.6);
+      addStance(p.id, gold.by, 1);
       return;
     }
     if (gold && Math.random() < 0.6) {
@@ -1520,7 +1548,8 @@ function runAiSpeeches() {
           `兩個預言家比起來我選 ${nm(side)} 這邊。${sideReason(side, foe, p.id)}今天先把 ${nm(foe)} 投出去。`,
         ]) + (S.ps.some(x => x.role === 'guard') && Math.random() < 0.3 ? `守衛還在的話，今晚記得守 ${nm(side)}。` : ''));
         S.said[p.id] = foe;
-        adjustSus(foe, 0.6);
+        addStance(p.id, foe, 1);
+        addStance(p.id, side, -1);
         return;
       }
     }
@@ -1554,7 +1583,7 @@ function runAiSpeeches() {
       const extra = asVil && sure < 7.5 && Math.random() < 0.4 ? trustLine(p, t.id) : '';
       const call = extra && !S.claims.some(c => c.day === S.day && PRO_ROLES.includes(c.role)) ? '有線索的神職可以出來帶大家。' : '';
       speakLine(p.id, line + extra + call);
-      adjustSus(t.id, sure >= 5 ? 0.6 : 0.3);
+      addStance(p.id, t.id, 1);
       return;
     }
     const pool = TRAIT_LINES[p.trait] || TRAIT_LINES.calm;
@@ -1627,17 +1656,15 @@ function playerSpeakFakeSeer(targetId, fakeIsWolf) {
 }
 
 function playerSpeakAccuse(targetId) {
-  S.publicSus.push({ by: ME, t: targetId, dir: 1, day: S.day });
   S.said[ME] = targetId;
   speakLine(ME, `我覺得 ${nm(targetId)} 的發言和立場最可疑，建議大家今天重點關注他！`);
-  adjustSus(targetId, 1.9 * sway());
+  addStance(ME, targetId, 1);
   finishPlayerSpeech();
 }
 
 function playerSpeakDefend(targetId) {
-  S.publicSus.push({ by: ME, t: targetId, dir: -1, day: S.day });
   speakLine(ME, `我聽起來覺得 ${nm(targetId)} 像是好人，今天建議先保他。`);
-  adjustSus(targetId, -1.6 * sway());
+  addStance(ME, targetId, -1);
   finishPlayerSpeech();
 }
 
@@ -1682,13 +1709,7 @@ function replyToMentions(text, sentiments, leaving = false) {
 }
 
 // 逐句解析自由發言中的正負面立場（先判否定詞與保人詞，避免「阿明不是狼」被反向當成踩人）
-// ── 發言信任度：看真人打字的內容有沒有理由、有沒有根據，累積成電腦玩家對他的信任 ──
-// 只用在真人：電腦的台詞狼人和好人共用同一套，計分也分不出差別
-// 每條規則一次發言最多算一次；單次 ±1.5、累計 ±4 封頂，塞滿關鍵字也沒用
-function hasReason(text) {
-  return /因為|所以|既然|由此|代表他/.test(text)
-    || /(?<!沒|無|不)(?<!沒有|不出|知道|什麼)(理由|原因|根據)/.test(text);
-}
+// ── 發言護欄：關鍵字只抓明顯出包的話，不加分（會加分就會變成背句型） ──
 function isWolfSlip(text) {
   if (/我(的|們的)?狼隊友|(今晚|昨晚)我們(要)?(殺|刀|襲擊)|我們(今晚|昨晚)(要)?(殺|刀|襲擊)/.test(text)) {
     return !/(如果|假如|假設|就算)/.test(text);
@@ -1705,24 +1726,20 @@ function isWolfSlip(text) {
   return false;
 }
 const SPEECH_RULES = [
-  { v: 0.5, why: '有說理由', test: hasReason },
-  { v: 0.4, why: '有引用場上紀錄', re: /票型|投票紀錄|第\s*[\d一二三四五六七八九]\s*(天|晚)|昨天|昨晚|平安夜|遺言|查驗|驗出|對不起來|前後矛盾/, named: true },
-  { v: 0.4, why: '立場清楚', re: /我(今天|這輪|這票)?(比較|最|還是|要|會)?(信|相信|懷疑|投|挺|支持|想投|要投|會投|建議投|覺得|認為)|今天投/, named: true },
-  { v: 0.3, why: '願意合作', re: /請預言家|請女巫|請守衛|大家(怎麼看|覺得呢|一起|集中)|集中票|(別|不要)分票|聽聽/ },
-  { v: -0.5, why: '沒有內容', re: /^(過|跳過|不知道|隨便|沒(什麼)?(意見|想法|資訊|好說的?)|無)[。.!！～~]*$/ },
-  { v: -0.8, why: '人身攻擊', re: /閉嘴|白痴|白癡|智障|笨蛋|蠢|垃圾|去死|滾/ },
-  { v: -1.5, why: '說溜嘴', test: isWolfSlip },
+  { v: 0.5, why: '這句沒有表態，別人可能覺得你在躲', test: t => /^(過|跳過|不知道|隨便|沒(什麼)?(意見|想法|資訊|好說的?)|無)[。.!！～~]*$/.test(t) },
+  { v: 0.8, why: '罵人只會讓大家更懷疑你', test: t => /閉嘴|白痴|白癡|智障|笨蛋|蠢|垃圾|去死|滾/.test(t) },
+  { v: 1, why: '這句提到的投票和紀錄不符', test: t => checkVoteFacts(t) === false },
+  { v: 1.5, why: '這句聽起來像承認自己是狼', test: isWolfSlip },
 ];
 const CN_NUM = '零一二三四五六七八九';
 
-// 「阿明第 1 天投了小美」這種話拿真的投票紀錄對：回傳 { ok, facts }（ok: 全對 true、有錯 false、沒提到 null）
+// 「阿明第 1 天投了小美」這種話拿真的投票紀錄對：全對 true、有錯 false、沒提到 null
 function checkVoteFacts(text) {
   const names = S.ps.map(p => p.name), who = '(我|' + names.join('|') + ')';
   const re = new RegExp(who.replace('我', '我|他|她') + '([^，。！？；,.!?\\n]{0,10}?)投(了|過|給|的是)?\\s*[@＠]?' + who, 'g');
   const id = n => (n === '我' ? ME : S.ps.findIndex(p => p.name === n));
   const segRe = /[^，。！？；,.!?\n說問提到]+/g;
   let ok = null, segM;
-  const facts = [];
   while ((segM = segRe.exec(text))) {
     const seg = segM[0], segStart = segM.index;
     const prefix = text.slice(Math.max(0, segStart - 6), segStart);
@@ -1742,56 +1759,25 @@ function checkVoteFacts(text) {
       const a = id(last), b = id(m[4]);
       const hit = S.voteLog.some(v => (d == null || v.day === d) && v.voters[a] === b);
       ok = ok === false ? false : hit;
-      if (hit) facts.push(`${d == null ? 'any' : d}:${a}->${b}`);
     }
   }
-  return { ok, facts };
+  return ok;
 }
 
-function scoreSpeech(text, sentiments) {
-  const key = text.replace(/[\s，。！？；、,.!?~～]/g, '');
-  const mem = (S.spoken[ME] ||= { keys: [], facts: [], dayGain: {} });
-  const views = (S.views[ME] ||= {});
-  const named = alive().some(p => p.id !== ME && text.includes(p.name));
-  const isDup = mem.keys.includes(key);
-  const hits = SPEECH_RULES.filter(r => (!r.named || named) && (r.test ? r.test(text) : r.re.test(text)) && !(r.v > 0 && isDup))
-    .map(({ v, why }) => ({ v, why }));
-  const { ok: fact, facts } = checkVoteFacts(text);
-  const newFacts = facts.filter(f => !mem.facts.includes(f));
-  if (fact === false) hits.push({ v: -1, why: '投票紀錄說錯了' });
-  else if (fact && !isDup && newFacts.length) {
-    hits.push({ v: 0.8, why: '投票紀錄說對了' });
-    mem.facts.push(...newFacts);
-  }
-  const reasoned = hits.some(h => h.why === '有說理由');
-  Object.entries(sentiments).forEach(([t, dir]) => {
-    if (dir === 'neu') return;
-    if (views[t] && views[t] !== dir && !reasoned) hits.push({ v: -0.6, why: `對 ${nm(+t)} 改口卻沒說原因` });
-    views[t] = dir;
-  });
-  mem.keys.push(key);
-  if (!hits.length) return;
-  const clamp = (x, m) => Math.max(-m, Math.min(m, x));
-  const raw = hits.reduce((s, h) => s + h.v, 0);
-  let delta = clamp(raw, 1.5);
-  const dayKey = S.day, gained = mem.dayGain[dayKey] || 0;
-  if (delta > 0) {
-    const allowed = Math.max(0, 1.5 - gained);
-    delta = Math.min(delta, allowed);
-    mem.dayGain[dayKey] = gained + delta;
-  }
-  const before = S.trust[ME] || 0;
-  const now = clamp(before + delta, 4);
-  S.trust[ME] = now;
-  adjustSus(ME, before - now); // 信任度上升 = 懷疑度下降
-  const f = x => (x > 0 ? '+' : '') + x.toFixed(1);
-  say(`💬 發言信任度 ${f(now - before)}，目前 ${f(now)}（${hits.map(h => `${h.why} ${f(h.v)}`).join('、')}）`, 's', { to: [ME] });
+// 記下出包的地方（同一種一天只算一次），並告訴玩家別人聽到了什麼
+function markSpeech(text, sentiments) {
+  const mine = (S.marks[ME] ||= {});
+  const bad = SPEECH_RULES.filter(r => r.test(text));
+  bad.forEach(r => { mine[`${S.day}:${r.why}`] = r.v; });
+  if (bad.length) S.talkRev++;
+  const of = dir => Object.keys(sentiments).filter(id => sentiments[id] === dir).map(id => nm(+id)).join('、');
+  const neg = of('neg'), pos = of('pos');
+  const notes = [...(neg || pos ? [`已記住你的立場：${[neg && `懷疑 ${neg}`, pos && `相信 ${pos}`].filter(Boolean).join('，')}`] : []), ...bad.map(r => r.why)];
+  if (notes.length) say(`💬 ${notes.join('；')}。`, 's', { to: [ME] });
 }
-// 越被信任，指控或保人越有份量（0.5～1.5 倍）
-const sway = () => 1 + (S.trust[ME] || 0) / 8;
 
 const atBare = c => /^[\s和跟與、]*$/.test(atPool().reduce((s, p) => s.split(p.name).join(''), c).replace(/[@＠]/g, ''));
-function analyzeFreeText(text, applyNow = true) {
+function analyzeFreeText(text) {
   const negOverrideRe = /不是好人|不像好人|非好人|假裝好人|假好人|不是清白|不像清白|假裝清白|不要保|別保|別信|不要信|不相信|不信任|假預言家|假女巫|假守衛|假獵人|假騎士/;
   const posRe = /不是狼|不像狼|非狼|不是壞人|不覺得.{0,6}是狼|不認為.{0,6}是狼|不太像狼|別投|不要投|別踩|不懷疑|好人|金水|銀水|保|信任|(?<!不)相信|真的|無辜|可信|清白/;
   const negRe = /狼|懷疑|可疑|踩|投|假|悍跳|出他|出掉|怪|殺|騙/;
@@ -1820,17 +1806,11 @@ function analyzeFreeText(text, applyNow = true) {
     });
     sentiments[p.id] = dir;
   });
-  const apply = () => {
-    mentioned.forEach(p => {
-      if (sentiments[p.id] === 'pos') adjustSus(p.id, -1.5 * sway());
-      else if (sentiments[p.id] === 'neg') adjustSus(p.id, 1.8 * sway());
-    });
-  };
-  if (applyNow) apply();
+  mentioned.forEach(p => { if (sentiments[p.id] !== 'neu') addStance(ME, p.id, sentiments[p.id] === 'neg' ? 1 : -1); });
   const neg = mentioned.filter(p => sentiments[p.id] === 'neg'), neu = mentioned.filter(p => sentiments[p.id] !== 'pos');
   if (neg.length === 1 && /投|出他|是狼/.test((said[neg[0].id] || [text]).join(' '))) S.said[ME] = neg[0].id; // 只算明講要投誰的
   if (/預言家.{0,8}(驗|查)/.test(text) && neu.length === 1) S.askCheck[ME] = { t: neu[0].id, day: S.day };
-  return { mentioned, sentiments, apply };
+  return { mentioned, sentiments };
 }
 
 function playerSpeakCustom(rawText) {
@@ -1838,9 +1818,8 @@ function playerSpeakCustom(rawText) {
   if (!text) return;
   speakLine(ME, atTokens(text), '', false);
 
-  const { mentioned, sentiments, apply } = analyzeFreeText(text, false);
-  scoreSpeech(text, sentiments);
-  apply();
+  const { mentioned, sentiments } = analyzeFreeText(text);
+  markSpeech(text, sentiments);
   if (replyToMentions(text, sentiments) || atIds(text).length) return finishPlayerSpeech();
 
   // 挑一位相關的存活 AI 即時回應你的發言
@@ -1984,6 +1963,7 @@ function castVote(votes, isPk = false) {
   // 說要投 A、A 也在名單上，結果投了別人：發言和投票對不起來
   const flip = Object.entries(S.said).filter(([by, t]) => voters[by] != null && voters[by] !== t && candidates.some(c => c.id === t)).map(([by]) => +by);
   S.voteLog.push({ day: S.day, voters, flip, said: { ...S.said } });
+  flip.filter(isHuman).forEach(id => say(`💬 你說要投 ${nm(S.said[id])}，最後投了 ${nm(voters[id])}，大家會記得。`, 's', { to: [id] }));
   say(`${isPk ? 'PK 投票' : '投票'}：${lines.join('、')}`, '', { key: true, votes: voteDetails });
 
   const vals = Object.values(tally);
@@ -2549,7 +2529,6 @@ const ACT = {
   toVote() { finishPlayerSpeech(); },
   pkDefend() {
     speakLine(ME, '【PK 辯論】我真的是好人，請大家別投錯，改投另一位！', '', false);
-    adjustSus(ME, -1.3);
     if (!S.done.includes(ME)) S.done.push(ME);
     advanceDay();
   },
@@ -2576,11 +2555,9 @@ const ACT = {
     const text = String(d.text || '').trim().slice(0, 120);
     if (!text) return;
     speakLine(ME, `【PK 辯論】${atTokens(text)}`, '', false);
-    const { sentiments, apply } = analyzeFreeText(text, false);
-    scoreSpeech(text, sentiments);
-    apply();
+    const { sentiments } = analyzeFreeText(text);
+    markSpeech(text, sentiments);
     replyToMentions(text, sentiments);
-    adjustSus(ME, -0.9);
     if (!S.done.includes(ME)) S.done.push(ME);
     advanceDay();
   },
@@ -3771,7 +3748,7 @@ function netHumans() {
 
 // 只留這個座位看得到的資訊：別人的身分、預言家查驗、女巫藥水、狼刀、守衛、AI 內部計畫與未公開的票都拿掉
 function viewFor(k) {
-  const v = JSON.parse(JSON.stringify({ ...S, suspicion: null, sel: null, hook: {}, knightWarn: null, seerPlan: {}, trust: {}, views: {}, spoken: {} }));
+  const v = JSON.parse(JSON.stringify({ ...S, suspicion: null, sel: null, hook: {}, knightWarn: null, seerPlan: {}, marks: {} }));
   if (!v.ps) return v;
   const mine = S.ps[k], end = S.phase === 'end';
   v.ps.forEach(p => {
