@@ -502,7 +502,7 @@ function showBubble(pid, text, durationMs = 2400) {
   if (rec) {
     cancelBubbleTimers(rec);
     rec.el.classList.remove('fade');
-    rec.el.textContent = shortText;
+    rec.el.innerHTML = pn(esc(shortText));
   } else {
     // 限制同時最多顯示 2 個氣泡，避免畫面擁擠重疊
     while (activeBubbles.size >= 2) {
@@ -514,7 +514,7 @@ function showBubble(pid, text, durationMs = 2400) {
     }
     const el = document.createElement('div');
     el.className = 'bubble';
-    el.textContent = shortText;
+    el.innerHTML = pn(esc(shortText));
     wrap.append(el);
     rec = { el, hideId: null, fadeId: null };
     activeBubbles.set(pid, rec);
@@ -994,14 +994,18 @@ function renderRoleCard() {
         <div class="rc-sub">${r.side === 'wolf' ? '狼人陣營' : r.side === 'mod' ? '看得到所有身分' : '好人陣營'} · ${MODES[S.mode].short}</div>
       </div>
     </div>
-    ${extras.length ? `<div class="rc-stats">${extras.join('')}</div>` : ''}
+    ${extras.length ? `<div class="rc-stats">${pn(extras.join(''))}</div>` : ''}
   `;
 }
 
 // 紀錄裡有玩家自由發言與 WebLLM 生成的台詞，一律當純文字顯示
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const AT_RE = new RegExp(`@(${['阿遠', ...CHARS.map(c => c.name)].join('|')})`, 'g'); // 紀錄裡的 @ 點名標成金色
+const NAMES = ['阿遠', ...CHARS.slice(1).map(c => c.name)].join('|');
+// 私名號：人名下方加底線（吃跳脫過的 HTML；後面的條件用來略過標籤屬性）。「你」不是人名，不加
+const PN_RE = new RegExp(`(?:${NAMES})(?![^<>]*>)`, 'g');
+const pn = html => html.replace(PN_RE, '<u class="pn">$&</u>');
+const AT_RE = new RegExp(`@(你|${NAMES})`, 'g'); // 紀錄裡的 @ 點名標成金色
 
 let logRenderKey = '';
 function renderLog(force = false) {
@@ -1013,7 +1017,7 @@ function renderLog(force = false) {
   logRenderKey = key;
   const entries = S.log || [{ t: '選擇角色配置並按下「開始遊戲」，為村莊發下身分牌。', c: '', key: true }];
   const filtered = entries.filter(e => sees(e) && (S.logFilter !== 'key' || e.key));
-  lg.innerHTML = filtered.map(e => {
+  lg.innerHTML = pn(filtered.map(e => {
     if (e.votes) {
       const bars = Object.entries(e.votes)
         .sort((a, b) => b[1].length - a[1].length)
@@ -1026,7 +1030,7 @@ function renderLog(force = false) {
     const who = ME < 0 && Array.isArray(e.to) && e.to.length ? `〔${e.to.map(i => P(i)?.name || '').join('、')}〕` : '';
     const cls = ['n', 'd', 'x', 's', 'k'].includes(e.c) ? e.c : ''; // 多人連線時不接受房主傳來的任意 class
     return `<div class="${cls}">${llmTag}${esc(who + txt(e.t)).replace(AT_RE, '<b class="at">$&</b>')}</div>`;
-  }).join('');
+  }).join(''));
   lg.scrollTop = lg.scrollHeight;
 }
 
@@ -1102,7 +1106,7 @@ function render(forceLog = false) {
     }
   }
   lastActKey = actKey;
-  actEl.innerHTML = txt(panel());
+  actEl.innerHTML = pn(txt(panel()));
   if (draft) {
     const nextIn = document.getElementById(draft.id);
     if (nextIn) {
