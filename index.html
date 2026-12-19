@@ -1657,7 +1657,9 @@ function runAiSpeeches() {
     }
     // 依把握程度說話：很有把握就直接點名；半信半疑就說「傾向」；沒頭緒就講性格台詞（狼人隨機挑一種語氣裝得一樣）
     const t = wolf ? (Math.random() < 0.75 ? wolfPick(alive().filter(x => x.id !== p.id)) : null) : topSuspectFor(p.id, alive());
-    const sure = t == null ? 0 : wolf ? rnd([8, 6, 3.5]) : getAiSus(p.id, t.id);
+    // 第一天對方還沒講過話時只有直覺，語氣不能太篤定
+    const blind = t != null && S.day === 1 && !S.claims.some(c => c.t === t.id || c.by === t.id) && !S.log.some(e => e.speaker === t.id);
+    const sure = t == null ? 0 : Math.min(blind ? 4 : 10, wolf ? rnd([8, 6, 3.5]) : getAiSus(p.id, t.id));
     if (t != null && sure > 3) {
       const why = reasonFor(t.id, p.id);
       // 沒把握又沒有夜裡的資訊：請預言家幫忙驗
@@ -1897,7 +1899,9 @@ function readClause(c, people, focus, mark) {
     const p = people.find(x => c.startsWith(x.name, i));
     if (p) {
       const last = toks[toks.length - 1];
-      if (last && last.kind === 'who' && /^[\s、和跟與及@＠]*$/.test(c.slice(last.end, i))) { last.ids.push(p.id); last.end = i + p.name.length; }
+      const gap = last ? c.slice(last.end, i) : '';
+      const call = last && /[@＠]/.test(c[last.at - 1] || '') && /^\s*$/.test(gap); // 「@阿珍 老王是好人」是在跟阿珍講老王
+      if (last && last.kind === 'who' && !call && /^[\s、和跟與及@＠]*$/.test(gap)) { last.ids.push(p.id); last.end = i + p.name.length; }
       else toks.push({ kind: 'who', ids: [p.id], at: i, end: i + p.name.length });
       i += p.name.length;
       continue;

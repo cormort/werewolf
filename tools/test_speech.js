@@ -92,7 +92,7 @@ S.day = 2; assert(canPlayerWitchSave() && panel().includes('遭到狼人襲擊')
 // 第一天還沒輪到的人不能被說「太安靜」；勸別人不要被帶節奏不是懷疑他
 start('classic8', 'vil'); ME = 0; S.day = 1; S.log = [];
 for (let i = 0; i < 60; i++) assert(!/安靜|還沒表態/.test(reasonFor(0, 1)), '還沒輪到就被說安靜');
-assert(analyzeFreeText('@小芳 @小美 別被帶節奏！').sentiments[2] !== 'neg', '別被帶節奏');
+setup(); assert(analyzeFreeText('@小芳 @小美 別被帶節奏！').sentiments[2] !== 'neg', '別被帶節奏');
 // 只有一人跳預言家報狼、沒人反駁：講完話後要比講話途中更信他，但真預言家可能已經死了時要打折
 {
   start('classic8', 'seer'); ME = 0; S.day = 1; S.log = []; S.phase = 'speak'; S.suspicion = S.ps.map(() => S.ps.map(() => 0));
@@ -100,6 +100,12 @@ assert(analyzeFreeText('@小芳 @小美 別被帶節奏！').sentiments[2] !== '
   const during = wolfProb(-1)[0]; S.phase = 'vote'; const after = wolfProb(-1)[0];
   P(5).alive = false; P(6).alive = false; const dead = wolfProb(-1)[0];
   assert(after < during && dead > after, '沒人反駁的預言家 ' + [during, after, dead]);
+}
+setup();
+{
+  const a = analyzeFreeText('@阿珍 老王真是銀水，我們今天要先出阿珍嗎？').sentiments, b = analyzeFreeText('@阿明 @小美 很可疑').sentiments;
+  assert(a[4] !== 'pos' && a[3] === 'pos', '@阿珍 後面講的是老王 ' + JSON.stringify(a));
+  assert(b[1] === 'neg' && b[2] === 'neg', '連續 @ 兩個人還是同一組');
 }
 console.log('ok');`;
 vm.runInNewContext(src + run, { assert, console, document: { getElementById: () => null } });
