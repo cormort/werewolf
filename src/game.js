@@ -448,6 +448,7 @@ function start(modeOverride, prefOverride, humans) {
     mode: modeKey,
     rolePref: pref,
     safeFirst: !!S.safeFirst, // 首夜不殺人
+    noSave1: !!S.noSave1,     // 首夜照常襲擊，但女巫不能用解藥（和 safeFirst 二選一）
     said: {},      // 今天誰說要投誰（公開發言）
     stances: [],   // 公開發言的立場 { by, t, dir: 1 懷疑／-1 相信, day }
     marks: {},     // 發言出包的扣分 { 座位: { 天:原因: 分數 } }（見 markSpeech）
@@ -502,7 +503,7 @@ function start(modeOverride, prefOverride, humans) {
   say(`新局開始：${mode.label}（${mode.summary}）`, 'k', { key: true });
   humans.forEach(h => {
     const r = ROLES[P(h).role];
-    say(`你的身分是【${r.icon} ${r.name}】——${r.desc}`, 's', { key: true, to: [h] });
+    say(`你的身分是【${r.icon} ${r.name}】——${r.desc}${S.ps[h].role === 'witch' && S.noSave1 ? '（這局首夜不能用解藥，也就不能自救）' : ''}`, 's', { key: true, to: [h] });
     if (P(h).role === 'wolf') {
       const mates = S.ps.filter(p => p.id !== h && p.role === 'wolf').map(p => nm(p.id));
       say(`你的狼隊友是：${mates.join('、')}`, 's', { key: true, to: [h] });
@@ -513,6 +514,8 @@ function start(modeOverride, prefOverride, humans) {
 
 // 狼人第一次襲擊是哪一夜（開「首夜不殺人」時是第 2 夜）：女巫自救、遺言等「首夜」規則都跟著它
 const firstKillDay = () => (S.safeFirst ? 2 : 1);
+// 女巫現在能不能用解藥（不能用時也不會知道誰被襲擊）
+const canUseSave = () => !!S.pot.save && !(S.noSave1 && S.day === 1);
 
 // ── 夜晚流程：狼人 → 預言家 → 女巫 → 天亮 ──
 function night() {
@@ -676,7 +679,7 @@ function canWitchSelfSave() {
 }
 
 function canPlayerWitchSave() {
-  if (!S.pot.save || S.kill == null) return false;
+  if (!canUseSave() || S.kill == null) return false;
   const w = S.ps.find(p => p.role === 'witch');
   if (w && S.kill === w.id && !canWitchSelfSave()) return false;
   return true;
@@ -691,7 +694,7 @@ function toWitch() {
   if (witch.alive && isHuman(witch.id)) return;
 
   if (witch.alive) {
-    const canSaveTarget = S.pot.save && S.kill != null && (S.kill !== witch.id || canWitchSelfSave());
+    const canSaveTarget = canUseSave() && S.kill != null && (S.kill !== witch.id || canWitchSelfSave());
     // AI 女巫首夜一半機率救人（太高的話狼人首夜幾乎都白忙）；次夜視對方是否關鍵神職決定
     const hasGuard = S.ps.some(p => p.role === 'guard');
     const victimClaimedSeer = !hasGuard && S.kill != null && S.claims.some(c => c.role === 'seer' && c.by === S.kill);
@@ -1237,7 +1240,7 @@ function runAiSpeeches() {
     const publicNightPool = (S.nightDeaths || []).filter(id => !S.claims.some(c => c.role === 'witch' && c.kind === 'poison' && c.t === id && c.day === S.day));
     const victimId = publicNightPool.length === 1 ? publicNightPool[0] : (publicNightPool.length > 1 ? rnd(publicNightPool) : null);
     const victim = victimId != null ? P(victimId) : null;
-    const lastVote = victim && S.voteLog.length && S.voteLog[S.voteLog.length - 1].voters[victim.id];
+    const lastVote = victim && S.voteLog.length ? S.voteLog[S.voteLog.length - 1].voters[victim.id] : null; // 沒投過票要給 null，給 0 會變成座位 0
     if (asVil && lastVote != null && lastVote !== p.id && P(lastVote).alive && (!wolf || good(P(lastVote))) && Math.random() < 0.35) {
       speakLine(p.id, rnd([
         `昨晚倒的是 ${nm(victim.id)}，他昨天投的是 ${nm(lastVote)}。狼挑他下手，會不會是怕他繼續懷疑 ${nm(lastVote)}？${nm(lastVote)} 要好好解釋。`,
@@ -1910,8 +1913,8 @@ function panel() {
       <div class="grp"><label>角色配置</label><div class="chips">${modeOpts}</div></div>
       ${NET.role === 'host' ? '' : `<div class="grp"><label>體驗身分</label><div class="pills">${prefOpts}</div></div>`}
       <div class="grp"><label>首夜規則</label><div class="pills">
-        <button class="pill${S.safeFirst ? '' : ' on'}" data-safe="0" aria-pressed="${!S.safeFirst}">🗡️ 首夜就襲擊</button>
-        <button class="pill${S.safeFirst ? ' on' : ''}" data-safe="1" aria-pressed="${!!S.safeFirst}">🕊️ 首夜不殺人</button>
+        ${[['🗡️ 首夜就襲擊', !S.safeFirst && !S.noSave1], ['🕊️ 首夜不殺人', !!S.safeFirst], ['🩸 首夜襲擊，女巫不能救', !!S.noSave1]].map(([t, on], i) =>
+          `<button class="pill${on ? ' on' : ''}" data-safe="${i}" aria-pressed="${on}">${t}</button>`).join('')}
       </div></div>
       ${netLobbyBox()}
       <div class="btns">${btn('start', '⚔️ 開始遊戲', false, 'primary')}</div>`;
@@ -1956,10 +1959,10 @@ ${targetSelect()}
   }
 
   if (S.phase === 'witch') {
-    const canSeeVictim = !!S.pot.save;
+    const canSeeVictim = canUseSave();
     const selfBlocked = S.kill === ME && !canWitchSelfSave();
     const victimText = !canSeeVictim
-      ? '解藥已用盡，無法得知今晚誰被襲擊。'
+      ? (S.pot.save ? '這局首夜不能用解藥，所以也不會知道今晚誰被襲擊。' : '解藥已用盡，無法得知今晚誰被襲擊。')
       : S.kill != null
         ? `今晚 <b>${nm(S.kill)}</b> 遭到狼人襲擊！${selfBlocked ? '（次夜起不可自救）' : (S.kill === ME ? '（首夜可自救）' : '')}`
         : '今晚無人遭到狼人襲擊。';
@@ -2193,7 +2196,7 @@ const ACT = {
   start() { start(undefined, undefined, netHumans()); },
   lobby() {
     if (typeof LLM !== 'undefined') LLM.clearQueue();
-    S = { gameId: Date.now() + Math.random(), phase: 'start', mode: S.mode || 'classic8', rolePref: S.rolePref || 'random', safeFirst: !!S.safeFirst, logFilter: 'all' };
+    S = { gameId: Date.now() + Math.random(), phase: 'start', mode: S.mode || 'classic8', rolePref: S.rolePref || 'random', safeFirst: !!S.safeFirst, noSave1: !!S.noSave1, logFilter: 'all' };
   },
   guard() {
     if (S.sel == null) return;

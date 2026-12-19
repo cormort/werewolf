@@ -132,7 +132,7 @@ function viewFor(k) {
   if (!end) {
     if (mine.role !== 'seer') v.checks = {};
     if (mine.role !== 'witch') Object.assign(v, { pot: { save: 0, poison: 0 }, savedTarget: {}, poisonT: null });
-    if (!(mine.alive && (mine.role === 'wolf' || (mine.role === 'witch' && S.pot.save)))) v.kill = null;
+    if (!(mine.alive && (mine.role === 'wolf' || (mine.role === 'witch' && canUseSave())))) v.kill = null;
     if (mine.role !== 'guard') Object.assign(v, { guardT: null, lastGuard: null, guardHistory: {} });
     if (!(mine.alive && mine.role === 'wolf')) v.wolfSuggest = null;
     v.doubleSaveDays = {};
@@ -144,7 +144,7 @@ function viewFor(k) {
 
 function netSync() {
   if (NET.role !== 'host') return;
-  const lobby = { code: NET.code, mode: S.mode, safeFirst: !!S.safeFirst, modOnly: NET.modOnly, seats: netHumans() };
+  const lobby = { code: NET.code, mode: S.mode, safeFirst: !!S.safeFirst, noSave1: !!S.noSave1, modOnly: NET.modOnly, seats: netHumans() };
   NET.conns.forEach((seat, conn) => {
     if (conn.open) conn.send({ k: 'state', seat, S: viewFor(seat), lobby });
   });
@@ -283,7 +283,7 @@ function netClientLobby() {
   const seats = (L.seats || []).filter(Number.isInteger).filter(i => CHARS[i]);
   return `
       <div class="phead"><span class="badge night">🌐 房間 ${NET.code}</span><h2>已加入，等待房主開始</h2></div>
-      <p>你的座位：<b>${seatName(ME)}</b>（${CHARS[ME].title}）。角色配置：${MODES[L.mode] ? MODES[L.mode].short : ''}${L.safeFirst ? '，首夜不殺人' : ''}${L.modOnly ? '，房主擔任主持人' : ''}。<br>玩家：${seats.map(seatName).join('、')}。空位由電腦補上，身分開局時隨機發。</p>
+      <p>你的座位：<b>${seatName(ME)}</b>（${CHARS[ME].title}）。角色配置：${MODES[L.mode] ? MODES[L.mode].short : ''}${L.safeFirst ? '，首夜不殺人' : ''}${L.noSave1 ? '，首夜女巫不能用解藥' : ''}${L.modOnly ? '，房主擔任主持人' : ''}。<br>玩家：${seats.map(seatName).join('、')}。空位由電腦補上，身分開局時隨機發。</p>
       <div class="btns">${btn('netLeave', '離開房間', false, 'alt')}</div>`;
 }
 

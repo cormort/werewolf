@@ -65,5 +65,10 @@ flat(); S.voteLog = [{ day: 2, voters: { 0: 1 } }]; S.talkRev++; const v1 = P5(1
 // 提示只有自己看得到，按鈕和打字走同一套
 flat(); speak('我懷疑阿明'); const e = S.log[S.log.length - 1]; assert(sees(e, 0) && !sees(e, 2) && txt(e.t, 0).includes('已記住你的立場：懷疑 阿明'));
 const typed = P5(1); flat(); addStance(0, 1, 1); assert(P5(1) === typed);
+// 首夜襲擊、女巫不能救：首夜不能用、看不到誰被襲擊；第 2 夜起恢復
+start('classic8', 'witch'); Object.assign(S, { noSave1: true, day: 1, phase: 'witch', kill: 1 }); ME = 0;
+assert(!canPlayerWitchSave() && !panel().includes(nm(1) + '</b> 遭到'), '首夜不能救');
+act(0, 'save'); assert(S.kill === 1 && S.pot.save === 1, '硬送 save 也沒用');
+S.day = 2; assert(canPlayerWitchSave() && panel().includes('遭到狼人襲擊'), '第 2 夜可救');
 console.log('ok');`;
 vm.runInNewContext(src + run, { assert, console, document: { getElementById: () => null } });

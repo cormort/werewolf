@@ -1186,6 +1186,7 @@ function render(forceLog = false) {
   document.querySelectorAll('[data-safe]').forEach(el => {
     el.onclick = () => {
       S.safeFirst = el.dataset.safe === '1';
+      S.noSave1 = el.dataset.safe === '2';
       render();
     };
   });
