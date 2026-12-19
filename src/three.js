@@ -1176,7 +1176,7 @@ function render(forceLog = false) {
       if (chatIn.value.length - (end - from) + s.length > chatIn.maxLength) return;
       chatIn.setRangeText(s, from, end, 'end');
       chatIn.focus();
-      upd();
+      chatIn.dispatchEvent(new Event('input'));
     };
     chatIn.addEventListener('input', e => { if (!e.isComposing) upd(); });
     chatIn.addEventListener('compositionend', upd);
@@ -1184,17 +1184,37 @@ function render(forceLog = false) {
     atList.querySelectorAll('[data-at]').forEach(b => {
       b.onclick = () => { const m = part(); insert(`@${b.dataset.at} `, m ? m.index : chatIn.selectionStart); };
     });
+    document.querySelectorAll('[data-say]').forEach(b => {
+      b.onclick = () => {
+        const s = b.dataset.say, v = chatIn.value, cut = s.indexOf('@') + 1;
+        const at = v.trimEnd().length, pre = at && !/[，。！？!?]$/.test(v.slice(0, at)) && !/^[你是]/.test(s) ? '，' : '';
+        if (v.length + pre.length + s.length > chatIn.maxLength) return;
+        chatIn.setRangeText(pre + s, at, v.length, 'end');
+        if (cut) chatIn.setSelectionRange(at + pre.length + cut, at + pre.length + cut);
+        chatIn.focus();
+        chatIn.dispatchEvent(new Event('input')); // 更新點名名單和預覽
+      };
+    });
     document.getElementById('at-btn').onclick = () => { if (part()) { chatIn.focus(); upd(); } else insert('@', chatIn.selectionStart); };
     if (document.activeElement === chatIn) upd();
   }
   if (chatIn) {
+    // 送出前先看電腦會怎麼理解；不支援 field-sizing 的瀏覽器用高度撐開
+    const hint = document.getElementById('chat-hint');
+    const show = () => {
+      hint.textContent = txt(speechPreview(chatIn.value));
+      if (!CSS.supports('field-sizing', 'content')) { chatIn.style.height = 'auto'; chatIn.style.height = chatIn.scrollHeight + 3 + 'px'; }
+    };
+    chatIn.addEventListener('input', show);
+    if (chatIn.value) show();
     chatIn.addEventListener('keydown', e => {
       if (e.isComposing || e.keyCode === 229) return;
       if (atList && !atList.hidden) {
         if (e.key === 'Enter') { e.preventDefault(); atList.querySelector('[data-at]:not([hidden])').click(); return; }
         if (e.key === 'Escape') { atList.hidden = true; return; }
       }
-      if (e.key === 'Enter' && chatIn.value.trim()) doAct(chatIn.dataset.enter || 'customSpeak', { text: chatIn.value });
+      if (e.key === 'Enter' && !e.shiftKey) e.preventDefault(); // Shift+Enter 才換行
+      if (e.key === 'Enter' && !e.shiftKey && chatIn.value.trim()) doAct(chatIn.dataset.enter || 'customSpeak', { text: chatIn.value });
     });
   }
   const roomIn = document.getElementById('room-in');

@@ -9,7 +9,7 @@ function setup() {
   Object.assign(S, { claims: [], stances: [], marks: {}, said: {}, askCheck: {} }); // 開局可能已自動跑到電腦發言
  
 }
-const speak = t => { const r = analyzeFreeText(t); markSpeech(t, r.sentiments); return r; };
+const speak = t => { const r = analyzeFreeText(t); markSpeech(t, r); return r; };
 const slip = t => { setup(); speak(t); return slipSum(0); };
 const P5 = id => wolfProb(5)[id]; // 座位 5（村民）眼中 id 是狼的機率
 // @ 點名
@@ -106,6 +106,28 @@ setup();
   const a = analyzeFreeText('@阿珍 老王真是銀水，我們今天要先出阿珍嗎？').sentiments, b = analyzeFreeText('@阿明 @小美 很可疑').sentiments;
   assert(a[4] !== 'pos' && a[3] === 'pos', '@阿珍 後面講的是老王 ' + JSON.stringify(a));
   assert(b[1] === 'neg' && b[2] === 'neg', '連續 @ 兩個人還是同一組');
+}
+setup(); r = analyzeFreeText('@阿明 你說只能從發言判斷，可是小美根本還沒發言，這理由是編的吧？').sentiments;
+assert(r[1] === 'neg' && r[2] !== 'neg', '@ 之後的「這理由」講的是被叫到的人 ' + JSON.stringify(r));
+// 打字亮身分
+{
+  const C = t => { setup(); S.claims = []; S.mode = 'classic8'; const k = JSON.stringify(S); const c = readSpeech(t).claims; assert.strictEqual(JSON.stringify(S), k, '預覽不能改到局面'); return c.map(x => [x.role, x.t === ME ? '' : P(x.t).name, x.kind === 'check' ? (x.isWolf ? '狼' : '好') : x.kind].join(':')).join(); };
+  for (const [t, want] of [
+    ['我是預言家，昨晚驗了小美，他是狼', 'seer:小美:狼'], ['我是真預言家！昨晚查驗 @小美 是好人', 'seer:小美:好'], ['我跳預言家，小美查殺', 'seer:小美:狼'],
+    ['我是預言家，驗了小美不是狼，今天投老王', 'seer:小美:好'], ['我是預言家，今晚驗小美是不是狼', 'seer::claim'],
+    ['我是女巫，首夜救的是老王，跟阿珍的查驗對得上，老王是好人', 'witch:老王:silver'], ['我是女巫', 'witch::claim'], ['我是女巫，救過老王，阿明很可疑', 'witch:老王:silver'], ['我是預言家，昨晚驗了 @小美 是狼', 'seer:小美:狼'], ['我是預言家，老王很怪，小美金水', 'seer:小美:好'], ['我是獵人，別投我', 'hunter::claim'],
+    ['我是守衛', ''], ['如果我是預言家我會驗小美', ''], ['他說我是女巫，亂講', ''], ['阿珍是預言家，驗了老王是好人', ''], ['我是好人，阿明很可疑', ''], ['我是預言家嗎？', ''],
+  ]) assert.strictEqual(C(t), want, t);
+  setup(); S.claims = []; S.mode = 'classic8'; S.suspicion = S.ps.map(() => S.ps.map(() => 0)); const before = wolfProb(-1)[2]; analyzeFreeText('我是預言家，昨晚驗了小美是狼');
+  if (!(wolfProb(-1)[2] > before + 0.1)) throw new Error('before/after ' + before + ' ' + wolfProb(-1)[2]);
+  assert(S.claims.length === 1 && S.claims[0].by === 0 && S.said[0] === 2 && wolfProb(-1)[2] > before + 0.1, '打字報查驗要算數');
+  assert(txt(speechPreview('我是女巫，救過老王，阿明很可疑')).includes('自稱女巫，救過 老王，懷疑 阿明'));
+}
+// 冒充獵人：本尊會站出來，大家不會更相信冒充的人
+{
+  setup(); S.claims = []; S.ps.forEach((p, i) => { p.role = ['wolf', 'wolf', 'vil', 'hunter', 'seer', 'witch', 'vil', 'vil'][i]; }); S.suspicion = S.ps.map(() => S.ps.map(() => 0));
+  const b = wolfProb(6)[0]; reactClaims(analyzeFreeText('我是獵人，阿杰很可疑').claims);
+  assert(S.claims.some(c => c.by === 3 && c.role === 'hunter') && wolfProb(6)[0] > b && wolfProb(3)[0] > 0.8, '冒充獵人 ' + [b, wolfProb(6)[0], wolfProb(3)[0]]);
 }
 console.log('ok');`;
 vm.runInNewContext(src + run, { assert, console, document: { getElementById: () => null } });
