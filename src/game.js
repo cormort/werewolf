@@ -52,7 +52,7 @@ const CHARS = [
 
 const TRAIT_LINES = {
   calm:    ['先別急著跟著投，仔細看看前後矛盾的人。', '資訊還不夠多，我傾向穩一點再投。', '把邏輯理清楚再投，別被風向帶著走。'],
-  sharp:   ['我一直在記誰投給誰，待會投票就看得出誰是狼。', '剛才的發言藏著破綻，大家多留個心眼。', '好人要集中票權，分票只會讓狼人漁翁得利。'],
+  sharp:   ['我一直在記誰投給誰，待會投票就看得出誰是狼。', '剛才的發言藏著破綻，大家多留個心眼。', '好人要集中票，分票只會讓狼人漁翁得利。'],
   keen:    ['我有種不太好的預感，今晚的氣氛太安靜了。', '某幾個人的眼神一直在躲，真的沒問題嗎？', '聽完預言家和大家的發言再決定吧。'],
   elder:   ['老夫在村裡待了這麼多年，狼人最愛混在沉默裡。', '沉住氣，年輕人，看清楚誰在刻意轉移焦點。', '這局有技能的角色很關鍵，大家保護好資訊來源。'],
   bold:    ['別囉嗦了，誰最像狼，今天就直接投他！', '我百分之百是好人，有懷疑儘管查驗我！', '躲在後面不表態的最可疑，亮明立場吧！'],
@@ -265,19 +265,19 @@ function seerSpeech(by, t, isWolf, next) {
   const tAlive = P(t).alive;
   const parts = [before.length ? rnd(['繼續報查驗：', '我是預言家，今天的查驗：']) : rival != null ? '我才是真預言家！' : '我是預言家。'];
   parts.push(tAlive
-    ? (isWolf ? `昨晚驗了 ${nm(t)}，是狼人，查殺！` : `昨晚驗了 ${nm(t)}，是好人，金水。`)
-    : `昨晚驗了 ${nm(t)}，他是${isWolf ? '狼人' : '好人'}，雖然他已經倒下了，大家照這個線索算狼坑。`);
-  if (Math.random() < 0.5 && !S.claims.some(c => c.by === t)) parts.push(`會驗他是因為${reasonFor(t, by)}。`); // 驗對跳者不用講理由（夜裡驗的時候他還沒跳）
+    ? (isWolf ? `昨晚驗了 ${nm(t)}，他是狼人！` : `昨晚驗了 ${nm(t)}，他是好人。`)
+    : `昨晚驗了 ${nm(t)}，他是${isWolf ? '狼人' : '好人'}，雖然他已經倒下了，大家照這個線索找剩下的狼。`);
+  if (Math.random() < 0.5 && !S.claims.some(c => c.by === t)) parts.push(`會驗他是因為${reasonFor(t, by)}。`); // 驗另位跳預言家者不用講理由（夜裡驗的時候他還沒跳）
   if (before.length) {
     const g = before.filter(c => !c.isWolf).map(c => nm(c.t)), k = before.filter(c => c.isWolf).map(c => nm(c.t));
-    parts.push(`前面${g.length ? `金水是 ${g.join('、')}` : ''}${g.length && k.length ? '，' : ''}${k.length ? `查殺過 ${k.join('、')}` : ''}。`);
+    parts.push(`前面${g.length ? `驗過的好人是 ${g.join('、')}` : ''}${g.length && k.length ? '，' : ''}${k.length ? `驗出的狼人是 ${k.join('、')}` : ''}。`);
   }
   const calledMe = rival != null && S.claims.some(c => c.by === rival && c.t === by && c.isWolf);
   if (rival != null && rival !== t) parts.push(calledMe
-    ? rnd([`${nm(rival)} 查殺我？真預言家不可能驗出我是狼，他就是悍跳的。`, `${nm(rival)} 直接查殺我，擺明是狼隊派出來搶身分的。`])
-    : rnd([`${nm(rival)} 是悍跳的狼，別被他騙了。`, `${nm(rival)} 跟我對跳，大家比比看誰的查驗合理。`]));
-  if (calledMe && (!isWolf || !tAlive)) next = rival; // 被對跳的人查殺，今天就推他
-  parts.push(isWolf && tAlive ? rnd(['今天全票出他，別分票！', '好人集中票，今天就出他。']) : next != null ? `今天我建議出 ${nm(next)}。` : '今天大家自己判斷，別亂分票。');
+    ? rnd([`${nm(rival)} 說我是狼？真預言家不可能驗出我是狼，他就是假冒的。`, `${nm(rival)} 直接指我是狼，擺明是狼隊派出來裝預言家的。`])
+    : rnd([`${nm(rival)} 是假冒的預言家，別被他騙了。`, `${nm(rival)} 跟我搶預言家，大家比比看誰的查驗比較合理。`]));
+  if (calledMe && (!isWolf || !tAlive)) next = rival; // 被另一位預言家指是狼，今天就投他
+  parts.push(isWolf && tAlive ? rnd(['今天全票投他出去，別分票！', '好人集中票，今天就把他投出去。']) : next != null ? `今天我建議投 ${nm(next)}。` : '今天大家自己判斷，別亂分票。');
   // 預告今晚驗誰（警徽流）：真預言家晚上照著驗，悍跳的隔天照著報，前後才對得上
   const pool = alive().filter(p => p.id !== by && p.id !== t && p.id !== next && !(P(by).role === 'seer' && p.id in S.checks)
     && !S.claims.some(c => (c.by === by && c.t === p.id) || (c.by === p.id && c.role === 'seer')));
@@ -292,7 +292,7 @@ function seerSpeech(by, t, isWolf, next) {
 // 從公開資訊幫「懷疑某人」找一個說得出口的理由
 function reasonFor(id, speaker = -1) {
   const r = [];
-  S.claims.filter(c => c.role === 'seer' && c.t === id && c.isWolf && c.by !== id && c.by !== speaker).forEach(c => r.push(`他被 ${nm(c.by)} 查殺`));
+  S.claims.filter(c => c.role === 'seer' && c.t === id && c.isWolf && c.by !== id && c.by !== speaker).forEach(c => r.push(`他被 ${nm(c.by)} 驗出是狼`));
   if (S.claims.some(c => c.role === 'seer' && c.by === id) && S.claims.some(c => c.role === 'seer' && c.by !== id)) r.push('他跳預言家的時機太巧');
   S.voteLog.forEach(v => {
     const t = v.voters[id];
@@ -302,7 +302,7 @@ function reasonFor(id, speaker = -1) {
     const tally = Object.values(v.voters).filter(x => x === t).length;
     if (tally === 1) r.push(`他第 ${v.day} 天一個人把票投給 ${nm(t)}，像在分票`);
   });
-  return r.length ? rnd(r) : rnd(['他的發言一直在跟風，沒有自己的判斷', '他講話一直在打太極，不敢站邊', '他前面的發言和投票對不起來', '他太安靜了，像在躲']);
+  return r.length ? rnd(r) : rnd(['他的發言一直在跟風，沒有自己的判斷', '他講話一直在打太極，不敢表態', '他前面的發言和投票對不起來', '他太安靜了，像在躲']);
 }
 
 function topSuspectFor(aiId, candidates) {
@@ -661,7 +661,7 @@ function duel(kid, tid, line = null) {
     const mates = hit && S.voteLog.length ? alive().filter(p => p.id !== kid && S.voteLog.some(v => v.voters[p.id] != null && v.voters[p.id] === v.voters[tid]))
       .sort((a, b) => getAiSus(kid, b.id) - getAiSus(kid, a.id)) : [];
     speakLine(kid, !hit ? `……是我判斷錯了，對不起大家。${nm(tid)} 是好人，別再懷疑他，剩下的交給你們了。`
-      : rival != null ? `果然是悍跳的狼！跟他對跳的 ${nm(rival)} 才是真預言家，好人跟他走。`
+      : rival != null ? `果然是假冒預言家的狼！另一位 ${nm(rival)} 才是真預言家，好人跟著他走。`
       : mates.length ? `斬到狼了！${nm(mates[0].id)} 之前跟他投同一個人，明天要好好解釋。`
       : '斬到狼了！好人繼續找剩下的狼。', 'k', true);
     if (rival != null) adjustSus(rival, -2);
@@ -697,9 +697,9 @@ function triggerHunter(hunterId, nextPhase) {
     const lastV = nextPhase === 'night' && S.voteLog[S.voteLog.length - 1];
     const votedMe = lastV && lastV.voters[target.id] === hunterId;
     const warned = S.claims.some(c => c.role === 'hunter' && c.by === hunterId && c.kind === 'claim');
-    const open = nextPhase === 'speak' ? rnd(['昨晚被刀的是我——我是獵人！', '狼刀到獵人了，那我就不客氣了！'])
+    const open = nextPhase === 'speak' ? rnd(['昨晚被襲擊的是我——我是獵人！', '狼人殺到獵人了，那我就不客氣了！'])
       : warned ? '我說過投我一定帶走一個，' : rnd(['你們投錯了，我是獵人！', '我是獵人！']);
-    const why = caller ? `你查殺我這個獵人，你就是悍跳的狼` : `${reasonFor(target.id, hunterId)}${votedMe ? '，今天還投了我' : ''}`;
+    const why = caller ? `你把獵人說成狼，你就是假冒預言家的狼` : `${reasonFor(target.id, hunterId)}${votedMe ? '，今天還投了我' : ''}`;
     speakLine(hunterId, `${open}走之前我帶走 ${nm(target.id)}——${why}！`, 'x', true);
     say(`💥 獵人 ${nm(hunterId)} 開槍帶走了 ${nm(target.id)}！`, 'x', { key: true });
   } else {
@@ -720,7 +720,7 @@ function leaveLastWords(id, reason) {
       S.announcedChecks[unrep] = true;
       addClaim({ by: id, role: 'seer', t: unrep, isWolf: !!S.checks[unrep], day: S.day, kind: 'check' });
       const res = S.checks[unrep] ? '狼人' : '好人';
-      speakLine(id, `【遺言】我是真預言家！我查驗過 ${nm(unrep)}，他是${res}${P(unrep).alive ? '，好人別投錯！' : '，雖然他已倒下，大家照這個線索算狼坑！'}`, 'k', true);
+      speakLine(id, `【遺言】我是真預言家！我查驗過 ${nm(unrep)}，他是${res}${P(unrep).alive ? '，好人別投錯！' : '，雖然他已倒下，大家照這個線索找剩下的狼！'}`, 'k', true);
       return;
     }
     speakLine(id, '【遺言】我是預言家，前面報的查驗都是真的，大家照著走！', 'k', true);
@@ -745,7 +745,7 @@ function leaveLastWords(id, reason) {
   }
   if (p.role === 'wolf' && S.claims.some(c => c.role === 'seer' && c.by === id)) {
     const real = S.claims.find(c => c.role === 'seer' && c.by !== id && P(c.by).alive);
-    speakLine(id, real ? `【遺言】我才是真預言家！${nm(real.by)} 是悍跳的狼，好人千萬別跟錯！` : '【遺言】我是預言家，我報的查驗都是真的，大家照著走！', 'k', true);
+    speakLine(id, real ? `【遺言】我才是真預言家！${nm(real.by)} 是假冒的狼，好人千萬別跟錯！` : '【遺言】我是預言家，我報的查驗都是真的，大家照著走！', 'k', true);
     return;
   }
   if (p.role === 'wolf') {
@@ -823,17 +823,17 @@ function runAiSpeeches() {
     else if (mates.length && Math.random() < 0.15) t = rnd(mates); // 偶爾給隊友發金水保他
     else if (goods.length) t = goods.reduce((b, g) => (sus(g) > sus(b) ? g : b)); // 給大家最懷疑的好人發金水，看起來像在幫好人澄清
     if (t) {
-      S.claims.push({ by: fake.id, role: 'seer', t: t.id, isWolf, day: S.day, kind: 'check' });
+      addClaim({ by: fake.id, role: 'seer', t: t.id, isWolf, day: S.day, kind: 'check' });
       const nx = isWolf ? null : wolfPick(alive().filter(p => p.id !== fake.id && p.id !== t.id));
       speakLine(fake.id, seerSpeech(fake.id, t.id, isWolf, nx ? nx.id : null), 'k', true);
       spoken.add(fake.id);
     }
   }
 
-  // 2. 存活 AI 女巫報銀水（若救過的人還活著且尚未公布，或被踩）
+  // 2. 存活 AI 女巫報救人資訊（若救過的人還活著且尚未公布，或被懷疑）
   const witch = S.ps.find(p => p.role === 'witch');
   if (witch && witch.alive && !isHuman(witch.id) && !spoken.has(witch.id)) {
-    // 救過的人今天被跳預言家的查殺：直接跳女巫保人、反打查殺的人
+    // 救過的人今天被跳預言家的指為狼：直接跳女巫保人、反打假預言家
     const savedDay = Object.keys(S.savedTarget).find(d => {
       const t = S.savedTarget[d];
       return t !== witch.id && P(t).alive && S.claims.some(c => c.role === 'seer' && c.t === t && c.isWolf && c.day === S.day && P(c.by).alive);
@@ -842,7 +842,7 @@ function runAiSpeeches() {
       const t = S.savedTarget[savedDay];
       const caller = S.claims.find(c => c.role === 'seer' && c.t === t && c.isWolf && c.day === S.day && P(c.by).alive).by;
       addClaim({ by: witch.id, role: 'witch', t, isWolf: false, day: S.day, kind: 'silver' });
-      speakLine(witch.id, `${nm(caller)} 查殺 ${nm(t)}？我是女巫，第 ${savedDay} 晚狼刀的就是 ${nm(t)}，是我救的。狼不會刀自己人，${nm(caller)} 查殺銀水，他就是悍跳的狼！`, 'k', true);
+      speakLine(witch.id, `${nm(caller)} 說 ${nm(t)} 是狼？我是女巫，第 ${savedDay} 晚被狼襲擊的就是 ${nm(t)}，是我用解藥救的。狼不會殺自己人，${nm(caller)} 連我救的人都硬說是狼，他就是假冒預言家的狼！`, 'k', true);
       spoken.add(witch.id);
       adjustSus(t, -2.6);
       adjustSus(caller, 1.2);
@@ -851,8 +851,8 @@ function runAiSpeeches() {
     if (!spoken.has(witch.id) && savedId != null && P(savedId).alive && savedId !== witch.id && Math.random() < 0.55) {
       addClaim({ by: witch.id, role: 'witch', t: savedId, isWolf: false, day: S.day, kind: 'silver' });
       speakLine(witch.id, rnd([
-        `我是女巫。昨晚狼刀的是 ${nm(savedId)}，我用解藥救了他，所以他是銀水，狼不會刀自己人。`,
-        `女巫跳一下：平安夜是我救的，被刀的是 ${nm(savedId)}，他可以先當好人看。`,
+        `我是女巫。昨晚被狼襲擊的是 ${nm(savedId)}，我用解藥救了他，狼不會殺自己人，他應該是好人。`,
+        `我先亮女巫身分：昨晚平安夜是我救的，被襲擊的是 ${nm(savedId)}，他可以先當好人看。`,
       ]), 'k', true);
       spoken.add(witch.id);
       adjustSus(savedId, -2.6);
@@ -869,7 +869,7 @@ function runAiSpeeches() {
       const pz = S.ps.find(p => ['poison', 'both'].includes(p.deathCause));
       if (sd != null) addClaim({ by: witch.id, role: 'witch', t: S.savedTarget[sd], isWolf: false, day: S.day, kind: 'silver' });
       else addClaim({ by: witch.id, role: 'witch', t: witch.id, isWolf: false, day: S.day, kind: 'claim' });
-      speakLine(witch.id, `女巫兩瓶藥都用完了，跳出來交代資訊：${sd != null ? `第 ${sd} 晚救了 ${nm(S.savedTarget[sd])}，他是銀水；` : ''}${pz ? `第 ${pz.deathDay} 晚毒了 ${nm(pz.id)}。` : ''}我沒有藥了，接下來靠大家的票。`, 'k', true);
+      speakLine(witch.id, `我是女巫，兩瓶藥都用完了，把資訊講清楚：${sd != null ? `第 ${sd} 晚救了 ${nm(S.savedTarget[sd])}，他應該是好人；` : ''}${pz ? `第 ${pz.deathDay} 晚毒了 ${nm(pz.id)}。` : ''}我沒有藥了，接下來靠大家投票。`, 'k', true);
       spoken.add(witch.id);
       if (sd != null) adjustSus(S.savedTarget[sd], -2);
     }
@@ -882,42 +882,42 @@ function runAiSpeeches() {
     && S.claims.some(c => c.role === 'seer' && c.by === gT) && !S.claims.some(c => c.role === 'witch' && c.day === S.day) && Math.random() < 0.3) {
     addClaim({ by: guard.id, role: 'guard', t: gT, isWolf: false, day: S.day, kind: 'claim' });
     speakLine(guard.id, rnd([
-      `我是守衛，昨晚守的就是 ${nm(gT)}。平安夜女巫又沒跳，多半是我守中了——狼想刀的就是他，${nm(gT)} 這個預言家我信。`,
-      `守衛跳一下：昨晚我守 ${nm(gT)}，結果平安夜。狼第一個想刀的就是他，他是真預言家的機會很大。今晚我不能連守，${nm(gT)} 自己小心。`,
+      `我是守衛，昨晚守的就是 ${nm(gT)}。平安夜女巫又沒說話，多半是我守中了——狼想殺的就是他，${nm(gT)} 這個預言家我信。`,
+      `我先亮守衛身分：昨晚我守 ${nm(gT)}，結果平安夜。狼第一個想殺的就是他，他是真預言家的機會很大。今晚我不能連守，${nm(gT)} 自己小心。`,
     ]), 'k', true);
     spoken.add(guard.id);
     adjustSus(gT, -1.5);
   }
 
-  // 2.45 守的人還是倒了：不是被毒就是同守同救奶穿，出來問女巫（只有守衛自己知道守了誰）
+  // 2.45 守的人還是倒了：不是被毒就是同守同救出事，出來問女巫（只有守衛自己知道守了誰）
   const gDead = gT != null && gT !== guard.id && P(gT).deathDay === S.day && ['wolf', 'poison', 'both'].includes(P(gT).deathCause);
   if (gDead && guard.alive && !isHuman(guard.id) && !spoken.has(guard.id) && Math.random() < 0.5) {
     addClaim({ by: guard.id, role: 'guard', t: gT, isWolf: false, day: S.day, kind: 'claim' });
     speakLine(guard.id, rnd([
-      `我是守衛，昨晚守的就是 ${nm(gT)}，結果他還是倒了。不是被毒，就是女巫也救了他、同守同救奶穿了。女巫可以出來說一下嗎？`,
-      `守衛跳一下：${nm(gT)} 是我昨晚守的人，守衛擋得住刀擋不住毒。他倒了要嘛是被毒，要嘛是同守同救——女巫，你昨晚有沒有用藥？`,
+      `我是守衛，昨晚守的就是 ${nm(gT)}，結果他還是倒了。不是被毒，就是女巫也救了他、同守同救出事了。女巫可以出來說一下嗎？`,
+      `我先亮守衛身分：${nm(gT)} 是我昨晚守的人，守衛擋得住狼殺、擋不住毒。他倒了要嘛是被毒，要嘛是同守同救——女巫，你昨晚有沒有用藥？`,
     ]), 'k', true);
     spoken.add(guard.id);
     const w = S.ps.find(p => p.role === 'witch');
     if (w && w.alive && !isHuman(w.id) && S.savedTarget[S.day] === gT) { // 女巫回應：是同守同救
       addClaim({ by: w.id, role: 'witch', t: gT, isWolf: false, day: S.day, kind: 'silver' });
-      speakLine(w.id, `我是女巫，昨晚狼刀的就是 ${nm(gT)}，我也救了他……結果同守同救奶穿了。${nm(gT)} 是好人，我的解藥用掉了。`, 'k', true);
+      speakLine(w.id, `我是女巫，昨晚被狼襲擊的就是 ${nm(gT)}，我也救了他……結果同守同救反而害他出局了。${nm(gT)} 是好人，我的解藥用掉了。`, 'k', true);
       spoken.add(w.id);
     }
   }
 
-  // 2.5 AI 騎士：留到殘局（≤6 人）才決鬥。前期查殺反正會被票出，決鬥只會跳過投票、少一天票型資訊（實測勝率更低）
+  // 2.5 AI 騎士：留到殘局（≤6 人）才決鬥
   const knight = S.ps.find(p => p.role === 'knight');
   const liar = knight && S.claims.find(c => c.role === 'seer' && c.t === knight.id && c.isWolf && c.day === S.day && P(c.by).alive);
   if (liar && knight.alive && !isHuman(knight.id) && !S.duelUsed) {
     spoken.add(knight.id);
     if (duel(knight.id, liar.by, rnd([
-      `${nm(liar.by)} 查殺我？我是騎士，我自己是不是狼我最清楚——你一定是悍跳，我現在就跟你決鬥！`,
+      `${nm(liar.by)} 說我是狼？我是騎士，我自己是不是狼我最清楚——你一定是假冒預言家，我現在就跟你決鬥！`,
       `騎士翻牌！${nm(liar.by)} 拿我開刀，真預言家不可能驗出我是狼，我跟你決鬥！`,
     ]))) return true;
   }
   const kOk = knight && knight.alive && !isHuman(knight.id) && !S.duelUsed;
-  // 預言家對跳吵不完：騎士直接翻牌決鬥比較像假的那位
+  // 兩個預言家吵不完：騎士直接翻牌決鬥比較像假的那位
   const sc = [...new Set(S.claims.filter(c => c.role === 'seer').map(c => c.by))].filter(id => P(id).alive && id !== (knight && knight.id));
   if (kOk && sc.length > 1) {
     const f = sc.reduce((b, id) => (getAiSus(knight.id, id) > getAiSus(knight.id, b) ? id : b));
@@ -925,7 +925,7 @@ function runAiSpeeches() {
       spoken.add(knight.id);
       if (duel(knight.id, f, rnd([
         `兩個預言家吵不完，我直接翻牌幫大家驗——我是騎士，我決鬥 ${nm(f)}！`,
-        `騎士翻牌！對跳這樣耗下去只會讓狼賺，我賭 ${nm(f)} 是悍跳的，決鬥！`,
+        `騎士翻牌！兩個預言家這樣耗下去只會讓狼佔便宜，我賭 ${nm(f)} 是假冒的，決鬥！`,
       ]))) return true;
     }
   }
@@ -964,28 +964,28 @@ function runAiSpeeches() {
       const silver = p.role === 'witch' && Object.values(S.savedTarget).find(i => P(i).alive && i !== p.id);
       addClaim({ by: p.id, role: p.role, t: p.id, isWolf: false, day: S.day, kind: 'claim' });
       speakLine(p.id, p.role === 'witch'
-        ? `${nm(called.by)} 查殺我？我是女巫！${silver != null ? `${nm(silver)} 就是我救的。` : ''}查殺神職的一定是悍跳，今天出 ${nm(called.by)}。`
+        ? `${nm(called.by)} 說我是狼？我是女巫！${silver != null ? `${nm(silver)} 就是我救的。` : ''}把神職說成狼的一定是假預言家，今天投 ${nm(called.by)}。`
         : p.role === 'guard'
-          ? `${nm(called.by)} 查殺我？我是守衛！${gLast != null && gLast !== p.id ? `昨晚我守的是 ${nm(gLast)}。` : ''}把守衛說成狼，他一定是悍跳，投我出去晚上就沒人保護大家了。今天出 ${nm(called.by)}。`
-          : `我是獵人，${nm(called.by)} 敢查殺我就是狼。要投我也行，我出局一定帶走他。`, 'k', true);
+          ? `${nm(called.by)} 說我是狼？我是守衛！${gLast != null && gLast !== p.id ? `昨晚我守的是 ${nm(gLast)}。` : ''}把守衛說成狼，他一定是假預言家，投我出去晚上就沒人保護大家了。今天投 ${nm(called.by)}。`
+          : `我是獵人，${nm(called.by)} 敢說我是狼就是假預言家。要投我也行，我出局一定帶走他。`, 'k', true);
       adjustSus(called.by, 1.2);
       return;
     }
     if (called) {
       speakLine(p.id, rnd([
-        `${nm(called.by)} 查殺我？我自己是好人，我最清楚——他一定是悍跳的狼！今天請投 ${nm(called.by)}。`,
+        `${nm(called.by)} 說我是狼？我自己是好人，我最清楚——他一定是假冒預言家的狼！今天請投 ${nm(called.by)}。`,
         `我是好人！${nm(called.by)} 拿我開刀，說明他根本不是預言家。大家別被他帶走。`,
-        `${nm(called.by)} 你驗錯人了吧？我底牌乾淨，敢查殺我的就是狼，我今天一定投你。`,
+        `${nm(called.by)} 你驗錯人了吧？我真的是好人，敢隨便指我是狼的才是狼，我今天一定投你。`,
       ]), 'k');
       adjustSus(called.by, 0.6);
       return;
     }
-    // 狼人倒鉤：隊友已經保不住，乾脆跟著好人一起踩他，賺一個好人身分
+    // 狼人棄保隊友：隊友已經保不住，乾脆跟著好人一起懷疑他，換取好人信任
     const doomed = wolf && doomedMate(p.id);
     if (doomed && Math.random() < 0.3) {
       S.hook[p.id] = { day: S.day, t: doomed.id };
       speakLine(p.id, rnd([
-        `${nm(doomed.id)} 我也覺得是狼，${reasonFor(doomed.id, p.id)}，今天我跟票出他。`,
+        `${nm(doomed.id)} 我也覺得是狼，${reasonFor(doomed.id, p.id)}，今天我跟著大家投他。`,
         `說真的，大家講的我都同意，${nm(doomed.id)} 怎麼看都不像好人，這輪我投他。`,
         `${nm(doomed.id)} 今天該走了。${reasonFor(doomed.id, p.id)}，我不想再浪費一天。`,
       ]));
@@ -996,7 +996,7 @@ function runAiSpeeches() {
     const votedMe = lastV ? Object.values(lastV.voters).filter(t => t === p.id).length : 0;
     if (p.role === 'knight' && !S.duelUsed && votedMe >= 2 && Math.random() < 0.5) {
       const top = topSuspectFor(p.id, alive());
-      speakLine(p.id, `昨天有 ${votedMe} 票投我？我底牌很硬，別把票浪費在我身上。${top ? `我比較在意 ${nm(top.id)}，再有人帶節奏推我，我就直接翻牌跟他對決。` : ''}`);
+      speakLine(p.id, `昨天有 ${votedMe} 票投我？我這張身分很硬，別把票浪費在我身上。${top ? `我比較在意 ${nm(top.id)}，再有人帶風向推我，我就直接翻牌跟他對決。` : ''}`);
       adjustSus(p.id, -0.8);
       return;
     }
@@ -1005,7 +1005,7 @@ function runAiSpeeches() {
       const top = topSuspectFor(p.id, alive());
       speakLine(p.id, rnd([
         `昨天 ${votedMe} 票投我？投我可以，但我走的時候不會一個人走。${top ? `我第一個要算帳的就是 ${nm(top.id)}。` : ''}`,
-        `要推我的想清楚，我這張牌出局對狼比較虧。${top ? `真要找狼，先看看 ${nm(top.id)}。` : ''}`,
+        `要推我的想清楚，我這張身分出局對狼比較虧。${top ? `真要找狼，先看看 ${nm(top.id)}。` : ''}`,
       ]));
       adjustSus(p.id, -0.8);
       return;
@@ -1013,7 +1013,7 @@ function runAiSpeeches() {
     // 女巫還有毒、昨天被推票：暗示手上有東西（不直接跳）
     if (p.role === 'witch' && S.pot.poison && votedMe >= 2 && Math.random() < 0.5) {
       const top = topSuspectFor(p.id, alive());
-      speakLine(p.id, `先別急著推我，我手上還有東西。${top ? `${nm(top.id)} 一直帶節奏，我今晚會好好想想要不要處理他。` : ''}`);
+      speakLine(p.id, `先別急著推我，我手上還有東西。${top ? `${nm(top.id)} 一直帶風向，我今晚會好好想想要不要處理他。` : ''}`);
       adjustSus(p.id, -0.8);
       return;
     }
@@ -1021,7 +1021,7 @@ function runAiSpeeches() {
     if (p.role === 'guard' && votedMe >= 2 && Math.random() < 0.5) {
       const top = topSuspectFor(p.id, alive());
       speakLine(p.id, rnd([
-        `昨天 ${votedMe} 票投我？我晚上是有在做事的，出我等於拆掉好人的盾。${top ? `要找狼先看 ${nm(top.id)}。` : ''}`,
+        `昨天 ${votedMe} 票投我？我晚上是有在做事的，投我出去等於拆掉好人的盾。${top ? `要找狼先看 ${nm(top.id)}。` : ''}`,
         `我不方便講太多，但我出局對好人很虧，晚上會少一層保護。${top ? `${nm(top.id)} 比我更值得投。` : ''}`,
       ]));
       adjustSus(p.id, -0.8);
@@ -1032,39 +1032,39 @@ function runAiSpeeches() {
     if (asVil && votedMe >= 2 && Math.random() < 0.5) {
       const t = wolf ? wolfPick(alive().filter(x => x.id !== p.id)) : topSuspectFor(p.id, alive());
       speakLine(p.id, rnd([
-        `昨天 ${votedMe} 票打我身上？我是平民，沒技能也沒什麼好藏的，出我只是浪費一輪。${t ? `${nm(t.id)} 比我可疑多了。` : ''}`,
-        `我底牌就是民，你們要出我我也擋不住，但出完就會發現投錯了。${t ? `我建議看 ${nm(t.id)}——${reasonFor(t.id, p.id)}。` : ''}`,
+        `昨天有 ${votedMe} 票投給我？我是平民，沒技能也沒什麼好藏的，投我出去只是浪費一輪。${t ? `${nm(t.id)} 比我可疑多了。` : ''}`,
+        `我就只是個普通平民，你們要投我我也擋不住，但投完就會發現投錯了。${t ? `我建議看 ${nm(t.id)}——${reasonFor(t.id, p.id)}。` : ''}`,
       ]));
       return;
     }
-    // 盤昨晚的刀口：只看公開的夜死名單（排除女巫已公開認領毒殺的），不偷看祕密死因
+    // 推敲昨晚出局者：只看公開的夜死名單（排除女巫已公開認領毒殺的），不偷看祕密死因
     const publicNightPool = (S.nightDeaths || []).filter(id => !S.claims.some(c => c.role === 'witch' && c.kind === 'poison' && c.t === id && c.day === S.day));
     const victimId = publicNightPool.length === 1 ? publicNightPool[0] : (publicNightPool.length > 1 ? rnd(publicNightPool) : null);
     const victim = victimId != null ? P(victimId) : null;
     const lastVote = victim && S.voteLog.length && S.voteLog[S.voteLog.length - 1].voters[victim.id];
     if (asVil && lastVote != null && lastVote !== p.id && P(lastVote).alive && (!wolf || good(P(lastVote))) && Math.random() < 0.35) {
       speakLine(p.id, rnd([
-        `昨晚倒的是 ${nm(victim.id)}，他昨天投的是 ${nm(lastVote)}。狼刀他，會不會是怕他繼續踩 ${nm(lastVote)}？${nm(lastVote)} 要好好解釋。`,
-        `我在想狼為什麼刀 ${nm(victim.id)}——他前一天一直在針對 ${nm(lastVote)}。這條線我會跟。`,
+        `昨晚倒的是 ${nm(victim.id)}，他昨天投的是 ${nm(lastVote)}。狼挑他下手，會不會是怕他繼續懷疑 ${nm(lastVote)}？${nm(lastVote)} 要好好解釋。`,
+        `我在想狼為什麼挑 ${nm(victim.id)} 下手——他前一天一直在針對 ${nm(lastVote)}。這條線我會跟。`,
       ]));
       if (!wolf) adjustSus(lastVote, 0.3);
       return;
     }
-    // 拿到金水：表態站在發金水的人這邊
+    // 被預言家驗出是好人：表態相信哪一邊
     const gold = S.claims.find(c => c.role === 'seer' && c.t === p.id && !c.isWolf && c.day === S.day && P(c.by).alive);
-    // 對跳時好人只在自己也信發金水的人時才站他，不然直說金水不代表站邊
+    // 有兩位預言家時，好人只在自己也信對方時才跟，不然直說驗我是好人不代表你就是真預言家
     const rival = gold && claimants.find(id => id !== gold.by);
     if (gold && rival != null && !wolf && getAiSus(p.id, gold.by) > getAiSus(p.id, rival)) {
-      speakLine(p.id, `${nm(gold.by)} 給我金水，但我是好人不代表他就是真預言家。兩邊比起來我還是比較信 ${nm(rival)}。`);
+      speakLine(p.id, `${nm(gold.by)} 說我是好人，但我是好人不代表他就是真預言家。兩邊比起來我還是比較信 ${nm(rival)}。`);
       adjustSus(gold.by, 0.6);
       return;
     }
     if (gold && Math.random() < 0.6) {
       const t = wolf ? wolfPick(alive().filter(x => x.id !== p.id && x.id !== gold.by)) : topSuspectFor(p.id, alive().filter(x => x.id !== gold.by));
-      speakLine(p.id, `我是 ${nm(gold.by)} 發的金水，謝謝信任。${t ? `我跟著 ${nm(gold.by)} 走，今天我比較想出 ${nm(t.id)}。` : ''}`);
+      speakLine(p.id, `${nm(gold.by)} 驗出我是好人，謝謝信任。${t ? `我跟著 ${nm(gold.by)} 走，今天我比較想投 ${nm(t.id)}。` : ''}`);
       return;
     }
-    // 對跳時表態站邊：好人站比較可信的；狼人多半挺悍跳的隊友，有時倒鉤去挺真預言家騙信任
+    // 兩位預言家時表態選邊：好人挺比較可信的；狼人多半挺假冒預言家的隊友，有時反過來挺真預言家騙信任
     if (claimants.length > 1 && !claimants.includes(p.id) && Math.random() < 0.5) {
       const mate = claimants.find(id => P(id).role === 'wolf');
       const side = wolf
@@ -1073,9 +1073,9 @@ function runAiSpeeches() {
       if (side != null) {
         const foe = claimants.find(id => id !== side);
         speakLine(p.id, rnd([
-          `兩個預言家我站 ${nm(side)}，${nm(foe)} 的查驗聽起來比較像編的。`,
+          `兩個預言家我信 ${nm(side)}，${nm(foe)} 的查驗聽起來比較像編的。`,
           `我信 ${nm(side)}，他報查驗的邏輯比較順；${nm(foe)} 跳出來的時機太巧了。`,
-          `對跳的話我選 ${nm(side)} 這邊，今天先把 ${nm(foe)} 投出去看看。`,
+          `兩個預言家比起來我選 ${nm(side)} 這邊，今天先把 ${nm(foe)} 投出去看看。`,
         ]));
         adjustSus(foe, 0.6);
         return;
@@ -1089,7 +1089,7 @@ function runAiSpeeches() {
       speakLine(p.id, rnd(sure >= 7.5 ? [
         `我很確定 ${nm(t.id)} 是狼，${why}，這輪我投他。`,
         `${why}——${nm(t.id)} 我幾乎可以確定了，大家集中票。`,
-        `不用再猶豫了，今天出 ${nm(t.id)}，${why}。`,
+        `不用再猶豫了，今天投 ${nm(t.id)}，${why}。`,
       ] : sure >= 5 ? [
         `我最懷疑 ${nm(t.id)}，${why}，這輪我投他。`,
         `${why}，所以我覺得 ${nm(t.id)} 很可疑。`,
@@ -1117,7 +1117,7 @@ function playerSpeakSeer(targetId) {
   addClaim({ by: ME, role: 'seer', t: targetId, isWolf, day: S.day, kind: 'check' });
   const msg = tAlive
     ? (isWolf ? `我是預言家！昨晚查驗 ${nm(targetId)} 是狼人，請大家跟我投他出局！` : `我是預言家！昨晚查驗 ${nm(targetId)} 是好人，大家可以保他！`)
-    : `我是預言家！我查驗過 ${nm(targetId)}，他是${isWolf ? '狼人' : '好人'}，雖然他已倒下，大家照這個線索算狼坑！`;
+    : `我是預言家！我查驗過 ${nm(targetId)}，他是${isWolf ? '狼人' : '好人'}，雖然他已倒下，大家照這個線索找剩下的狼！`;
   speakLine(ME, msg, 'k', true);
 
   // 若你是真預言家，存活的 AI 狼人可能跳出來跟你對跳（被你查殺的狼最常跳）
@@ -1148,7 +1148,7 @@ function playerSpeakWitchSilver() {
 
 function playerSpeakHunter() {
   addClaim({ by: ME, role: 'hunter', t: ME, isWolf: false, day: S.day, kind: 'claim' });
-  speakLine(ME, '我明牌告訴大家，我是獵人！狼人少來惹我，好人別亂推我！', 'k', true);
+  speakLine(ME, '我直接攤牌，我是獵人！狼人少來惹我，好人別亂推我！', 'k', true);
   adjustSus(ME, -2.5);
   finishPlayerSpeech();
 }
@@ -1221,7 +1221,7 @@ function playerSpeakCustom(rawText) {
   if (responder) {
     const dir = sentiments[responder.id];
     const fallback = dir === 'neg'
-      ? '你別亂潑髒水，我可是好人，大家聽我辯解！'
+      ? '你別亂扣帽子，我可是好人，大家聽我解釋！'
       : dir === 'pos'
         ? '謝謝你願意相信我，我也會站在好人這邊！'
         : '我聽到你的觀點了，待會投票我會把這點算進去。';
@@ -1746,7 +1746,7 @@ ${targetSelect()}
       .map(p => `${ROLES[p.role].icon}${ROLES[p.role].name}：${nm(p.id)}`).join(' · ');
     const causeText = p => {
       if (p.deathCause === 'wolf' && S.doubleSaveDays && S.doubleSaveDays[p.deathDay] === p.id) return '同守同救';
-      return { wolf: '狼刀', poison: '女巫毒殺', both: '刀毒雙殺', vote: '投票放逐', hunter: '獵人開槍', duel: '騎士決鬥' }[p.deathCause] || '出局';
+      return { wolf: '遭狼襲擊', poison: '女巫毒殺', both: '襲擊加毒殺', vote: '投票放逐', hunter: '獵人開槍', duel: '騎士決鬥' }[p.deathCause] || '出局';
     };
     const fallen = S.ps.filter(p => !p.alive)
       .sort((a, b) => (a.deathDay || 0) - (b.deathDay || 0))
@@ -1958,7 +1958,7 @@ const ACT = {
     if (me().role === 'seer' && tid in S.checks && !S.announcedChecks[tid]) {
       S.announcedChecks[tid] = true;
       addClaim({ by: ME, role: 'seer', t: tid, isWolf: !!S.checks[tid], day: S.day, kind: 'check' });
-      speakLine(ME, `【遺言】我是預言家！我查驗過 ${nm(tid)}，他是${S.checks[tid] ? '狼人' : '好人'}${P(tid).alive ? '，大家照著走！' : '，雖然他已倒下，大家照這個線索算狼坑！'}`, 'k', true);
+      speakLine(ME, `【遺言】我是預言家！我查驗過 ${nm(tid)}，他是${S.checks[tid] ? '狼人' : '好人'}${P(tid).alive ? '，大家照著走！' : '，雖然他已倒下，大家照這個線索找剩下的狼！'}`, 'k', true);
     }
     finishLastWords();
   },

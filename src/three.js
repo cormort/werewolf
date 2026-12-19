@@ -142,6 +142,71 @@ let speakingPid = null;
 let speakingUntil = 0;
 let fastPace = false;
 let camResetting = false;
+let camMode = 'overview'; // 'overview' | 'fp'
+let fpYaw = 0;
+let fpPitch = -0.13;
+let fpTargetYaw = 0;
+let fpTargetPitch = -0.13;
+let fpFov = 68;
+let fpLastSeat = -1;
+let fpDragging = false;
+let fpPointerId = null;
+let fpLastPos = null;
+let fpLastDragAt = -99;
+const OVERVIEW_FOV = 44;
+const FP_DEFAULT_FOV = 68;
+const FP_DEFAULT_PITCH = -0.13;
+const fpEyePos = new THREE.Vector3();
+const fpLookPos = new THREE.Vector3();
+
+const angleDiff = (a, b) => {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+};
+const fpSeatId = () => (ME >= 0 && POS[ME] ? ME : 0);
+const fpBaseYawFor = seat => (POS[seat] ? Math.atan2(POS[seat].x, POS[seat].z) : 0);
+
+function updateViewUI() {
+  const btn = document.getElementById('btn-view');
+  const isFp = camMode === 'fp';
+  if (btn) {
+    btn.textContent = isFp ? '👁️ 第一人稱：開' : '👁️ 第一人稱';
+    btn.setAttribute('aria-pressed', String(isFp));
+    btn.classList.toggle('active', isFp);
+  }
+  const tip = document.getElementById('stage-tip');
+  if (tip) {
+    tip.textContent = isFp
+      ? '第一人稱視角：拖曳環顧四周、滾輪調視野、點角色選目標；按 V 切回俯瞰。'
+      : '拖曳旋轉視角、滾輪縮放；按 V 切換第一人稱；點選 3D 角色或名牌選擇目標。';
+  }
+}
+
+function setCamMode(mode, save = true) {
+  const next = mode === 'fp' ? 'fp' : 'overview';
+  camMode = next;
+  ctl.enabled = next === 'overview';
+  fpDragging = false;
+  fpPointerId = null;
+  fpLastPos = null;
+  if (next === 'fp') {
+    camResetting = false;
+    fpLastSeat = fpSeatId();
+    const base = fpBaseYawFor(fpLastSeat);
+    fpYaw = fpTargetYaw = base;
+    fpPitch = fpTargetPitch = FP_DEFAULT_PITCH;
+    fpFov = FP_DEFAULT_FOV;
+    fpLastDragAt = -99;
+  } else {
+    camResetting = true;
+  }
+  if (save) {
+    try { localStorage.setItem('ww-cam', camMode); } catch (e) {}
+  }
+  updateViewUI();
+}
 
 let seed = 11;
 const rnd2 = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -330,6 +395,19 @@ new GLTFLoader().load(
 
     const initCount = S.ps ? S.ps.length : MODES[S.mode || 'classic8'].roles.length;
     rebuildSeats(initCount);
+    if (camMode === 'fp') {
+      fpLastSeat = -1;
+      const seat = fpSeatId();
+      if (POS[seat]) {
+        const base = fpBaseYawFor(seat);
+        fpYaw = fpTargetYaw = base;
+        fpPitch = fpTargetPitch = FP_DEFAULT_PITCH;
+        fpLastSeat = seat;
+        cam.position.set(POS[seat].x * 1.02, 1.68, POS[seat].z * 1.02);
+        cam.fov = fpFov;
+        cam.updateProjectionMatrix();
+      }
+    }
     seen = S.log ? S.log.length : 0;
     lastPhase = S.phase;
     loadEl.remove();
@@ -618,11 +696,13 @@ const clock = new THREE.Clock();
     speakLight.intensity = lerp(speakLight.intensity, 0, k * 1.5);
   }
 
-  // 角色狀態更新（倒地入土、狼頭顯現、腳下光環）
+  // 角色狀態更新（倒地入土、狼頭顯現、腳下光環；第一人稱隱藏自己座位避免擋視線）
+  const fpSeat = camMode === 'fp' ? fpSeatId() : -1;
   P3.forEach((o, i) => {
     const p = S.ps && S.ps[i];
     const dead = p ? !p.alive : false;
     const showWolf = p && p.role === 'wolf' && (S.phase === 'end' || i === ME || ME < 0 || me().role === 'wolf');
+    const hideSelf = i === fpSeat;
 
     if (dead && o.alive) {
       o.alive = false;
@@ -637,6 +717,10 @@ const clock = new THREE.Clock();
     const buried = dead && t - o.deadAt > 1.45;
     o.fig.position.y = lerp(o.fig.position.y, buried ? -1.95 : 0, k * 0.65);
     if (o.grave) o.grave.position.y = lerp(o.grave.position.y, buried ? 0 : -1.35, k * 0.65);
+
+    o.fig.visible = !hideSelf;
+    if (o.grave) o.grave.visible = !hideSelf;
+    o.ring.visible = !hideSelf;
 
     o.head.forEach(h => { h.visible = !showWolf; });
     if (o.wolf) o.wolf.visible = !!showWolf;
@@ -664,17 +748,74 @@ const clock = new THREE.Clock();
     o.mixer.update(dt);
   });
 
-  // 重置視角平滑歸位
-  if (camResetting) {
-    cam.position.lerp(DEFAULT_CAM, k * 2.2);
-    ctl.target.lerp(DEFAULT_TGT, k * 2.2);
-    if (cam.position.distanceTo(DEFAULT_CAM) < 0.05) {
-      cam.position.copy(DEFAULT_CAM);
-      ctl.target.copy(DEFAULT_TGT);
-      camResetting = false;
+  // 攝影機更新（第一人稱坐席視角／俯瞰圓桌視角）
+  if (camMode === 'fp' && POS.length) {
+    const seat = fpSeat;
+    if (seat !== fpLastSeat) {
+      fpLastSeat = seat;
+      const base = fpBaseYawFor(seat);
+      fpYaw = fpTargetYaw = base;
+      fpPitch = fpTargetPitch = FP_DEFAULT_PITCH;
     }
+    const sp = POS[seat];
+    const selfDead = S.ps && S.ps[seat] && !S.ps[seat].alive;
+    const eyeY = (selfDead ? 1.88 : 1.68) + Math.sin(t * 1.4) * 0.012;
+    fpEyePos.set(sp.x * 1.02, eyeY, sp.z * 1.02);
+
+    if (camResetting) {
+      const base = fpBaseYawFor(seat);
+      fpTargetYaw = base;
+      fpTargetPitch = FP_DEFAULT_PITCH;
+      fpFov = lerp(fpFov, FP_DEFAULT_FOV, Math.min(1, dt * 8));
+      if (Math.abs(angleDiff(fpYaw, base)) < 0.015 && Math.abs(fpPitch - FP_DEFAULT_PITCH) < 0.015 && Math.abs(fpFov - FP_DEFAULT_FOV) < 0.2) {
+        fpFov = FP_DEFAULT_FOV;
+        camResetting = false;
+      }
+    } else if (!fpDragging && speakingPid != null && t < speakingUntil && speakingPid !== seat && POS[speakingPid] && t - fpLastDragAt > 3.2) {
+      // 有 AI 發言且玩家未手動拖曳時，視線自然微微轉向發言者
+      const tp = POS[speakingPid];
+      const spkYaw = Math.atan2(-(tp.x - fpEyePos.x), -(tp.z - fpEyePos.z));
+      fpTargetYaw += angleDiff(fpTargetYaw, spkYaw) * Math.min(1, dt * 3.2);
+      fpTargetPitch = lerp(fpTargetPitch, -0.11, Math.min(1, dt * 3.2));
+    }
+
+    const damp = Math.min(1, dt * 11);
+    fpYaw += angleDiff(fpYaw, fpTargetYaw) * damp;
+    fpPitch = lerp(fpPitch, fpTargetPitch, damp);
+
+    const cp = Math.cos(fpPitch);
+    fpLookPos.set(
+      fpEyePos.x - Math.sin(fpYaw) * cp * 3,
+      fpEyePos.y + Math.sin(fpPitch) * 3,
+      fpEyePos.z - Math.cos(fpYaw) * cp * 3
+    );
+
+    const glide = Math.min(1, dt * 7.5);
+    cam.position.lerp(fpEyePos, glide);
+    ctl.target.lerp(fpLookPos, cam.position.distanceTo(fpEyePos) > 0.15 ? glide : 1);
+    cam.lookAt(ctl.target);
+
+    if (Math.abs(cam.fov - fpFov) > 0.05) {
+      cam.fov = lerp(cam.fov, fpFov, glide);
+      cam.updateProjectionMatrix();
+    }
+  } else {
+    if (Math.abs(cam.fov - OVERVIEW_FOV) > 0.05) {
+      cam.fov = lerp(cam.fov, OVERVIEW_FOV, Math.min(1, dt * 7.5));
+      cam.updateProjectionMatrix();
+    }
+    // 重置視角平滑歸位
+    if (camResetting) {
+      cam.position.lerp(DEFAULT_CAM, k * 2.2);
+      ctl.target.lerp(DEFAULT_TGT, k * 2.2);
+      if (cam.position.distanceTo(DEFAULT_CAM) < 0.05) {
+        cam.position.copy(DEFAULT_CAM);
+        ctl.target.copy(DEFAULT_TGT);
+        camResetting = false;
+      }
+    }
+    ctl.update();
   }
-  ctl.update();
 
   // 同時檢查寬度與高度變化，避免視窗縮放拉伸！
   // 以畫布本身為準：手機版 HUD 移到畫布上方時，名牌要加上畫布的位移
@@ -698,14 +839,15 @@ const clock = new THREE.Clock();
     cam.updateMatrixWorld();
   }
 
-  // 3D 名牌與對話氣泡投影（依深度排序 z-index）
+  // 3D 名牌與對話氣泡投影（依深度排序 z-index；第一人稱隱藏自己座位與視角外名牌）
   labels.forEach((el, i) => {
     if (!POS[i]) return;
+    const hideSelf = i === fpSeat;
     const isDead = S.ps && S.ps[i] && !S.ps[i].alive;
     v3.copy(POS[i]);
-    v3.y = isDead ? 1.25 : (i === ME ? 1.65 : 2.15);
+    v3.y = isDead ? (camMode === 'fp' ? 1.02 : 1.25) : (camMode === 'fp' ? 1.78 : (i === ME ? 1.65 : 2.15));
     v3.project(cam);
-    const visible = v3.z < 1 && v3.z > -1;
+    const visible = !hideSelf && v3.z < 1 && v3.z > -1 && Math.abs(v3.x) < 1.08 && Math.abs(v3.y) < 1.12;
     el.style.visibility = visible ? '' : 'hidden';
     const sx = ox + (v3.x + 1) * 0.5 * w;
     const sy = oy + (1 - v3.y) * 0.5 * h;
@@ -715,7 +857,8 @@ const clock = new THREE.Clock();
     const bubRec = activeBubbles.get(i);
     if (bubRec && bubRec.el) {
       bubRec.el.style.visibility = visible ? '' : 'hidden';
-      bubRec.el.style.transform = `translate(${sx}px,${sy - 56}px) translate(-50%,-100%)`;
+      const by = camMode === 'fp' ? sy - 46 : sy - 56;
+      bubRec.el.style.transform = `translate(${sx}px,${by}px) translate(-50%,-100%)`;
       bubRec.el.style.zIndex = String(Math.round((1 - v3.z) * 1000) + 500);
     }
   });
@@ -730,7 +873,9 @@ function hitSeatAt(clientX, clientY) {
   const r = cv.getBoundingClientRect();
   pointerNDC.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(pointerNDC, cam);
-  const hit = raycaster.intersectObjects(seatRoots, true).find(h => h.object.userData.pid != null && h.object.visible);
+  const skip = camMode === 'fp' ? fpSeatId() : -1;
+  const targets = skip >= 0 ? seatRoots.filter((_, i) => i !== skip) : seatRoots;
+  const hit = raycaster.intersectObjects(targets, true).find(h => h.object.userData.pid != null && h.object.visible);
   return hit ? hit.object.userData.pid : null;
 }
 
@@ -738,15 +883,48 @@ let pointerDownPos = null;
 cv.addEventListener('pointerdown', e => {
   pointerDownPos = [e.clientX, e.clientY];
   camResetting = false;
+  if (camMode === 'fp') {
+    fpDragging = true;
+    fpPointerId = e.pointerId;
+    fpLastPos = [e.clientX, e.clientY];
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  }
 });
 cv.addEventListener('pointermove', e => {
+  if (camMode === 'fp' && fpDragging && fpPointerId === e.pointerId && fpLastPos) {
+    const dx = e.clientX - fpLastPos[0];
+    const dy = e.clientY - fpLastPos[1];
+    fpLastPos = [e.clientX, e.clientY];
+    const sens = 0.0046 * (fpFov / FP_DEFAULT_FOV);
+    fpTargetYaw += dx * sens;
+    fpTargetPitch = Math.max(-0.46, Math.min(0.52, fpTargetPitch + dy * sens));
+    if (pointerDownPos && Math.hypot(e.clientX - pointerDownPos[0], e.clientY - pointerDownPos[1]) > 6) {
+      fpLastDragAt = clock.elapsedTime;
+    }
+    cv.style.cursor = 'grabbing';
+    return;
+  }
   if (!S.ps) return;
   const pid = hitSeatAt(e.clientX, e.clientY);
   hoveredPid = pid;
   cv.style.cursor = pid != null && S.ps[pid] && pickable(S.ps[pid]) ? 'pointer' : 'grab';
 });
 cv.addEventListener('pointerleave', () => { hoveredPid = null; });
+cv.addEventListener('pointercancel', e => {
+  if (fpPointerId === e.pointerId) {
+    fpDragging = false;
+    fpPointerId = null;
+    fpLastPos = null;
+  }
+});
 cv.addEventListener('pointerup', e => {
+  if (fpPointerId === e.pointerId) {
+    fpDragging = false;
+    fpPointerId = null;
+    fpLastPos = null;
+    try { cv.releasePointerCapture(e.pointerId); } catch (err) {}
+    cv.style.cursor = 'grab';
+  }
   if (!pointerDownPos || Math.hypot(e.clientX - pointerDownPos[0], e.clientY - pointerDownPos[1]) > 6 || !S.ps) return;
   const pid = hitSeatAt(e.clientX, e.clientY);
   if (pid != null && S.ps[pid] && pickable(S.ps[pid])) {
@@ -754,6 +932,11 @@ cv.addEventListener('pointerup', e => {
     render();
   }
 });
+cv.addEventListener('wheel', e => {
+  if (camMode !== 'fp') return;
+  e.preventDefault();
+  fpFov = Math.max(46, Math.min(76, fpFov + Math.sign(e.deltaY) * 2.5));
+}, { passive: false });
 
 // ── UI 渲染函式 ──
 function renderRoleCard() {
@@ -961,8 +1144,28 @@ function bindStageUI() {
   bindAudioControls();
   if (typeof bindLlmModal === 'function') bindLlmModal();
 
+  const viewBtn = document.getElementById('btn-view');
+  if (viewBtn) viewBtn.onclick = () => setCamMode(camMode === 'fp' ? 'overview' : 'fp');
+  try {
+    if (localStorage.getItem('ww-cam') === 'fp') setCamMode('fp', false);
+    else updateViewUI();
+  } catch (e) {
+    updateViewUI();
+  }
+
   const camBtn = document.getElementById('btn-cam');
   if (camBtn) camBtn.onclick = () => { camResetting = true; };
+
+  addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+    if (e.key !== 'v' && e.key !== 'V') return;
+    const tagName = (document.activeElement && document.activeElement.tagName) || '';
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tagName)) return;
+    const rModal = document.getElementById('rules-modal');
+    const lModal = document.getElementById('llm-modal');
+    if ((rModal && !rModal.hidden) || (lModal && !lModal.hidden)) return;
+    setCamMode(camMode === 'fp' ? 'overview' : 'fp');
+  });
 
   const paceBtn = document.getElementById('btn-pace');
   if (paceBtn) {
