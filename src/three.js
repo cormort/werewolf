@@ -1001,7 +1001,7 @@ function renderRoleCard() {
 // 紀錄裡有玩家自由發言與 WebLLM 生成的台詞，一律當純文字顯示
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const NAMES = CHARS.map(c => c.name).join('|');
+const NAMES = CHARS.flatMap((c, i) => namesOf(i)).join('|');
 // 私名號：人名下方加底線（吃跳脫過的 HTML；後面的條件用來略過標籤屬性）。「你」不是人名，不加
 const PN_RE = new RegExp(`(?:${NAMES})(?![^<>]*>)`, 'g');
 const pn = html => html.replace(PN_RE, '<u class="pn">$&</u>');
@@ -1241,6 +1241,9 @@ function render(forceLog = false) {
     };
   });
 
+  document.querySelectorAll('[data-rand]').forEach(el => {
+    el.onclick = () => { S.randName = el.dataset.rand === '1'; render(); };
+  });
   document.querySelectorAll('[data-safe]').forEach(el => {
     el.onclick = () => {
       S.safeFirst = el.dataset.safe === '1';

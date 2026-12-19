@@ -168,7 +168,7 @@ function viewFor(k) {
 
 function netSync() {
   if (NET.role !== 'host') return;
-  const lobby = { code: NET.code, mode: S.mode, safeFirst: !!S.safeFirst, noSave1: !!S.noSave1, modOnly: NET.modOnly, allRandom: NET.allRandom, seats: netHumans() };
+  const lobby = { code: NET.code, mode: S.mode, safeFirst: !!S.safeFirst, noSave1: !!S.noSave1, randName: !!S.randName, modOnly: NET.modOnly, allRandom: NET.allRandom, seats: netHumans() };
   NET.conns.forEach((seat, conn) => {
     if (conn.open) conn.send({ k: 'state', seat, S: viewFor(seat), lobby });
   });
@@ -203,7 +203,7 @@ async function netJoin(code) {
   });
 }
 
-// 房主傳來的狀態：名字一律用本機的角色表，避免把對方給的字串直接塞進畫面
+// 房主傳來的狀態：名字只收本機名字庫裡有的，避免把對方給的字串直接塞進畫面
 function onClientData(m) {
   NET.lastSeen = Date.now();
   if (!m || typeof m !== 'object') return;
@@ -216,7 +216,7 @@ function onClientData(m) {
   NET.lobby = m.lobby || {};
   S = Object.assign(m.S, keep);
   S.day = Number(S.day) || 0;
-  (S.ps || []).forEach((p, i) => { p.id = i; p.name = CHARS[i].name; p.title = CHARS[i].title; });
+  (S.ps || []).forEach((p, i) => { p.id = i; p.name = namesOf(i).includes(p.name) ? p.name : CHARS[i].name; p.title = CHARS[i].title; });
   if (S.sel != null && !(S.ps && S.ps[S.sel] && pickable(S.ps[S.sel]))) S.sel = null;
   render(true); // 房主的 WebLLM 可能原地改寫了某則紀錄，長度不變也要重畫
 }
@@ -316,7 +316,7 @@ function netClientLobby() {
   const seats = (L.seats || []).filter(Number.isInteger).filter(i => CHARS[i]);
   return `
       <div class="phead"><span class="badge night">🌐 房間 ${NET.code}</span><h2>已加入，等待房主開始</h2></div>
-      <p>你的座位：<b>${seatName(ME)}</b>（${CHARS[ME].title}）。角色配置：${MODES[L.mode] ? MODES[L.mode].short : ''}${L.safeFirst ? '，首夜不殺人' : ''}${L.noSave1 ? '，首夜女巫不能用解藥' : ''}${L.modOnly ? '，房主擔任主持人' : ''}。<br>玩家：${seats.map(seatName).join('、')}。空位由電腦補上。</p>
+      <p>你的座位：<b>${seatName(ME)}</b>（${CHARS[ME].title}）。角色配置：${MODES[L.mode] ? MODES[L.mode].short : ''}${L.safeFirst ? '，首夜不殺人' : ''}${L.randName ? '，姓名每局隨機抽' : ''}${L.noSave1 ? '，首夜女巫不能用解藥' : ''}${L.modOnly ? '，房主擔任主持人' : ''}。<br>玩家：${seats.map(seatName).join('、')}。空位由電腦補上。</p>
       ${prefBox()}
       <div class="btns">${btn('netLeave', '離開房間', false, 'alt')}</div>`;
 }

@@ -39,16 +39,19 @@ const MODES = {
 };
 
 const CHARS = [
-  { name: '阿遠', title: '旅人',     trait: 'calm',    cloak: '#982c38', trim: '#e6be6c', hairColor: '#251710', skin: '#efc5a2', hair: 'HairShort', acc: ['AccScarf'],               hatColor: '#2c1f1a', scarfColor: '#d49a3a', pitch: 1.00 },
-  { name: '阿明', title: '學者',     trait: 'sharp',   cloak: '#2a5f54', trim: '#c9b37c', hairColor: '#3a2214', skin: '#ecc09d', hair: 'HairShort', acc: ['AccGlasses'],             hatColor: '#283c36', scarfColor: '#5c8f7d', pitch: 0.94 },
-  { name: '小美', title: '占星少女', trait: 'keen',    cloak: '#554082', trim: '#d7b2ff', hairColor: '#171522', skin: '#f4cfb3', hair: 'HairLong',  acc: ['AccWitchHat'],            hatColor: '#352659', scarfColor: '#a67ce0', pitch: 1.24 },
-  { name: '老王', title: '村中長老', trait: 'elder',   cloak: '#7b5528', trim: '#d8b46e', hairColor: '#c8c4bc', skin: '#e1b08c', hair: 'HairShort', acc: ['AccBeard', 'AccHat'],     hatColor: '#4c341d', scarfColor: '#9c6e38', pitch: 0.78 },
-  { name: '阿珍', title: '守望者',   trait: 'calm',    cloak: '#284a78', trim: '#9bc4f0', hairColor: '#3b254f', skin: '#f0c6a4', hair: 'HairBun',   acc: ['AccScarf'],               hatColor: '#233b5c', scarfColor: '#c97c4b', pitch: 1.16 },
-  { name: '大雄', title: '鐵匠學徒', trait: 'bold',    cloak: '#7c3248', trim: '#e09a68', hairColor: '#9b5822', skin: '#e5b38c', hair: 'HairSpiky', acc: ['AccCap'],                 hatColor: '#4e2431', scarfColor: '#c95c5c', pitch: 0.88 },
-  { name: '小芳', title: '藥草師',   trait: 'warm',    cloak: '#3c6e3c', trim: '#c7df8d', hairColor: '#5e2220', skin: '#f2ccb0', hair: 'HairBob',   acc: ['AccHeadband'],            hatColor: '#2e512e', scarfColor: '#e0a94c', pitch: 1.28 },
-  { name: '阿杰', title: '巡林客',   trait: 'skeptic', cloak: '#4d5364', trim: '#b8c0d4', hairColor: '#2d2d34', skin: '#e6b895', hair: 'HairShort', acc: ['AccHat', 'AccScarf'],     hatColor: '#2e313d', scarfColor: '#7a3b3b', pitch: 0.90 },
-  { name: '林伯', title: '老旅商',   trait: 'witty',   cloak: '#265c66', trim: '#dfb86c', hairColor: '#b7b3ab', skin: '#dfa985', hair: 'HairShort', acc: ['AccBeard', 'AccGlasses', 'AccCap'], hatColor: '#243d44', scarfColor: '#c9974c', pitch: 0.82 },
+  { name: '阿遠', alt: ['阿凱', '志豪', '小宇'], title: '旅人',     trait: 'calm',    cloak: '#982c38', trim: '#e6be6c', hairColor: '#251710', skin: '#efc5a2', hair: 'HairShort', acc: ['AccScarf'],               hatColor: '#2c1f1a', scarfColor: '#d49a3a', pitch: 1.00 },
+  { name: '阿明', alt: ['文彬', '阿哲', '書恆'], title: '學者',     trait: 'sharp',   cloak: '#2a5f54', trim: '#c9b37c', hairColor: '#3a2214', skin: '#ecc09d', hair: 'HairShort', acc: ['AccGlasses'],             hatColor: '#283c36', scarfColor: '#5c8f7d', pitch: 0.94 },
+  { name: '小美', alt: ['小雨', '阿琪', '詩涵'], title: '占星少女', trait: 'keen',    cloak: '#554082', trim: '#d7b2ff', hairColor: '#171522', skin: '#f4cfb3', hair: 'HairLong',  acc: ['AccWitchHat'],            hatColor: '#352659', scarfColor: '#a67ce0', pitch: 1.24 },
+  { name: '老王', alt: ['老陳', '老李', '老張'], title: '村中長老', trait: 'elder',   cloak: '#7b5528', trim: '#d8b46e', hairColor: '#c8c4bc', skin: '#e1b08c', hair: 'HairShort', acc: ['AccBeard', 'AccHat'],     hatColor: '#4c341d', scarfColor: '#9c6e38', pitch: 0.78 },
+  { name: '阿珍', alt: ['淑芬', '阿霞', '美玲'], title: '守望者',   trait: 'calm',    cloak: '#284a78', trim: '#9bc4f0', hairColor: '#3b254f', skin: '#f0c6a4', hair: 'HairBun',   acc: ['AccScarf'],               hatColor: '#233b5c', scarfColor: '#c97c4b', pitch: 1.16 },
+  { name: '大雄', alt: ['阿虎', '阿強', '大剛'], title: '鐵匠學徒', trait: 'bold',    cloak: '#7c3248', trim: '#e09a68', hairColor: '#9b5822', skin: '#e5b38c', hair: 'HairSpiky', acc: ['AccCap'],                 hatColor: '#4e2431', scarfColor: '#c95c5c', pitch: 0.88 },
+  { name: '小芳', alt: ['阿蓮', '小蘭', '雅婷'], title: '藥草師',   trait: 'warm',    cloak: '#3c6e3c', trim: '#c7df8d', hairColor: '#5e2220', skin: '#f2ccb0', hair: 'HairBob',   acc: ['AccHeadband'],            hatColor: '#2e512e', scarfColor: '#e0a94c', pitch: 1.28 },
+  { name: '阿杰', alt: ['阿森', '阿楓', '俊傑'], title: '巡林客',   trait: 'skeptic', cloak: '#4d5364', trim: '#b8c0d4', hairColor: '#2d2d34', skin: '#e6b895', hair: 'HairShort', acc: ['AccHat', 'AccScarf'],     hatColor: '#2e313d', scarfColor: '#7a3b3b', pitch: 0.90 },
+  { name: '林伯', alt: ['財伯', '旺伯', '福伯'], title: '老旅商',   trait: 'witty',   cloak: '#265c66', trim: '#dfb86c', hairColor: '#b7b3ab', skin: '#dfa985', hair: 'HairShort', acc: ['AccBeard', 'AccGlasses', 'AccCap'], hatColor: '#243d44', scarfColor: '#c9974c', pitch: 0.82 },
 ];
+
+// 隨機姓名：每個角色從自己的名字庫抽（原名也在裡面）。旁白只錄了原名，抽到別的名字時，念到名字的句子不出聲
+const namesOf = i => [CHARS[i].name, ...CHARS[i].alt];
 
 const TRAIT_LINES = {
   calm:    ['先別急著跟著投，仔細看看前後矛盾的人。', '資訊還不夠多，我傾向穩一點再投。', '把邏輯理清楚再投，別被風向帶著走。'],
@@ -478,6 +481,7 @@ function start(modeOverride, prefOverride, humans, prefs) {
     mode: modeKey,
     rolePref: pref,
     safeFirst: !!S.safeFirst, // 首夜不殺人
+    randName: !!S.randName,   // 每局重抽姓名
     noSave1: !!S.noSave1,     // 首夜照常襲擊，但女巫不能用解藥（和 safeFirst 二選一）
     said: {},      // 今天誰說要投誰（公開發言）
     stances: [],   // 公開發言的立場 { by, t, dir: 1 懷疑／-1 相信, day }
@@ -489,7 +493,7 @@ function start(modeOverride, prefOverride, humans, prefs) {
     day: 1,
     ps: roles.map((r, i) => ({
       id: i,
-      name: CHARS[i].name,
+      name: S.randName ? rnd(namesOf(i)) : CHARS[i].name,
       title: CHARS[i].title,
       trait: CHARS[i].trait,
       role: r,
@@ -2092,6 +2096,8 @@ function panel() {
       ${ME < 0 ? '' : prefBox()}
       ${fold('safe', '首夜規則', safeOpts.find(o => o[1])[0], `<div class="pills">${safeOpts.map(([t, on], i) =>
         `<button class="pill${on ? ' on' : ''}" data-safe="${i}" aria-pressed="${on}">${t}</button>`).join('')}</div>`)}
+      ${fold('name', '姓名', S.randName ? '🎲 每局隨機' : '📛 固定姓名', `<div class="pills">${[['📛 固定姓名', !S.randName], ['🎲 每局隨機', !!S.randName]].map(([t, on], i) =>
+        `<button class="pill${on ? ' on' : ''}" data-rand="${i}" aria-pressed="${on}">${t}</button>`).join('')}</div>${S.randName ? '<p>旁白只錄了固定姓名，抽到新名字時，念到名字的句子不會出聲。</p>' : ''}`)}
       ${netLobbyBox()}
       <div class="btns">${btn('start', '⚔️ 開始遊戲', false, 'primary')}</div>`;
   }
@@ -2203,7 +2209,7 @@ ${targetSelect()}
       <p>從下拉選單（或點 3D 角色）選一名玩家，可以「懷疑」或「力保」他；也可直接打字發言，用 <b>@名字</b> 是對他說，他會回應你；只打名字是提到他。</p>
       ${targetSelect()}
       <div class="free-chat">
-        <textarea id="chat-in" rows="1" enterkeyhint="send" aria-label="發言內容" maxlength="100" placeholder="${typeof LLM !== 'undefined' && LLM.isReady() ? '輸入自由發言（WebLLM 將即時針對你的話回應）…' : '例：@阿明 你很可疑／我是女巫，我救過小美'}" autocomplete="off"></textarea>
+        <textarea id="chat-in" rows="1" enterkeyhint="send" aria-label="發言內容" maxlength="100" placeholder="${typeof LLM !== 'undefined' && LLM.isReady() ? '輸入自由發言（WebLLM 將即時針對你的話回應）…' : `例：@${atPool()[0]?.name} 你很可疑／我是女巫，我救過${atPool().at(-1)?.name}`}" autocomplete="off"></textarea>
         ${atBtn()}
         ${btn('customSpeak', '💬 發言', false, 'alt')}
       </div>
@@ -2262,7 +2268,7 @@ ${targetSelect()}
       <div class="phead"><span class="badge red">🕯️ 遺言階段</span><h2>留下你的最後遺言</h2></div>
       <p>${S.lwQueue && S.lwQueue.reason === 'night' ? '你昨晚倒下了，首夜出局可以留下一段遺言提醒場上玩家。' : '你遭到放逐，離場前可以留下遺言交待線索。'}</p>
       <div class="free-chat">
-        <textarea id="chat-in" data-enter="lwSpeak" rows="1" enterkeyhint="send" aria-label="發言內容" maxlength="100" placeholder="輸入遺言，打 @ 可點名（如：@阿明 很可疑）…" autocomplete="off"></textarea>
+        <textarea id="chat-in" data-enter="lwSpeak" rows="1" enterkeyhint="send" aria-label="發言內容" maxlength="100" placeholder="輸入遺言，打 @ 可點名（如：@${atPool()[0]?.name} 很可疑）…" autocomplete="off"></textarea>
         ${atBtn()}
         ${btn('lwSpeak', '💬 留下遺言', false, 'primary')}
       </div>
@@ -2373,7 +2379,7 @@ const ACT = {
   start() { start(undefined, undefined, netHumans(), netPrefs()); },
   lobby() {
     if (typeof LLM !== 'undefined') LLM.clearQueue();
-    S = { gameId: Date.now() + Math.random(), phase: 'start', mode: S.mode || 'classic8', rolePref: S.rolePref || 'random', safeFirst: !!S.safeFirst, noSave1: !!S.noSave1, logFilter: 'all' };
+    S = { gameId: Date.now() + Math.random(), phase: 'start', mode: S.mode || 'classic8', rolePref: S.rolePref || 'random', safeFirst: !!S.safeFirst, noSave1: !!S.noSave1, randName: !!S.randName, logFilter: 'all' };
   },
   guard() {
     if (S.sel == null) return;

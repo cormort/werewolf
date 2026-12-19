@@ -131,5 +131,18 @@ assert(r[1] === 'neg' && r[2] !== 'neg', '@ 之後的「這理由」講的是被
 }
 setup(); r = analyzeFreeText('我反而覺得 @阿杰 跟 @老王 剛才互踩比較值得再聽一下').sentiments; assert(r[7] === 'neu' && r[3] === 'neu', '互踩不是在懷疑他們');
 assert(txt(speechPreview('@阿明 你覺得小美可疑嗎？')).startsWith('對 阿明 說') && !speechPreview('阿明很可疑').startsWith('對'), '@ 是對他說');
+// 隨機姓名：名字庫不重複、不會跟立場詞撞字，抽到的名字發言解析照樣聽得懂
+{
+  const all = CHARS.flatMap((c, i) => namesOf(i)), draws = new Set();
+  assert(new Set(all).size === all.length && all.every(n => n.length === 2), '名字重複');
+  assert(all.every(n => !WORD_OF.some(e => { e.re.lastIndex = 0; return e.re.test(n); })), '名字和字典撞字');
+  S.randName = true;
+  for (let i = 0; i < 40; i++) {
+    setup(); S.ps.forEach((p, j) => { if (!namesOf(j).includes(p.name)) throw new Error('抽錯名字 ' + p.name); draws.add(p.name); });
+    const a = readSpeech('@' + P(1).name + ' 你很可疑，我相信' + P(3).name).sentiments;
+    assert(a[1] === 'neg' && a[3] === 'pos', P(1).name + P(3).name);
+  }
+  assert(draws.size > 20); S.randName = false; setup(); assert(S.ps.every((p, i) => p.name === CHARS[i].name), '固定姓名');
+}
 console.log('ok');`;
 vm.runInNewContext(src + run, { assert, console, document: { getElementById: () => null } });
