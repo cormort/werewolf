@@ -1053,7 +1053,8 @@ function renderLog(force = false) {
     const cls = ['n', 'd', 'x', 's', 'k'].includes(e.c) ? e.c : ''; // 多人連線時不接受房主傳來的任意 class
     return `<div class="${cls}">${llmTag}${esc(who + txt(e.t)).replace(AT_RE, '<b class="at">$&</b>')}</div>`;
   }).join(''));
-  lg.scrollTop = lg.scrollHeight;
+  const logWrap = lg.closest('#log-wrap');
+  logWrap.scrollTop = logWrap.scrollHeight;
 }
 
 let lastActKey = '';
@@ -1133,6 +1134,13 @@ function render(forceLog = false) {
   }
   lastActKey = actKey;
   actEl.innerHTML = pn(txt(panel()));
+  const phrasesEl = document.getElementById('phrases');
+  if (phrasesEl) phrasesEl.addEventListener('wheel', e => {
+    if (phrasesEl.scrollWidth <= phrasesEl.clientWidth || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+    const before = phrasesEl.scrollLeft;
+    phrasesEl.scrollLeft += e.deltaY;
+    if (phrasesEl.scrollLeft !== before) e.preventDefault();
+  }, { passive: false });
   if (draft) {
     const nextIn = document.getElementById(draft.id);
     if (nextIn) {

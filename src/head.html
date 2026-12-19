@@ -149,8 +149,8 @@ main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);heigh
 .free-chat input,.free-chat select{flex:1;min-height:40px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:rgba(9,13,26,.72);color:var(--ink);font:14px "Noto Sans TC",sans-serif}
 .free-chat{align-items:flex-end}
 .free-chat textarea{flex:1;min-width:0;min-height:40px;max-height:120px;padding:9px 12px;border-radius:10px;border:1.5px solid var(--line);background:rgba(9,13,26,.72);color:var(--ink);font:16px/1.35 "Noto Sans TC",sans-serif;resize:none;field-sizing:content}
-#phrases{margin:-2px 0 10px}
-@media(max-width:700px){#phrases{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#phrases .pill{flex:none}}
+#phrases{margin:-2px 0 10px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+#phrases .pill{flex:none}
 #chat-hint{margin:-4px 0 10px;font-size:14px;color:var(--gold)}
 #chat-hint:empty{display:none}
 .free-chat textarea:focus,.free-chat input:focus,.free-chat select:focus{outline:none;border-color:var(--gold)}
@@ -175,14 +175,14 @@ button.b:disabled{opacity:.38;cursor:not-allowed}
 button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
 
 /* ── 戰報紀錄 ── */
-#log-wrap{flex:1;display:flex;flex-direction:column;min-height:0;background:#080b16;border:1px solid var(--line);border-radius:16px;overflow:hidden}
-.log-head{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid #1a213b;background:rgba(20,26,46,.65)}
+#log-wrap{flex:1;display:flex;flex-direction:column;min-height:0;background:#080b16;border:1px solid var(--line);border-radius:16px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+.log-head{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid #1a213b;background:#141a2e}
 .log-head span{font-size:12.5px;font-weight:700;color:var(--mute);letter-spacing:.05em}
 .tabs{display:flex;gap:4px}
 .tab{padding:3px 9px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--mute);font:700 12px "Noto Sans TC",sans-serif;cursor:pointer}
 .tab.on{background:rgba(240,196,106,.16);border-color:rgba(240,196,106,.4);color:var(--gold)}
 
-#log{flex:1;padding:10px 14px;overflow-y:auto;font-size:14px}
+#log{flex:1;padding:10px 14px;font-size:14px}
 #log>div{padding:5px 0;border-bottom:1px solid #151c33;line-height:1.5}
 #log .n{color:#9ab2ff;font-weight:700;text-align:center;background:rgba(130,158,255,.08);border-radius:8px;padding:5px 8px;margin:4px 0;border:0}
 #log .d{color:var(--gold);font-weight:700;text-align:center;background:rgba(240,196,106,.08);border-radius:8px;padding:5px 8px;margin:4px 0;border:0}
@@ -215,6 +215,8 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
 .modal-card li{margin:4px 0}
 .modal-card li b{color:var(--ink)}
 
+/* 視窗較窄或較矮時縮小右側文字，留出高度給圓桌紀錄 */
+@media(max-width:1100px),(max-height:720px){#act,#log-wrap{zoom:1.08}}
 @media(max-width:860px){
   main{grid-template-columns:minmax(0,1fr);height:auto}
   /* 手機：標題與工具列移到 3D 畫面上方，不再蓋住後排名牌 */
@@ -225,7 +227,6 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
   .role-card{left:10px;bottom:10px;min-width:185px;padding:9px 11px}
   #side{overflow:visible;border-left:0;border-top:1px solid var(--line)}
   #act{max-height:none;overflow:visible}
-  #act,#log-wrap{zoom:1.08}
   #act>.btns:last-child{position:static}
   .seat{font-size:13.5px;padding:4px 8px}
   .seat em{font-size:11.5px;padding:1px 5px}
