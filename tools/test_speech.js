@@ -202,5 +202,41 @@ assert(txt(speechPreview('@阿明 你覺得小美可疑嗎？')).startsWith('對
   for (let i = 0; i < 30; i++) { setup(); S.log = []; const t = '@阿明 你很可疑，因為你一直帶風向'; replyToMentions(t, { 1: 'neg' }); if (S.log.some(e => /具體的理由/.test(e.bubble || ''))) { F.push('明明給了理由'); break; } }
   assert(!F.length, F.join('；'));
 }
+// 空口說自己是預言家不會洗清嫌疑；「驗你是好人」的你是前面 @ 的人；昨天才投他，今天不說他像好人
+{
+  const F = [];
+  setup(); S.day = 1; S.voteLog = []; S.ps.forEach((p, i) => { p.role = ['knight', 'wolf', 'vil', 'vil', 'seer', 'wolf', 'vil', 'vil'][i]; }); S.suspicion = S.ps.map(() => S.ps.map(() => 0));
+  addClaim({ by: 4, role: 'seer', t: 1, isWolf: true, day: 1, kind: 'check' }); [0, 3, 5, 7].forEach(i => addStance(i, 1, 1));
+  addClaim({ by: 1, role: 'seer', t: 1, isWolf: false, day: 1, kind: 'claim' });
+  if (!(wolfProb(3)[1] > wolfProb(3)[4] + 0.2)) F.push('空口跳預言家就洗清 ' + [wolfProb(3)[1], wolfProb(3)[4]]);
+  for (let i = 0; i < 40; i++) { const l = sideReason(4, 1, 3); if (/Infinity|undefined|報了 . 次查驗，⟦1⟧ 只報了 1 次/.test(l)) { F.push(l); break; } }
+  for (const [t, w] of [['@阿珍 我才是真預言家，昨晚驗你是好人。', false], ['@阿珍 我是預言家，我昨晚驗了你，你是狼', true]]) { setup(); const c = readClaims(t)[0]; if (!(c && c.kind === 'check' && c.t === 4 && c.isWolf === w)) F.push(t + JSON.stringify(c)); }
+  for (const t of ['@阿珍 我是預言家，今晚會驗你是不是狼', '@阿珍 我是預言家，老王說驗你是好人']) { setup(); if (readClaims(t).some(c => c.kind === 'check')) F.push('誤認 ' + t); }
+  for (let i = 0; i < 60; i++) { setup(); P(1).role = 'vil'; S.log = []; speakLine(2, '大家好'); S.suspicion = S.ps.map(() => S.ps.map((_, j) => (j === 2 ? -9 : 0))); if (trustLine(P(1), 3).includes(nm(2))) { F.push('昨天投他今天保他'); break; } }
+  assert(!F.length, F.join('；'));
+}
+// 講已經出局的人，不能算到前面 @ 的人頭上；報他是好人，他不會以為被懷疑
+for (let i = 0; i < 20; i++) {
+  setup(); P(5).alive = false; const t = '@阿珍 我才是預言家，昨晚驗你是好人。' + P(5).name + '的遺言別信，今天大家先投小美。', n = S.log.length;
+  const s = analyzeFreeText(t).sentiments; replyToMentions(t, s); const l = S.log.slice(n).find(e => e.speaker === 4).bubble;
+  assert(s[4] === 'pos' && s[2] === 'neg' && !/懷疑我/.test(l), '報他是好人卻以為被懷疑 ' + JSON.stringify(s) + l);
+  setup(); P(5).alive = false; assert(analyzeFreeText('@阿珍 早安。' + P(5).name + '的遺言別信').sentiments[4] === 'neu', '講死人算到阿珍頭上');
+}
+// 問昨天那一票就答那一票；隊友保不住時，其他狼不會固定一起投同一個人
+{
+  const F = [];
+  for (let i = 0; i < 10; i++) { setup(); const t = '阿明昨天沒投老王，反而投小美。@阿明 你昨天為什麼投小美？', n = S.log.length; replyToMentions(t, analyzeFreeText(t).sentiments);
+    const l = S.log.slice(n).find(e => e.speaker === 1).bubble; if (!l.includes('第 1 天') || !l.includes(nm(2))) { F.push('沒回答昨天那一票 ' + l); break; } }
+  for (const d of ['pos', 'neu']) { setup(); const n = S.log.length; replyToMentions('@阿明 你為什麼這樣想？', { 1: d }); const l = S.log.slice(n).find(e => e.speaker === 1).bubble; if (/^謝謝.*好人這邊/.test(l)) F.push('問理由卻道謝'); }
+  let same = 0;
+  for (let i = 0; i < 60; i++) {
+    setup(); S.humans = []; S.day = 1; S.voteLog = []; S.hook = {}; S.ps.forEach((p, j) => { p.role = ['wolf', 'wolf', 'vil', 'wolf', 'vil', 'witch', 'vil', 'hunter'][j]; });
+    for (const b of [2, 4, 6]) addStance(b, 3, 1); addClaim({ by: 2, role: 'seer', t: 3, isWolf: true, day: 1, kind: 'check' });
+    if (!doomedMate(0)) { F.push('局面不對'); break; }
+    castVote({}); const v = S.voteLog[0].voters; same += v[0] === v[1];
+  }
+  if (same > 40) F.push('兩隻狼總是同票 ' + same);
+  assert(!F.length, F.join('；'));
+}
 console.log('ok');`;
 vm.runInNewContext(src + run, { assert, console, document: { getElementById: () => null } });
