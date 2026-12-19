@@ -427,7 +427,9 @@ const rnd = a => a[Math.floor(Math.random() * a.length)];
 // 今天有人講過的說法先避開，免得大家像在複誦
 const fresh = a => {
   const f = a.filter(x => { const o = x.split('⟦')[0]; return !o || !S.log.some(e => e.day === S.day && (e.bubble || '').includes(o)); });
-  return rnd(f.length ? f : a);
+  if (f.length) return rnd(f);
+  const at = x => S.log.map(e => (e.bubble || '').includes(x.split('⟦')[0])).lastIndexOf(true);
+  return a.reduce((m, x) => (at(x) < at(m) ? x : m)); // 都講過了，挑最久沒講的那句
 };
 const shuffle = a => {
   const b = [...a];
@@ -684,7 +686,7 @@ function seerSpeech(by, t, isWolf, next) {
     : `昨晚驗了 ${nm(t)}，他是${isWolf ? '狼人' : '好人'}，雖然他已經倒下了，大家照這個線索找剩下的狼。`);
   const gap = Math.abs(by - t), next2me = gap === 1 || gap === S.ps.length - 1;
   if (S.day === 1) parts.push(next2me ? '第一晚沒有線索，我習慣先驗坐我隔壁的。' : rnd(['第一晚沒人講過話，驗他純粹是直覺。', '第一晚沒有線索，我挑一個感覺會影響局面的人先驗。']));
-  else if (Math.random() < 0.8 && !S.claims.some(c => c.by === t)) parts.push(`會驗他是因為${reasonFor(t, by)}。`); // 驗另位跳預言家者不用講理由（夜裡驗的時候他還沒跳）
+  else if (Math.random() < 0.8 && !S.claims.some(c => c.by === t)) parts.push(`會驗他是因為${reasonFor(t, by, false)}。`); // 驗另位跳預言家者不用講理由（夜裡驗的時候他還沒跳）
   if (before.length) {
     const g = before.filter(c => !c.isWolf).map(c => nm(c.t)), k = before.filter(c => c.isWolf).map(c => nm(c.t));
     parts.push(`前面${g.length ? `驗過的好人是 ${g.join('、')}` : ''}${g.length && k.length ? '，' : ''}${k.length ? `驗出的狼人是 ${k.join('、')}` : ''}。`);
@@ -715,8 +717,12 @@ function seerSpeech(by, t, isWolf, next) {
 }
 
 // 從公開資訊幫「懷疑某人」找一個說得出口的理由
-function reasonFor(id, speaker = -1) {
+function reasonFor(id, speaker = -1, own = true) { // own=false：在講「為什麼驗他」，不能拿驗出來的結果當理由
   const r = [], who = x => (x === speaker ? '我' : nm(x));
+  // 自己公開驗出他是狼、或他跟自己報了同一個身分，這就是最硬的理由
+  if (own && S.claims.some(c => c.role === 'seer' && c.by === speaker && c.t === id && c.isWolf)) return '他是我驗出來的狼';
+  const stolen = S.claims.find(c => c.by === speaker && S.claims.some(x => x.by === id && x.role === c.role));
+  if (stolen) return `他冒充${ROLES[stolen.role].name}，那是我的身分`;
   S.claims.filter(c => c.role === 'seer' && c.t === id && c.isWolf && c.by !== id && c.by !== speaker).forEach(c => r.push(`他被 ${nm(c.by)} 驗出是狼`));
   if (S.claims.some(c => c.role === 'seer' && c.by === id) && S.claims.some(c => c.role === 'seer' && c.by !== id)) r.push('他跳預言家的時機太巧');
   S.voteLog.forEach(v => {
@@ -733,7 +739,7 @@ function reasonFor(id, speaker = -1) {
   // 只講過一次就不能說他「一直」怎樣；第一天還沒輪到他，不能怪他安靜
   const lines = S.log.filter(e => e.speaker === id), said = lines.length;
   const when = said && lines[said - 1].day < S.day ? '昨天' : '剛才'; // 今天還沒輪到他，講的是昨天的發言
-  return fresh(said > 1 ? ['他的發言一直在跟風，沒有自己的判斷', '他講話一直在打太極，不敢表態', '他講了半天都沒說清楚理由']
+  return fresh(said > 1 ? ['他的發言一直在跟風，沒有自己的判斷', '他講話一直在打太極，不敢表態', '他講了半天都沒說清楚理由', '他說了這麼多，還是聽不出真正懷疑誰']
     : said ? [`他${when}的發言沒有自己的判斷`, `他${when}講得很保留，像是不想表態`, `他${when}沒把理由說清楚`]
     : S.day > 1 ? ['他太安靜了，像在躲', '他到現在都還沒表態']
     : ['他給我的感覺不太對，不過目前只是直覺', '他讓我有點不放心，只是現在線索還少']);
@@ -1825,10 +1831,12 @@ const atBar = () => `<div id="at-list" class="pills" role="group" aria-label="�
   atPool().map(p => `<button class="pill" type="button" data-at="${p.name}">@${p.name}</button>`).join('')}</div><div id="phrases" class="pills" role="group" aria-label="常用句">${
   phrases().map(t => `<button class="pill" type="button" data-say="${t}">${t.replace('@', '＿＿')}</button>`).join('')}</div><div id="chat-hint" aria-live="polite"></div>`;
 
+// 追問理由：「你為什麼投他」「今天怎麼突然懷疑他」
+const WHY_ASK = /(?:為什麼|為何|怎麼)(?:突然|忽然|會|又|就|都|要|還|這麼|那麼)*(?:懷疑|相?信|投|保|挺|踩)/;
 // 被 @ 的電腦玩家（最多 3 位）逐一回應；leaving = 這是遺言
 function replyToMentions(text, sentiments, leaving = false, named = []) {
   const at = atIds(text), ids = (at.length ? at : named).filter(id => !isHuman(id)).slice(0, 3);
-  const why = /為什麼|為何|憑什麼|理由|怎麼(?:會)?這麼/.test(text), ask = /[你妳]們?(?:覺得|怎麼看|認為|怎麼想|呢|想投|懷疑誰|說說)|怎麼看|投誰[？?]|懷疑誰/.test(text);
+  const why = /為什麼|為何|憑什麼|理由|怎麼(?:會)?這麼/.test(text) || WHY_ASK.test(text), ask = /[你妳]們?(?:覺得|怎麼看|認為|怎麼想|呢|想投|懷疑誰|說說)|怎麼看|投誰[？?]|懷疑誰/.test(text);
   const NEG = () => fresh(['我是好人，要投我請先拿出具體的理由。', '可以啊，那請說清楚我哪一句話有問題。', '我沒什麼好躲的，大家可以回頭看我講過的話和投票。']); // 一次點名好幾個人時，回答不要一模一樣
   ids.forEach(id => {
     const dir = sentiments[id];
@@ -1952,6 +1960,7 @@ function readClause(c, people, focus, mark) {
   // 單純發問不算表態；反問（難道、不覺得…嗎）算
   const rhetoric = /難道|不覺得|還有人|還要|怎麼可能|誰信/.test(c);
   if (!rhetoric && (/嗎[？?]?$/.test(c) || /(誰|什麼|怎麼看).*[？?]$/.test(c))) return next;
+  if (!rhetoric && WHY_ASK.test(c)) return next;
   const twist = !/難道只有我/.test(c) && /(難道|不覺得).*(嗎|[？?])/.test(c); // 反問：「難道他不可疑嗎」＝他可疑
   const asking = !rhetoric && /是不是|會不會/.test(c); // 「他是不是狼」是問，「他是不是想帶節奏」是懷疑
   const must = /不先|不把|不投|不出/.test(c) && /如果|說不過去|不行|輸|完蛋/.test(c); // 「不把他投出去說不過去」＝要投他
@@ -1983,6 +1992,7 @@ function readClause(c, people, focus, mark) {
       if (/^\s*(?:過|了)?[我咱誰]/.test(after) || /誰[^，]{0,2}$/.test(before)) return; // 「他一直踩我」「今天要投誰」「誰踩他」都不是我的立場
       if (nx && nx.at - t.end <= 4) {
         if (who && !/我/.test(c.slice(who.end, t.at)) && !/[把將]/.test(before) && t.at - who.end <= 5) return; // 「阿明懷疑小美」是阿明的立場
+        if (/[他她]們?[^我把將]{0,4}$/.test(before)) return; // 「她跟著投小美」是她投的
         ids = nx.ids;
       }
     } else {
@@ -2275,7 +2285,7 @@ function castVote(votes, isPk = false) {
             : p.role === 'hunter' ? '我是獵人，投我出局我就開槍！'
             : p.role === 'knight' && !S.duelUsed ? '我是騎士，留著我還能決鬥找狼！'
             : p.role === 'guard' ? '我是守衛，投我出局，晚上就沒人保護大家了！'
-            : '我真的是好人，請大家改投另一位！';
+            : `我真的是好人，請大家改投${pkRest()}！`;
           if (['witch', 'hunter', 'guard'].includes(p.role) || (p.role === 'knight' && !S.duelUsed)) {
             addClaim({ by: id, role: p.role, t: id, isWolf: false, day: S.day, kind: 'claim' });
           }
@@ -2316,6 +2326,7 @@ function castVote(votes, isPk = false) {
   finishExile(outId);
 }
 
+const pkRest = () => (S.pkList.length > 2 ? '其他人' : '另一位');
 function win() {
   const w = alive().filter(p => p.role === 'wolf').length;
   const g = alive().length - w;
@@ -2479,7 +2490,7 @@ ${targetSelect()}
 
   if (S.phase === 'wolf') {
     const warnSelf = s != null && P(s).role === 'wolf' ? '（⚠️ 襲擊自己或隊友的戰術）' : '';
-    const sugHint = S.wolfSuggest != null ? `隊友建議：<b>${nm(S.wolfSuggest)}</b>。` : '';
+    const sugHint = S.wolfSuggest != null ? `${alive().some(p => p.role === 'wolf' && p.id !== ME) ? '隊友建議' : '建議目標'}：<b>${nm(S.wolfSuggest)}</b>。` : '';
     const multiHumanWolf = alive().filter(p => p.role === 'wolf' && isHuman(p.id)).length > 1 ? '（多位真人狼人時，任一狼人按確認即鎖定今晚目標）' : '';
     return `
       <div class="phead"><span class="badge red">🐺 狼人睜眼</span><h2>選擇今晚的獵物</h2></div>
@@ -2591,7 +2602,7 @@ ${targetSelect()}
       : '';
     return `
       <div class="phead"><span class="badge red">⚖️ 平票 PK 辯論</span><h2>輪到你拉票自辯</h2></div>
-      <p>你與 ${S.pkList.filter(i => i !== ME).map(nm).join('、')} 平票！發表自辯演說說服大家改投另一位。</p>
+      <p>你與 ${S.pkList.filter(i => i !== ME).map(nm).join('、')} 平票！發表自辯演說說服大家改投${pkRest()}。</p>
       <div class="free-chat">
         <textarea id="chat-in" data-enter="pkCustom" rows="1" enterkeyhint="send" aria-label="發言內容" maxlength="100" placeholder="輸入 PK 自辯內容，打 @ 可點名…" autocomplete="off"></textarea>
         ${atBtn()}
@@ -2600,7 +2611,7 @@ ${targetSelect()}
       ${atBar()}
       <div class="btns">
         ${roleBtn}
-        ${btn('pkDefend', '🛡️ 我是好人，請投另一位！', false, 'alt')}
+        ${btn('pkDefend', `🛡️ 我是好人，請投${pkRest()}！`, false, 'alt')}
         ${btn('pkSkip', '略過辯論', false, 'alt')}
       </div>`;
   }
@@ -2824,7 +2835,7 @@ const ACT = {
   customSpeak(d) { if (typeof d.text === 'string' && d.text.trim()) playerSpeakCustom(d.text); },
   toVote() { finishPlayerSpeech(); },
   pkDefend() {
-    speakLine(ME, '【PK 辯論】我真的是好人，請大家別投錯，改投另一位！', '', false);
+    speakLine(ME, `【PK 辯論】我真的是好人，請大家別投錯，改投${pkRest()}！`, '', false);
     if (!S.done.includes(ME)) S.done.push(ME);
     advanceDay();
   },
@@ -5324,7 +5335,7 @@ function renderRoleCard() {
     <div class="rc-top">
       <span class="rc-ico">${r.icon}</span>
       <div>
-        <div class="rc-name">${r.name}</div>
+        <div class="rc-name">${r.name}${ME < 0 ? '' : `（${pn(m.name)}）`}</div>
         <div class="rc-sub">${r.side === 'wolf' ? '狼人陣營' : r.side === 'mod' ? '看得到所有身分' : '好人陣營'} · ${MODES[S.mode].short}</div>
       </div>
     </div>

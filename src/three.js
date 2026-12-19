@@ -990,7 +990,7 @@ function renderRoleCard() {
     <div class="rc-top">
       <span class="rc-ico">${r.icon}</span>
       <div>
-        <div class="rc-name">${r.name}</div>
+        <div class="rc-name">${r.name}${ME < 0 ? '' : `（${pn(m.name)}）`}</div>
         <div class="rc-sub">${r.side === 'wolf' ? '狼人陣營' : r.side === 'mod' ? '看得到所有身分' : '好人陣營'} · ${MODES[S.mode].short}</div>
       </div>
     </div>

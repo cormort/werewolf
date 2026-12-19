@@ -145,5 +145,33 @@ assert(txt(speechPreview('@阿明 你覺得小美可疑嗎？')).startsWith('對
   }
   assert(draws.size > 20); S.randName = false; setup(); assert(S.ps.every((p, i) => p.name === CHARS[i].name), '固定姓名');
 }
+// 對戰時發現的：追問理由不是指控、第三人稱的投票不是我的立場、自己驗到／被冒充時要講出來、兩人不說同一句
+{
+  const reply = t => { const n = S.log.length; const s = analyzeFreeText(t).sentiments; replyToMentions(t, s); return [s, S.log.slice(n).filter(e => e.speaker > 0).map(e => txt(e.html || e.text || e.t || ''))]; };
+  for (const q of ['@阿明 你昨天還挺老王，今天怎麼突然懷疑他？', '@阿明 你為什麼懷疑老王？', '@阿明 你怎麼會懷疑他？']) {
+    setup(); S.why = { 1: { day: 2, t: 3, why: '他昨天投了小美' } };
+    const [s, l] = reply(q);
+    assert(s[1] === 'neu' && (s[3] || 'neu') !== 'neg' && l[0].includes('他昨天投了小美'), q + JSON.stringify([s, l]));
+  }
+  setup(); r = analyzeFreeText('@阿明 你突然懷疑老王，你很可疑').sentiments; assert(r[1] === 'neg', '追問之外的指控要留著');
+  setup(); r = analyzeFreeText('阿明很可疑，因為老王PK時她跟著投小美').sentiments; assert(r[1] === 'neg' && r[2] === 'neu', '她投小美 ' + JSON.stringify(r));
+  setup(); r = analyzeFreeText('我跟著投小美').sentiments; assert(r[2] === 'neg', '我投小美');
+  setup(); addClaim({ by: 1, role: 'seer', t: 3, isWolf: true, day: 1, kind: 'check' }); addClaim({ by: 3, role: 'seer', t: 4, isWolf: false, day: 1, kind: 'check' });
+  for (let i = 0; i < 20; i++) assert(/我.*驗.*狼/.test(reasonFor(3, 1)), '預言家自己的查驗 ' + reasonFor(3, 1));
+  for (const [role, name] of [['witch', '女巫'], ['guard', '守衛'], ['hunter', '獵人']]) {
+    setup(); addClaim({ by: 1, role, t: 1, isWolf: false, day: 2, kind: 'claim' }); addClaim({ by: 3, role, t: 3, isWolf: false, day: 2, kind: 'claim' });
+    assert(reasonFor(3, 1).includes('冒充') && reasonFor(3, 1).includes(name), '被冒充 ' + reasonFor(3, 1));
+    assert(!reasonFor(3, 5).includes('冒充我'), '旁人不說冒充我');
+  }
+  for (let i = 0; i < 30; i++) { // 三個說法都用過了，也不能緊接著重複同一句
+    setup(); S.log = []; S.voteLog = []; S.claims = [];
+    ['一', '二'].forEach(t => speakLine(3, t));
+    for (let j = 0; j < 5; j++) speakLine(5, reasonFor(3, 5));
+    assert(reasonFor(3, 6) !== S.log.at(-1).bubble, '緊接著講同一句理由');
+  }
+  setup(); S.pkList = [1, 2, 3]; assert(pkRest() === '其他人', 'PK 三人'); S.pkList = [1, 2]; assert(pkRest() === '另一位', 'PK 兩人');
+  setup(); addClaim({ by: 1, role: 'seer', t: 3, isWolf: true, day: 2, kind: 'check' });
+  for (let i = 0; i < 30; i++) assert(!seerSpeech(1, 3, true, null).includes('會驗他是因為他是我驗'), '拿結果當驗人的理由');
+}
 console.log('ok');`;
 vm.runInNewContext(src + run, { assert, console, document: { getElementById: () => null } });
