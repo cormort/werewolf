@@ -992,6 +992,8 @@ function renderRoleCard() {
 // 紀錄裡有玩家自由發言與 WebLLM 生成的台詞，一律當純文字顯示
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+const AT_RE = new RegExp(`@(${['阿遠', ...CHARS.map(c => c.name)].join('|')})`, 'g'); // 紀錄裡的 @ 點名標成金色
+
 function renderLog() {
   const lg = document.getElementById('log');
   if (!lg) return;
@@ -1008,7 +1010,7 @@ function renderLog() {
     const llmTag = e.llm ? '<span class="ai-tag" title="由本機 WebLLM 生成">AI</span>' : '';
     // 主持人看私密紀錄時標出是誰的
     const who = ME < 0 && e.to && e.to.length ? `〔${e.to.map(i => P(i).name).join('、')}〕` : '';
-    return `<div class="${e.c || ''}">${llmTag}${esc(who + txt(e.t))}</div>`;
+    return `<div class="${e.c || ''}">${llmTag}${esc(who + txt(e.t)).replace(AT_RE, '<b class="at">$&</b>')}</div>`;
   }).join('');
   lg.scrollTop = lg.scrollHeight;
 }
@@ -1100,9 +1102,43 @@ function render() {
   const selT = document.getElementById('sel-target');
   if (selT) selT.onchange = () => { S.sel = selT.value === '' ? null : Number(selT.value); render(); };
   const chatIn = document.getElementById('chat-in');
+  const atList = document.getElementById('at-list');
+  if (chatIn && atList) {
+    // 游標前是「@」或「@名字的一部分」時列出可點名的人
+    const part = () => chatIn.value.slice(0, chatIn.selectionStart).match(/[@＠]([^\s@＠]*)$/);
+    const upd = () => {
+      const m = part();
+      let first = true, any = false;
+      atList.querySelectorAll('[data-at]').forEach(b => {
+        b.hidden = !(m && b.dataset.at.startsWith(m[1]) && b.dataset.at !== m[1]);
+        b.classList.toggle('on', !b.hidden && first);
+        if (!b.hidden) { first = false; any = true; }
+      });
+      atList.hidden = !any;
+    };
+    const insert = (s, from) => {
+      const end = chatIn.selectionStart;
+      if (chatIn.value.length - (end - from) + s.length > chatIn.maxLength) return;
+      chatIn.setRangeText(s, from, end, 'end');
+      chatIn.focus();
+      upd();
+    };
+    chatIn.addEventListener('input', e => { if (!e.isComposing) upd(); });
+    chatIn.addEventListener('compositionend', upd);
+    chatIn.addEventListener('click', upd);
+    atList.querySelectorAll('[data-at]').forEach(b => {
+      b.onclick = () => { const m = part(); insert(`@${b.dataset.at} `, m ? m.index : chatIn.selectionStart); };
+    });
+    document.getElementById('at-btn').onclick = () => { if (part()) { chatIn.focus(); upd(); } else insert('@', chatIn.selectionStart); };
+    if (document.activeElement === chatIn) upd();
+  }
   if (chatIn) {
     chatIn.addEventListener('keydown', e => {
       if (e.isComposing || e.keyCode === 229) return;
+      if (atList && !atList.hidden) {
+        if (e.key === 'Enter') { e.preventDefault(); atList.querySelector('[data-at]:not([hidden])').click(); return; }
+        if (e.key === 'Escape') { atList.hidden = true; return; }
+      }
       if (e.key === 'Enter' && chatIn.value.trim()) doAct(chatIn.dataset.enter || 'customSpeak', { text: chatIn.value });
     });
   }
@@ -1125,6 +1161,13 @@ function render() {
   document.querySelectorAll('[data-pref]').forEach(el => {
     el.onclick = () => {
       S.rolePref = el.dataset.pref;
+      render();
+    };
+  });
+
+  document.querySelectorAll('[data-safe]').forEach(el => {
+    el.onclick = () => {
+      S.safeFirst = el.dataset.safe === '1';
       render();
     };
   });

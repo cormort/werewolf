@@ -122,7 +122,7 @@ function netHumans() {
 
 // 只留這個座位看得到的資訊：別人的身分、預言家查驗、女巫藥水、狼刀、守衛、AI 內部計畫與未公開的票都拿掉
 function viewFor(k) {
-  const v = JSON.parse(JSON.stringify({ ...S, suspicion: null, sel: null, hook: {}, knightWarn: null, seerPlan: {} }));
+  const v = JSON.parse(JSON.stringify({ ...S, suspicion: null, sel: null, hook: {}, knightWarn: null, seerPlan: {}, trust: {}, views: {}, spoken: {} }));
   if (!v.ps) return v;
   const mine = S.ps[k], end = S.phase === 'end';
   v.ps.forEach(p => {
@@ -144,7 +144,7 @@ function viewFor(k) {
 
 function netSync() {
   if (NET.role !== 'host') return;
-  const lobby = { code: NET.code, mode: S.mode, modOnly: NET.modOnly, seats: netHumans() };
+  const lobby = { code: NET.code, mode: S.mode, safeFirst: !!S.safeFirst, modOnly: NET.modOnly, seats: netHumans() };
   NET.conns.forEach((seat, conn) => {
     if (conn.open) conn.send({ k: 'state', seat, S: viewFor(seat), lobby });
   });
@@ -283,7 +283,7 @@ function netClientLobby() {
   const seats = (L.seats || []).filter(Number.isInteger).filter(i => CHARS[i]);
   return `
       <div class="phead"><span class="badge night">🌐 房間 ${NET.code}</span><h2>已加入，等待房主開始</h2></div>
-      <p>你的座位：<b>${seatName(ME)}</b>（${CHARS[ME].title}）。角色配置：${MODES[L.mode] ? MODES[L.mode].short : ''}${L.modOnly ? '，房主擔任主持人' : ''}。<br>玩家：${seats.map(seatName).join('、')}。空位由電腦補上，身分開局時隨機發。</p>
+      <p>你的座位：<b>${seatName(ME)}</b>（${CHARS[ME].title}）。角色配置：${MODES[L.mode] ? MODES[L.mode].short : ''}${L.safeFirst ? '，首夜不殺人' : ''}${L.modOnly ? '，房主擔任主持人' : ''}。<br>玩家：${seats.map(seatName).join('、')}。空位由電腦補上，身分開局時隨機發。</p>
       <div class="btns">${btn('netLeave', '離開房間', false, 'alt')}</div>`;
 }
 
