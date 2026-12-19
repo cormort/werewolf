@@ -173,5 +173,34 @@ assert(txt(speechPreview('@阿明 你覺得小美可疑嗎？')).startsWith('對
   setup(); addClaim({ by: 1, role: 'seer', t: 3, isWolf: true, day: 2, kind: 'check' });
   for (let i = 0; i < 30; i++) assert(!seerSpeech(1, 3, true, null).includes('會驗他是因為他是我驗'), '拿結果當驗人的理由');
 }
+// 狼人只能用公開資訊判斷隊友保不保得住；理由不能跟對方做過的事矛盾；被追問時不改口
+{
+  const wolves = () => { setup(); S.day = 1; S.voteLog = []; S.ps.forEach((p, i) => { p.role = ['vil', 'wolf', 'vil', 'wolf', 'seer', 'witch', 'vil', 'hunter'][i]; }); };
+  wolves(); S.suspicion = S.ps.map(() => S.ps.map((_, i) => (i === 3 ? 9 : 0))); S.checks = { 3: true };
+  assert(doomedMate(1) === null, '狼偷看好人沒說出口的懷疑');
+  addClaim({ by: 4, role: 'seer', t: 3, isWolf: true, day: 1, kind: 'check' }); [2, 5, 6].forEach(i => addStance(i, 3, 1));
+  assert(doomedMate(1) && doomedMate(1).id === 3, '公開被指認的隊友');
+  for (let i = 0; i < 60; i++) {
+    setup(); S.log = []; S.voteLog = []; for (let j = 0; j <= i % 2; j++) speakLine(3, '我懷疑小美。'); addStance(3, 2, 1);
+    assert(!/表態|安靜|聽不出/.test(reasonFor(3, 5)), '他明明表態了 ' + reasonFor(3, 5));
+    addClaim({ by: 3, role: 'seer', t: 4, isWolf: false, day: 2, kind: 'check' });
+    assert(!/表態|安靜|聽不出|跟風|自己的判斷/.test(reasonFor(3, 5)), '他報過查驗 ' + reasonFor(3, 5));
+    assert(!trustLine(P(5), 3).includes(nm(3)), '懷疑他又拿他的查驗當理由');
+  }
+  for (let i = 0; i < 20; i++) {
+    setup(); S.said[1] = 4; const n = S.log.length; replyToMentions('@阿明 你為什麼投阿珍？', {});
+    assert(S.log.slice(n).some(e => e.speaker === 1 && e.bubble.includes(nm(4))), '被追問就改口');
+  }
+}
+// 沒講過話的人不能說「他的發言我看不透」；「為什麼想投他」是問理由；別人講得出投票紀錄就要正面回答
+{
+  const F = [];
+  for (let i = 0; i < 300; i++) { setup(); S.log = []; if (seerSpeech(4, 3, false, null).includes('看不透')) { F.push('還沒發言就看不透'); break; } }
+  setup(); r = analyzeFreeText('阿珍沒講清楚為什麼想投老王').sentiments; if (r[3] !== 'neu') F.push('為什麼想投 ' + r[3]);
+  setup(); { const t = '@阿明 你第一天還投小美，很可疑', n = S.log.length; replyToMentions(t, analyzeFreeText(t).sentiments); // 阿明第 1 天投的是小美
+    const l = S.log.slice(n).find(e => e.speaker === 1).bubble; if (!l.includes('投了 ' + nm(2))) F.push('沒回答投票 ' + l); }
+  for (let i = 0; i < 30; i++) { setup(); S.log = []; const t = '@阿明 你很可疑，因為你一直帶風向'; replyToMentions(t, { 1: 'neg' }); if (S.log.some(e => /具體的理由/.test(e.bubble || ''))) { F.push('明明給了理由'); break; } }
+  assert(!F.length, F.join('；'));
+}
 console.log('ok');`;
 vm.runInNewContext(src + run, { assert, console, document: { getElementById: () => null } });

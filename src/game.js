@@ -351,7 +351,7 @@ function seerSpeech(by, t, isWolf, next) {
     S.seerPlan[by] = [plan.id, ...(then ? [then.id] : [])];
     parts.push(then
       ? `接下來我會照順序驗 ${nm(plan.id)}、${nm(then.id)}，要是我倒了，大家先盯這兩個人。`
-      : rnd([`今晚我會驗 ${nm(plan.id)}，要是我倒了，大家先盯他。`, `我的驗人順序：今晚驗 ${nm(plan.id)}，他的發言我看不透。`,
+      : rnd([`今晚我會驗 ${nm(plan.id)}，要是我倒了，大家先盯他。`, `我的驗人順序：今晚驗 ${nm(plan.id)}${S.log.some(e => e.speaker === plan.id) ? '，他的發言我看不透' : ''}。`,
         `接下來請 ${nm(plan.id)} 好好發言，說不清楚的話我今晚就驗你。`]));
   } else if (rival != null && Math.random() < 0.4) parts.push('不管大家信不信我，我都會繼續驗人、把結果報出來。');
   return parts.join('');
@@ -380,17 +380,19 @@ function reasonFor(id, speaker = -1, own = true) { // own=false：在講「為�
   // 只講過一次就不能說他「一直」怎樣；第一天還沒輪到他，不能怪他安靜
   const lines = S.log.filter(e => e.speaker === id), said = lines.length;
   const when = said && lines[said - 1].day < S.day ? '昨天' : '剛才'; // 今天還沒輪到他，講的是昨天的發言
-  return fresh(said > 1 ? ['他的發言一直在跟風，沒有自己的判斷', '他講話一直在打太極，不敢表態', '他講了半天都沒說清楚理由', '他說了這麼多，還是聽不出真正懷疑誰']
-    : said ? [`他${when}的發言沒有自己的判斷`, `他${when}講得很保留，像是不想表態`, `他${when}沒把理由說清楚`]
+  const pro = proClaim(id), open = pro || S.stances.some(x => x.by === id); // 報過身分或點過人的，就不能說他不敢表態
+  return fresh(said > 1 ? [...(pro ? [] : ['他的發言一直在跟風，沒有自己的判斷']), '他講了半天都沒說清楚理由',
+    ...(open ? ['他講的理由說服不了我'] : ['他講話一直在打太極，不敢表態', '他說了這麼多，還是聽不出真正懷疑誰'])]
+    : said ? [...(pro ? [] : [`他${when}的發言沒有自己的判斷`]), `他${when}沒把理由說清楚`, open ? `他${when}講的理由說服不了我` : `他${when}講得很保留，像是不想表態`]
     : S.day > 1 ? ['他太安靜了，像在躲', '他到現在都還沒表態']
     : ['他給我的感覺不太對，不過目前只是直覺', '他讓我有點不放心，只是現在線索還少']);
 }
 
 // 幫「相信某人」找一個說得出口的理由（只用公開資訊）
-function trustReason(id) {
+function trustReason(id, doubt = -1) { // doubt：說話的人正在懷疑他，他報的查驗不能拿來當理由
   const r = [];
   S.claims.forEach(c => {
-    if (c.t !== id || c.by === id) return;
+    if (c.t !== id || c.by === id || c.by === doubt) return;
     if (c.role === 'seer' && !c.isWolf) r.push(`${nm(c.by)} 驗他是好人`);
     if (c.kind === 'silver') r.push('女巫說救過他');
   });
@@ -423,7 +425,7 @@ function trustLine(p, suspectId) {
     ? (mates.length && Math.random() < 0.3 ? rnd(mates) : goods.length ? rnd(goods) : null)
     : pool.reduce((m, x) => (!m || getAiSus(p.id, x.id) < getAiSus(p.id, m.id) ? x : m), null);
   if (!b || (p.role !== 'wolf' && getAiSus(p.id, b.id) > 2.5)) return '';
-  const why = trustReason(b.id);
+  const why = trustReason(b.id, suspectId);
   if (!why) return '';
   addStance(p.id, b.id, -1);
   return `我覺得 ${nm(b.id)} 比較像好人，${why}。`;
@@ -666,17 +668,10 @@ function wolfPick(candidates) {
   return best;
 }
 
-// 保不住的隊友：多數好人 AI 最懷疑的就是他（今天怎樣都會被票出去）。狼人這時會倒鉤踩他、投他，換取好人信任
+// 保不住的隊友：從公開資訊看，大家最該懷疑的就是他，而且已經過半像狼。狼人這時會倒鉤踩他、投他，換取好人信任
 function doomedMate(exclude, cands = alive()) {
-  const al = alive();
-  const voters = al.filter(a => good(a) && !isHuman(a.id));
-  if (!voters.length || al.length < 2) return null;
-  const top = v => {
-    const pool = al.filter(x => x.id !== v.id);
-    return pool.reduce((b, x) => (getAiSus(v.id, x.id) > getAiSus(v.id, b.id) ? x : b), pool[0]).id;
-  };
-  const tops = voters.map(top);
-  return cands.find(w => w.role === 'wolf' && w.id !== exclude && w.alive && tops.filter(t => t === w.id).length * 2 > voters.length) || null;
+  const prob = wolfProb(-1), top = alive().reduce((b, x) => (prob[x.id] > prob[b.id] ? x : b));
+  return top.role === 'wolf' && top.id !== exclude && prob[top.id] > 0.5 && cands.includes(top) ? top : null;
 }
 
 function pickWolfTarget(excludePlayer) {
@@ -1222,9 +1217,10 @@ function runAiSpeeches() {
     if (doomed && Math.random() < 0.3) {
       S.hook[p.id] = { day: S.day, t: doomed.id };
       S.said[p.id] = doomed.id;
+      const crowd = new Set(S.stances.filter(x => x.t === doomed.id && x.dir > 0 && x.day === S.day).map(x => x.by)).size > 1; // 真的有好幾個人點過他，才說「大家」
       speakLine(p.id, rnd([
-        `${nm(doomed.id)} 我也覺得是狼，${reasonFor(doomed.id, p.id)}，今天我跟著大家投他。`,
-        `說真的，大家講的我都同意，${nm(doomed.id)} 怎麼看都不像好人，這輪我投他。`,
+        ...(crowd ? [`${nm(doomed.id)} 我也覺得是狼，${reasonFor(doomed.id, p.id)}，今天我跟著大家投他。`,
+          `說真的，大家講的我都同意，${nm(doomed.id)} 怎麼看都不像好人，這輪我投他。`] : []),
         `${nm(doomed.id)} 今天該走了。${reasonFor(doomed.id, p.id)}，我不想再浪費一天。`,
       ]));
       return;
@@ -1473,12 +1469,12 @@ const atBar = () => `<div id="at-list" class="pills" role="group" aria-label="�
   phrases().map(t => `<button class="pill" type="button" data-say="${t}">${t.replace('@', '＿＿')}</button>`).join('')}</div><div id="chat-hint" aria-live="polite"></div>`;
 
 // 追問理由：「你為什麼投他」「今天怎麼突然懷疑他」
-const WHY_ASK = /(?:為什麼|為何|怎麼)(?:突然|忽然|會|又|就|都|要|還|這麼|那麼)*(?:懷疑|相?信|投|保|挺|踩)/;
+const WHY_ASK = /(?:為什麼|為何|怎麼)(?:突然|忽然|會|又|就|都|要|想|還|這麼|那麼)*(?:懷疑|相?信|投|保|挺|踩)/;
 // 被 @ 的電腦玩家（最多 3 位）逐一回應；leaving = 這是遺言
 function replyToMentions(text, sentiments, leaving = false, named = []) {
   const at = atIds(text), ids = (at.length ? at : named).filter(id => !isHuman(id)).slice(0, 3);
   const why = /為什麼|為何|憑什麼|理由|怎麼(?:會)?這麼/.test(text) || WHY_ASK.test(text), ask = /[你妳]們?(?:覺得|怎麼看|認為|怎麼想|呢|想投|懷疑誰|說說)|怎麼看|投誰[？?]|懷疑誰/.test(text);
-  const NEG = () => fresh(['我是好人，要投我請先拿出具體的理由。', '可以啊，那請說清楚我哪一句話有問題。', '我沒什麼好躲的，大家可以回頭看我講過的話和投票。']); // 一次點名好幾個人時，回答不要一模一樣
+  const NEG = () => fresh([...(/因為|昨天|第.{1,3}天/.test(text) ? [] : ['我是好人，要投我請先拿出具體的理由。']), '可以啊，那請說清楚我哪一句話有問題。', '我沒什麼好躲的，大家可以回頭看我講過的話和投票。']); // 一次點名好幾個人時，回答不要一模一樣
   ids.forEach(id => {
     const dir = sentiments[id];
     let line;
@@ -1487,11 +1483,14 @@ function replyToMentions(text, sentiments, leaving = false, named = []) {
         : dir === 'pos' ? `謝謝 ${nm(ME)} 最後還願意相信我，我會繼續把狼找出來。`
         : `${nm(ME)} 的話我記住了，接下來我會特別留意。`;
     } else if (why && S.why[id]?.day === S.day) line = `${nm(ME)} 要聽理由，我就說清楚：我懷疑 ${nm(S.why[id].t)}，是因為${S.why[id].why}。`;
-    else if (dir === 'neg') line = `${nm(ME)} 點名懷疑我？${NEG()}`;
+    else if (dir === 'neg') {
+      const v = [...S.voteLog].reverse().find(v => v.voters[id] != null && new RegExp(`投[^，。]{0,3}${v.voters[id] === ME ? '我' : P(v.voters[id]).name}`).test(text)); // 他講得出我投過誰，就正面回答
+      line = v ? `我第 ${v.day} 天是投了 ${nm(v.voters[id])}，那是我當時的判斷，不能因為這樣就說我是狼。` : `${nm(ME)} 點名懷疑我？${NEG()}`;
+    }
     else if (dir === 'pos' && !ask) line = `謝謝 ${nm(ME)} 願意相信我，我也會站在好人這邊！`;
     else {
       const pool = alive().filter(p => p.id !== id);
-      const t = P(id).role === 'wolf' ? wolfPick(pool) : topSuspectFor(id, pool);
+      const t = pool.find(p => p.id === S.said[id]) || (P(id).role === 'wolf' ? wolfPick(pool) : topSuspectFor(id, pool)); // 今天說過要投誰就不改口
       line = t && t.id === ME ? `老實說，我目前最在意的就是 ${nm(ME)}，${reasonFor(t.id, id)}。`
         : t ? `${dir === 'pos' ? `謝謝 ${nm(ME)} 相信我。` : `${nm(ME)} 問我的話，`}我目前最在意的是 ${nm(t.id)}，${reasonFor(t.id, id)}。` : `${nm(ME)} 問我的話，我還沒有頭緒。`;
     }
