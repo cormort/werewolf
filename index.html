@@ -1685,59 +1685,103 @@ function replyToMentions(text, sentiments, leaving = false) {
 // ── 發言信任度：看真人打字的內容有沒有理由、有沒有根據，累積成電腦玩家對他的信任 ──
 // 只用在真人：電腦的台詞狼人和好人共用同一套，計分也分不出差別
 // 每條規則一次發言最多算一次；單次 ±1.5、累計 ±4 封頂，塞滿關鍵字也沒用
+function hasReason(text) {
+  return /因為|所以|既然|由此|代表他/.test(text)
+    || /(?<!沒|無|不)(?<!沒有|不出|知道|什麼)(理由|原因|根據)/.test(text);
+}
+function isWolfSlip(text) {
+  if (/我(的|們的)?狼隊友|(今晚|昨晚)我們(要)?(殺|刀|襲擊)|我們(今晚|昨晚)(要)?(殺|刀|襲擊)/.test(text)) {
+    return !/(如果|假如|假設|就算)/.test(text);
+  }
+  const re = /我(們)?(就)?是狼/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const before = text.slice(Math.max(0, m.index - 8), m.index).split(/[，。！？；,.!?\n]/).pop();
+    const after = text.slice(m.index + m[0].length, m.index + m[0].length + 4);
+    if (/說|覺得|認為|懷疑|以為|如果|假如|假設|就算|難道|誣賴|指控|咬定|憑什麼|當|指|咬|不是|不像/.test(before)) continue;
+    if (/嗎|的話/.test(after)) continue;
+    return true;
+  }
+  return false;
+}
 const SPEECH_RULES = [
-  { v: 0.5, why: '有說理由', re: /因為|所以|理由|原因|根據|既然|由此|代表他/ },
-  { v: 0.4, why: '有引用場上紀錄', re: /票型|投票紀錄|第\s*[\d一二三四五六]\s*(天|晚)|昨天|昨晚|平安夜|遺言|查驗|驗出|對不起來|前後矛盾/, named: true },
+  { v: 0.5, why: '有說理由', test: hasReason },
+  { v: 0.4, why: '有引用場上紀錄', re: /票型|投票紀錄|第\s*[\d一二三四五六七八九]\s*(天|晚)|昨天|昨晚|平安夜|遺言|查驗|驗出|對不起來|前後矛盾/, named: true },
   { v: 0.4, why: '立場清楚', re: /我(今天|這輪|這票)?(比較|最|還是|要|會)?(信|相信|懷疑|投|挺|支持|想投|要投|會投|建議投|覺得|認為)|今天投/, named: true },
   { v: 0.3, why: '願意合作', re: /請預言家|請女巫|請守衛|大家(怎麼看|覺得呢|一起|集中)|集中票|(別|不要)分票|聽聽/ },
   { v: -0.5, why: '沒有內容', re: /^(過|跳過|不知道|隨便|沒(什麼)?(意見|想法|資訊|好說的?)|無)[。.!！～~]*$/ },
   { v: -0.8, why: '人身攻擊', re: /閉嘴|白痴|白癡|智障|笨蛋|蠢|垃圾|去死|滾/ },
-  { v: -1.5, why: '說溜嘴', re: /(?<!說|覺得|認為|懷疑|以為|如果|假如|假設|當|指|咬)我(們)?(就)?是狼(?!.{0,2}(嗎|的話))|我們狼|我(的|們的)?狼?隊友|(今晚|昨晚)我們(要)?(殺|刀|襲擊)|我們(今晚|昨晚)(要)?(殺|刀|襲擊)/ },
+  { v: -1.5, why: '說溜嘴', test: isWolfSlip },
 ];
 const CN_NUM = '零一二三四五六七八九';
 
-// 「阿明第 1 天投了小美」這種話拿真的投票紀錄對：全對 true、有錯 false、沒提到 null
+// 「阿明第 1 天投了小美」這種話拿真的投票紀錄對：回傳 { ok, facts }（ok: 全對 true、有錯 false、沒提到 null）
 function checkVoteFacts(text) {
   const names = S.ps.map(p => p.name), who = '(我|' + names.join('|') + ')';
-  const re = new RegExp(who.replace('我', '我|他|她') + '[^，。！？；,.!?\\n]{0,10}?投(了|過|給|的是)?\\s*[@＠]?' + who, 'g');
+  const re = new RegExp(who.replace('我', '我|他|她') + '([^，。！？；,.!?\\n]{0,10}?)投(了|過|給|的是)?\\s*[@＠]?' + who, 'g');
   const id = n => (n === '我' ? ME : S.ps.findIndex(p => p.name === n));
-  let ok = null, m;
-  while ((m = re.exec(text))) {
-    const day = m[0].match(/第\s*([\d一二三四五六七八九])\s*天/), yest = m[0].includes('昨天');
-    if (!day && !yest && !['了', '過', '的是'].includes(m[2])) continue; // 「我投阿明」是打算，不是紀錄
-    if (/沒|不/.test(m[0])) continue;
-    const d = day ? (+day[1] || CN_NUM.indexOf(day[1])) : yest ? S.day - 1 : null;
-    // 「他」＝前面最後提到的那個人
-    const before = text.slice(0, m.index);
-    const last = /他|她/.test(m[1]) ? names.filter(n => before.includes(n)).sort((x, y) => before.lastIndexOf(y) - before.lastIndexOf(x))[0] : m[1];
-    if (!last) continue;
-    const a = id(last), b = id(m[3]);
-    const hit = S.voteLog.some(v => (d == null || v.day === d) && v.voters[a] === b);
-    ok = ok === false ? false : hit;
+  const segRe = /[^，。！？；,.!?\n說問提到]+/g;
+  let ok = null, segM;
+  const facts = [];
+  while ((segM = segRe.exec(text))) {
+    const seg = segM[0], segStart = segM.index;
+    const prefix = text.slice(Math.max(0, segStart - 6), segStart);
+    if (/如果|假如|假設|要是|以為/.test(prefix)) continue;
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(seg))) {
+      const between = m[2];
+      const day = m[0].match(/第\s*([\d一二三四五六七八九])\s*天/), yest = m[0].includes('昨天');
+      if (!day && !yest && !['了', '過', '的是'].includes(m[3])) continue; // 「我投阿明」是打算，不是紀錄
+      if (/沒|不|想|要|會|打算|準備|如果|假如|假設|要是|以為/.test(between) || /如果|假如|假設|要是|以為/.test(seg.slice(0, m.index))) continue;
+      const d = day ? (+day[1] || CN_NUM.indexOf(day[1])) : yest ? S.day - 1 : null;
+      // 「他」＝前面最後提到的那個人
+      const before = text.slice(0, segStart + m.index);
+      const last = /他|她/.test(m[1]) ? names.filter(n => before.includes(n)).sort((x, y) => before.lastIndexOf(y) - before.lastIndexOf(x))[0] : m[1];
+      if (!last) continue;
+      const a = id(last), b = id(m[4]);
+      const hit = S.voteLog.some(v => (d == null || v.day === d) && v.voters[a] === b);
+      ok = ok === false ? false : hit;
+      if (hit) facts.push(`${d == null ? 'any' : d}:${a}->${b}`);
+    }
   }
-  return ok;
+  return { ok, facts };
 }
 
 function scoreSpeech(text, sentiments) {
   const key = text.replace(/[\s，。！？；、,.!?~～]/g, '');
-  const said = (S.spoken[ME] ||= []), views = (S.views[ME] ||= {});
+  const mem = (S.spoken[ME] ||= { keys: [], facts: [], dayGain: {} });
+  const views = (S.views[ME] ||= {});
   const named = alive().some(p => p.id !== ME && text.includes(p.name));
-  const hits = SPEECH_RULES.filter(r => (!r.named || named) && r.re.test(text) && !(r.v > 0 && said.includes(key)))
+  const isDup = mem.keys.includes(key);
+  const hits = SPEECH_RULES.filter(r => (!r.named || named) && (r.test ? r.test(text) : r.re.test(text)) && !(r.v > 0 && isDup))
     .map(({ v, why }) => ({ v, why }));
-  const fact = checkVoteFacts(text);
+  const { ok: fact, facts } = checkVoteFacts(text);
+  const newFacts = facts.filter(f => !mem.facts.includes(f));
   if (fact === false) hits.push({ v: -1, why: '投票紀錄說錯了' });
-  else if (fact && !said.includes(key)) hits.push({ v: 0.8, why: '投票紀錄說對了' });
+  else if (fact && !isDup && newFacts.length) {
+    hits.push({ v: 0.8, why: '投票紀錄說對了' });
+    mem.facts.push(...newFacts);
+  }
   const reasoned = hits.some(h => h.why === '有說理由');
   Object.entries(sentiments).forEach(([t, dir]) => {
     if (dir === 'neu') return;
     if (views[t] && views[t] !== dir && !reasoned) hits.push({ v: -0.6, why: `對 ${nm(+t)} 改口卻沒說原因` });
     views[t] = dir;
   });
-  said.push(key);
+  mem.keys.push(key);
   if (!hits.length) return;
   const clamp = (x, m) => Math.max(-m, Math.min(m, x));
+  const raw = hits.reduce((s, h) => s + h.v, 0);
+  let delta = clamp(raw, 1.5);
+  const dayKey = S.day, gained = mem.dayGain[dayKey] || 0;
+  if (delta > 0) {
+    const allowed = Math.max(0, 1.5 - gained);
+    delta = Math.min(delta, allowed);
+    mem.dayGain[dayKey] = gained + delta;
+  }
   const before = S.trust[ME] || 0;
-  const now = clamp(before + clamp(hits.reduce((s, h) => s + h.v, 0), 1.5), 4);
+  const now = clamp(before + delta, 4);
   S.trust[ME] = now;
   adjustSus(ME, before - now); // 信任度上升 = 懷疑度下降
   const f = x => (x > 0 ? '+' : '') + x.toFixed(1);
@@ -1747,7 +1791,8 @@ function scoreSpeech(text, sentiments) {
 const sway = () => 1 + (S.trust[ME] || 0) / 8;
 
 const atBare = c => /^[\s和跟與、]*$/.test(atPool().reduce((s, p) => s.split(p.name).join(''), c).replace(/[@＠]/g, ''));
-function analyzeFreeText(text) {
+function analyzeFreeText(text, applyNow = true) {
+  const negOverrideRe = /不是好人|不像好人|非好人|假裝好人|假好人|不是清白|不像清白|假裝清白|不要保|別保|別信|不要信|不相信|不信任|假預言家|假女巫|假守衛|假獵人|假騎士/;
   const posRe = /不是狼|不像狼|非狼|不是壞人|不覺得.{0,6}是狼|不認為.{0,6}是狼|不太像狼|別投|不要投|別踩|不懷疑|好人|金水|銀水|保|信任|(?<!不)相信|真的|無辜|可信|清白/;
   const negRe = /狼|懷疑|可疑|踩|投|假|悍跳|出他|出掉|怪|殺|騙/;
   // 「別投我」是求情不是指控；「@阿珍 你很可疑 @阿杰 我相信你」沒打標點也要拆成兩句（「@阿珍 和 @阿杰 很可疑」不拆）
@@ -1766,21 +1811,26 @@ function analyzeFreeText(text) {
   });
 
   mentioned.forEach(p => {
-    const seg = (said[p.id] || [text]).join(' ');
-    if (posRe.test(seg)) {
-      sentiments[p.id] = 'pos';
-      adjustSus(p.id, -1.5 * sway());
-    } else if (negRe.test(seg)) {
-      sentiments[p.id] = 'neg';
-      adjustSus(p.id, 1.8 * sway());
-    } else {
-      sentiments[p.id] = 'neu';
-    }
+    const cls = said[p.id] || [text];
+    let dir = 'neu';
+    cls.forEach(c => {
+      if (negOverrideRe.test(c)) dir = 'neg';
+      else if (posRe.test(c)) dir = 'pos';
+      else if (negRe.test(c)) dir = 'neg';
+    });
+    sentiments[p.id] = dir;
   });
+  const apply = () => {
+    mentioned.forEach(p => {
+      if (sentiments[p.id] === 'pos') adjustSus(p.id, -1.5 * sway());
+      else if (sentiments[p.id] === 'neg') adjustSus(p.id, 1.8 * sway());
+    });
+  };
+  if (applyNow) apply();
   const neg = mentioned.filter(p => sentiments[p.id] === 'neg'), neu = mentioned.filter(p => sentiments[p.id] !== 'pos');
-  if (neg.length === 1 && /投|出他|是狼/.test(text)) S.said[ME] = neg[0].id; // 只算明講要投誰的
+  if (neg.length === 1 && /投|出他|是狼/.test((said[neg[0].id] || [text]).join(' '))) S.said[ME] = neg[0].id; // 只算明講要投誰的
   if (/預言家.{0,8}(驗|查)/.test(text) && neu.length === 1) S.askCheck[ME] = { t: neu[0].id, day: S.day };
-  return { mentioned, sentiments };
+  return { mentioned, sentiments, apply };
 }
 
 function playerSpeakCustom(rawText) {
@@ -1788,8 +1838,9 @@ function playerSpeakCustom(rawText) {
   if (!text) return;
   speakLine(ME, atTokens(text), '', false);
 
-  const { mentioned, sentiments } = analyzeFreeText(text);
+  const { mentioned, sentiments, apply } = analyzeFreeText(text, false);
   scoreSpeech(text, sentiments);
+  apply();
   if (replyToMentions(text, sentiments) || atIds(text).length) return finishPlayerSpeech();
 
   // 挑一位相關的存活 AI 即時回應你的發言
@@ -2525,8 +2576,9 @@ const ACT = {
     const text = String(d.text || '').trim().slice(0, 120);
     if (!text) return;
     speakLine(ME, `【PK 辯論】${atTokens(text)}`, '', false);
-    const { sentiments } = analyzeFreeText(text);
+    const { sentiments, apply } = analyzeFreeText(text, false);
     scoreSpeech(text, sentiments);
+    apply();
     replyToMentions(text, sentiments);
     adjustSus(ME, -0.9);
     if (!S.done.includes(ME)) S.done.push(ME);
