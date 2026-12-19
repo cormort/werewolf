@@ -3981,6 +3981,8 @@ async function netJoin(code) {
   try { Peer = await loadPeer(); } catch (e) { return netReset('載入連線元件失敗，請檢查網路'); }
   const peer = new Peer();
   NET.peer = peer;
+  // 直連打不通時 PeerJS 不會報錯，會一直停在「連線中」
+  setTimeout(() => { if (NET.peer === peer && NET.busy) netReset('連不上房主的裝置。請重新整理再試，或換個網路（例如手機熱點）'); }, 20000);
   peer.on('open', () => {
     const conn = peer.connect(ROOM_PREFIX + code, { reliable: true });
     NET.conn = conn;
@@ -4058,7 +4060,13 @@ const NET_ACT = {
       fallbackCopy(url, done);
     }
   },
-  netClose() { netReset(''); },
+  netClose() {
+    const peer = NET.peer;
+    NET.conns.forEach((_, conn) => { if (conn.open) conn.send({ k: 'bye' }); });
+    NET.peer = null; // 晚半秒再斷線，讓「房主關閉了房間」送得到
+    netReset('');
+    setTimeout(() => peer && peer.destroy(), 500);
+  },
   netLeave() { netReset(''); },
 };
 
