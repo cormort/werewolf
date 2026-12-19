@@ -39,8 +39,8 @@ for (const t of ['阿明不會是好人', '我不保阿明']) assert(dir(t) === 
 for (const t of ['阿明怪怪的', '阿明不太對勁', '阿明很安靜，他一定有鬼', '難道阿明不可疑嗎', '最可疑的是阿明', '我信小美，阿明很怪', '阿明你別再裝了', '還有人要保阿明喔？', '如果不把阿明投出去，好人會輸']) assert(dir(t) === 'neg', t);
 for (const t of ['阿明不可疑', '別把阿明投出去', '不要冤枉阿明', '阿明講得很有道理', '阿明怎麼可能是狼？', '我信阿明，小美很怪']) assert(dir(t) === 'pos', t);
 for (const t of ['阿明是狼嗎', '阿明一直踩我', '阿明昨天投了小美', '阿明懷疑小美', '如果阿明是狼就麻煩了', '我覺得小美比阿明可疑', '不知道阿明在想什麼']) assert(dir(t) === 'neu', t);
-// 狼人挑投票目標不能偏向真人：大家的懷疑度都一樣時，真人和電腦的分數要相同
-setup(); { const v = alive().filter(a => good(a) && !isHuman(a.id)); const real = getAiSus; getAiSus = () => 3; assert(crowdSus(P(0), v) === 3 && crowdSus(v[0], v) === 3, '公平'); getAiSus = real; }
+// 狼人挑投票目標只看公開資訊：沒有公開線索時，真人和電腦分數一樣；改好人心裡的想法也不影響
+setup(); S.voteLog = []; S.talkRev++; { const c = S.ps.map(p => crowdSus(p.id)); assert(c.every(x => Math.abs(x - c[0]) < 1e-9), '公平'); S.suspicion.forEach(r => { r[0] = 9; }); S.talkRev++; assert.strictEqual(crowdSus(0), c[0], '不讀心'); }
 // 轉述句不要把說話者一起算成可疑
 setup(); r = analyzeFreeText('阿明說小美是狼').sentiments;
 assert(r[1] !== 'neg' && r[2] === 'neg', '轉述只算對象');

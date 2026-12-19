@@ -530,7 +530,7 @@ function combos(a, k, from = 0, cur = [], out = []) {
   return out;
 }
 function wolfProb(aiId) {
-  const ai = P(aiId), n = S.ps.length;
+  const ai = P(aiId) || { role: 'vil' }, n = S.ps.length; // aiId = -1：只看公開資訊的旁觀者
   if (ai.role === 'wolf') return S.ps.map(p => +(p.role === 'wolf'));
   const key = JSON.stringify([S.gameId, aiId, S.claims.length, S.voteLog.length, S.talkRev, S.ps.map(p => p.alive), S.suspicion[aiId], S.checks, S.savedTarget, ai.role === 'guard' ? S.guardHistory : null]);
   if (WP.has(key)) return WP.get(key);
@@ -544,7 +544,7 @@ function wolfProb(aiId) {
   let total = 0;
   combos(S.ps.map(p => p.id).filter(id => id !== aiId), k).forEach(W => {
     const w = new Set(W), bad = id => w.has(id);
-    let L = Math.exp(0.35 * W.reduce((s, t) => s + S.suspicion[aiId][t], 0)); // 初始印象與跳身分的影響
+    let L = Math.exp(0.35 * W.reduce((s, t) => s + (S.suspicion[aiId] ? S.suspicion[aiId][t] : 0), 0)); // 初始印象與跳身分的影響
     // 自己知道的事（女巫與守衛改採極低係數而非硬歸零，避免狼人自刀後與騎士決鬥矛盾導致整局推理失效）
     if (ai.role === 'seer') for (const t in S.checks) if (bad(+t) !== S.checks[t]) return;
     if (ai.role === 'witch') Object.values(S.savedTarget).forEach(t => { if (bad(t)) L *= 0.04; });
@@ -939,11 +939,8 @@ function threat(id) {
   return t;
 }
 
-// 電腦好人對某人的平均懷疑度。要取平均：真人不在 voters 裡，用加總的話電腦會因為「不懷疑自己」少算一份，狼人就老是挑真人
-function crowdSus(g, voters) {
-  const vs = voters.filter(a => a.id !== g.id);
-  return vs.length ? vs.reduce((s, a) => s + getAiSus(a.id, g.id), 0) / vs.length : 0;
-}
+// 狼人推測大家多懷疑某人：只用公開資訊，不讀好人心裡的想法，真人和電腦用同一把尺
+const crowdSus = id => 10 * wolfProb(-1)[id];
 
 // 狼人白天的目標：跟著好人最懷疑的那位好人衝票（票型像在跟風）；差不多時挑威脅大的
 function wolfPick(candidates) {
@@ -951,7 +948,7 @@ function wolfPick(candidates) {
   if (!goodCands.length) return candidates[0] || null;
   const voters = alive().filter(a => good(a) && !isHuman(a.id));
   // 每位候選人只算一次分數（threat 含隨機值，重複計算會讓比較不穩定也較慢）
-  const pull = g => crowdSus(g, voters) * voters.length + threat(g.id) / 2;
+  const pull = g => crowdSus(g.id) * voters.length + threat(g.id) / 2;
   let best = goodCands[0], bestS = pull(best);
   for (let i = 1; i < goodCands.length; i++) {
     const sc = pull(goodCands[i]);
@@ -1328,8 +1325,7 @@ function runAiSpeeches() {
     const told = new Set(S.claims.filter(c => c.by === fake.id).map(c => c.t));
     const pool = alive().filter(p => p.id !== fake.id && !told.has(p.id) && !S.claims.some(c => c.by === p.id));
     const goods = pool.filter(good), mates = pool.filter(p => p.role === 'wolf');
-    const voters = alive().filter(a => good(a) && !isHuman(a.id));
-    const sus = g => crowdSus(g, voters);
+    const sus = g => crowdSus(g.id);
     const rival = S.claims.find(c => c.role === 'seer' && c.by !== fake.id && P(c.by).alive && !told.has(c.by));
     let t = null, isWolf = false;
     const planned = nextPlanned(fake.id, pool);
