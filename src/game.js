@@ -197,15 +197,18 @@ function combos(a, k, from = 0, cur = [], out = []) {
   return out;
 }
 function wolfProb(aiId) {
+  const settled = S.phase !== 'speak'; // 今天大家都講過話了
   const ai = P(aiId) || { role: 'vil' }, n = S.ps.length; // aiId = -1：只看公開資訊的旁觀者
   if (ai.role === 'wolf') return S.ps.map(p => +(p.role === 'wolf'));
-  const key = JSON.stringify([S.gameId, aiId, S.claims.length, S.voteLog.length, S.talkRev, S.ps.map(p => p.alive), S.suspicion[aiId], S.checks, S.savedTarget, ai.role === 'guard' ? S.guardHistory : null]);
+  const key = JSON.stringify([S.gameId, aiId, settled, S.claims.length, S.voteLog.length, S.talkRev, S.ps.map(p => p.alive), S.suspicion[aiId], S.checks, S.savedTarget, ai.role === 'guard' ? S.guardHistory : null]);
   if (WP.has(key)) return WP.get(key);
   const k = S.ps.filter(p => p.role === 'wolf').length; // 狼數是板子公開的
   const nightDead = S.ps.filter(p => ['wolf', 'poison', 'both'].includes(p.deathCause));
   const sameNight = p => nightDead.filter(q => q.deathDay === p.deathDay).length;
   const seerClaims = S.claims.filter(c => c.role === 'seer');
   const claimants = [...new Set(seerClaims.map(c => c.by))];
+  // 只有一個人跳預言家、大家也都有機會反駁過了
+  const solo = claimants.length === 1 && seerClaims.some(c => settled || c.day < S.day) ? claimants[0] : null;
   const prob = Array(n).fill(0);
   const talk = stanceEvidence(aiId), slips = Object.keys(S.marks).map(id => [+id, Math.exp(STANCE.slip * slipSum(id))]);
   let total = 0;
@@ -259,6 +262,8 @@ function wolfProb(aiId) {
     } else if (realSeers.length > 1) {
       L *= 0.03 ** (realSeers.length - 1);
     }
+    // 他要是假的，真預言家卻沒出來反駁，多半是已經死了：死的好人越少，越不可能是假的
+    if (solo != null && solo !== aiId && bad(solo)) L *= SEER.solo + S.ps.filter(p => !p.alive && !bad(p.id)).length / (n - k);
     seerClaims.forEach(c => {
       if (!bad(c.by)) { if (bad(c.t) !== c.isWolf) L *= 0.03; }
       else if (bad(c.t)) L *= 0.3;
@@ -353,9 +358,12 @@ function reasonFor(id, speaker = -1) {
   });
   if (r.length) return rnd(r);
   // 沒有具體線索時只講說得通的：他講過話才能挑他的發言，沒講過才說他安靜
-  return rnd(S.log.some(e => e.speaker === id)
-    ? ['他的發言一直在跟風，沒有自己的判斷', '他講話一直在打太極，不敢表態', '他講了半天都沒說清楚理由']
-    : ['他太安靜了，像在躲', '他到現在都還沒表態']);
+  // 只講過一次就不能說他「一直」怎樣；第一天還沒輪到他，不能怪他安靜
+  const said = S.log.filter(e => e.speaker === id).length;
+  return rnd(said > 1 ? ['他的發言一直在跟風，沒有自己的判斷', '他講話一直在打太極，不敢表態', '他講了半天都沒說清楚理由']
+    : said ? ['他剛才的發言沒有自己的判斷', '他剛才講得很保留，像是不想表態', '他剛才沒把理由說清楚']
+    : S.day > 1 ? ['他太安靜了，像在躲', '他到現在都還沒表態']
+    : ['他給我的感覺不太對，不過目前只是直覺', '他讓我有點不放心，只是現在線索還少']);
 }
 
 // 幫「相信某人」找一個說得出口的理由（只用公開資訊）
@@ -402,6 +410,9 @@ function trustLine(p, suspectId) {
 }
 
 // 發言影響判斷：加權與似然比都用全電腦對局實測調過
+// solo：沒人反駁的預言家是假的可能性（越小越信）；hit／clear：真預言家報狼／報好人時，狼隊出來反駁的機率
+// 實測 solo 0.7 好人跟投約七到八成、9 人局好人勝率約 61%；調到 0.1 跟投近 100%、勝率超過七成，狼人太難玩
+const SEER = { solo: 0.7, hit: 0.85, clear: 0.3 };
 const SPEECH = { lead: 1.5, keep: 2, flip: 1.5, ask: 1, trust: 1 };
 const PRO_ROLES = ['seer', 'witch', 'hunter', 'guard', 'knight'];
 const proClaim = id => S.claims.some(c => c.by === id && PRO_ROLES.includes(c.role));
@@ -976,8 +987,7 @@ function runAiSpeeches() {
       // AI 狼人視情況悍跳對跳（若場上還沒有狼悍跳過）
       const wolfAlreadyClaimed = S.claims.some(c => c.role === 'seer' && P(c.by).role === 'wolf');
       const fakeWolves = alive().filter(p => p.role === 'wolf' && !isHuman(p.id) && !spoken.has(p.id));
-      // 悍跳：被查殺時 60%、預言家發金水時 30%（悍跳有風險，跳越多好人勝率越高：30%/10% 時約 49%，現在約 57%）
-      if (!wolfAlreadyClaimed && fakeWolves.length && Math.random() < (isWolf ? 0.6 : 0.3)) {
+      if (!wolfAlreadyClaimed && fakeWolves.length && Math.random() < (isWolf ? SEER.hit : SEER.clear)) {
         // 被查殺的狼自己起跳最自然；假查驗多半發金水，亂報查殺容易被拆穿
         const fw = fakeWolves.find(p => isWolf && p.id === targetId) || rnd(fakeWolves);
         const fakeTargets = alive().filter(p => good(p) && p.id !== seer.id && !S.claims.some(c => c.t === p.id || c.by === p.id));
@@ -1304,11 +1314,11 @@ function runAiSpeeches() {
         ? `剩 ${left} 個人，這輪投錯好人就很難贏了。我把身分講清楚：我是平民。我認為狼是 ${nm(t.id)}，${why}，請大家想清楚再投。`
         : rnd(sure >= 7.5 ? [
         `我很確定 ${nm(t.id)} 是狼，${why}，這輪我投他。`,
-        `${why}——${nm(t.id)} 我幾乎可以確定了，大家集中票。`,
+        `我幾乎可以確定 ${nm(t.id)} 是狼了，${why}，大家集中票。`,
         `不用再猶豫了，今天投 ${nm(t.id)}，${why}。`,
       ] : sure >= 5 ? [
         `我最懷疑 ${nm(t.id)}，${why}，這輪我投他。`,
-        `${why}，所以我覺得 ${nm(t.id)} 很可疑。`,
+        `我覺得 ${nm(t.id)} 很可疑，${why}。`,
         `大家注意 ${nm(t.id)}——${why}。`,
       ] : [
         ...(asVil ? [`我這邊是平民視角，沒有夜裡的資訊，只能從發言判斷：${nm(t.id)}${why.replace(/^他/, '')}，我先投他。`,
@@ -1336,6 +1346,7 @@ function playerSpeakSeer(targetId) {
   const isWolf = !!S.checks[targetId];
   const tAlive = P(targetId).alive;
   S.announcedChecks[targetId] = true;
+  if (isWolf && tAlive) S.said[ME] = targetId;
   addClaim({ by: ME, role: 'seer', t: targetId, isWolf, day: S.day, kind: 'check' });
   const msg = tAlive
     ? (isWolf ? `我是預言家！昨晚查驗 ${nm(targetId)} 是狼人，請大家跟我投他出局！` : `我是預言家！昨晚查驗 ${nm(targetId)} 是好人，大家可以保他！`)
@@ -1345,7 +1356,7 @@ function playerSpeakSeer(targetId) {
   // 若你是真預言家，存活的 AI 狼人可能跳出來跟你對跳（被你查殺的狼最常跳）
   const wolfAlreadyClaimed = S.claims.some(c => c.role === 'seer' && P(c.by).role === 'wolf');
   const fakeWolves = alive().filter(p => p.role === 'wolf' && !isHuman(p.id));
-  if (!wolfAlreadyClaimed && fakeWolves.length && Math.random() < (isWolf ? 0.6 : 0.3)) {
+  if (!wolfAlreadyClaimed && fakeWolves.length && Math.random() < (isWolf ? SEER.hit : SEER.clear)) {
     const fw = fakeWolves.find(p => isWolf && p.id === targetId) || rnd(fakeWolves);
     const fakeTargets = alive().filter(p => good(p) && p.id !== ME && !S.claims.some(c => c.t === p.id || c.by === p.id));
     const fakeIsWolf = !fakeTargets.length || Math.random() < 0.5;
@@ -1386,6 +1397,7 @@ function playerSpeakGuard() {
 }
 
 function playerSpeakFakeSeer(targetId, fakeIsWolf) {
+  if (fakeIsWolf) S.said[ME] = targetId;
   addClaim({ by: ME, role: 'seer', t: targetId, isWolf: fakeIsWolf, day: S.day, kind: 'check' });
   const msg = fakeIsWolf
     ? `我是預言家！昨晚查驗 ${nm(targetId)} 是狼人，今天把他投出去！`
@@ -1427,14 +1439,15 @@ const atBar = () => `<div id="at-list" class="pills" role="group" aria-label="�
 // 被 @ 的電腦玩家（最多 3 位）逐一回應；leaving = 這是遺言
 function replyToMentions(text, sentiments, leaving = false) {
   const ids = atIds(text).filter(id => !isHuman(id)).slice(0, 3);
-  ids.forEach(id => {
+  const NEG = shuffle(['我是好人，要投我請先拿出具體的理由。', '可以啊，那請說清楚我哪一句話有問題。', '我沒什麼好躲的，大家可以回頭看我講過的話和投票。']); // 一次點名好幾個人時，回答不要一模一樣
+  ids.forEach((id, i) => {
     const dir = sentiments[id];
     let line;
     if (leaving) {
       line = dir === 'neg' ? `${nm(ME)} 臨走前還要懷疑我？我是好人，大家看我接下來的發言和投票就知道。`
         : dir === 'pos' ? `謝謝 ${nm(ME)} 最後還願意相信我，我會繼續把狼找出來。`
         : `${nm(ME)} 的話我記住了，接下來我會特別留意。`;
-    } else if (dir === 'neg') line = `${nm(ME)} 點名懷疑我？我是好人，要投我請先拿出具體的理由。`;
+    } else if (dir === 'neg') line = `${nm(ME)} 點名懷疑我？${NEG[i]}`;
     else if (dir === 'pos') line = `謝謝 ${nm(ME)} 願意相信我，我也會站在好人這邊！`;
     else {
       const pool = alive().filter(p => p.id !== id);
