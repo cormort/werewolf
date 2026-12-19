@@ -37,6 +37,8 @@ const LLM = {
   engine: null,
   webllmMod: null,
   gpu: { checked: false, ok: false, f16: false, reason: '' },
+  gpuProbe: null,
+  loading: null,
   progress: 0,
   progressText: '尚未載入模型（目前使用內建規則引擎）',
   queue: [],
@@ -48,23 +50,26 @@ const LLM = {
 
   async detectGPU() {
     if (this.gpu.checked) return this.gpu;
-    this.gpu.checked = true;
-    if (typeof navigator === 'undefined' || !navigator.gpu) {
-      this.gpu = { checked: true, ok: false, f16: false, reason: '此瀏覽器不支援 WebGPU（請使用 Chrome / Edge 113+ 或 Safari 26+）' };
-      return this.gpu;
-    }
-    try {
-      const adapter = await navigator.gpu.requestAdapter();
-      if (!adapter) {
-        this.gpu = { checked: true, ok: false, f16: false, reason: '找不到可用的 WebGPU 裝置（請確認瀏覽器已開啟硬體加速）' };
+    if (this.gpuProbe) return this.gpuProbe; // 同時開啟設定視窗與按載入時共用同一次偵測
+    this.gpuProbe = (async () => {
+      if (typeof navigator === 'undefined' || !navigator.gpu) {
+        this.gpu = { checked: true, ok: false, f16: false, reason: '此瀏覽器不支援 WebGPU（請使用 Chrome / Edge 113+ 或 Safari 26+）' };
         return this.gpu;
       }
-      const f16 = !!(adapter.features && adapter.features.has('shader-f16'));
-      this.gpu = { checked: true, ok: true, f16, reason: f16 ? '支援 WebGPU（FP16 加速）' : '支援 WebGPU（FP32 相容模式）' };
-    } catch (err) {
-      this.gpu = { checked: true, ok: false, f16: false, reason: 'WebGPU 偵測失敗：' + (err?.message || err) };
-    }
-    return this.gpu;
+      try {
+        const adapter = await navigator.gpu.requestAdapter();
+        if (!adapter) {
+          this.gpu = { checked: true, ok: false, f16: false, reason: '找不到可用的 WebGPU 裝置（請確認瀏覽器已開啟硬體加速）' };
+          return this.gpu;
+        }
+        const f16 = !!(adapter.features && adapter.features.has('shader-f16'));
+        this.gpu = { checked: true, ok: true, f16, reason: f16 ? '支援 WebGPU（FP16 加速）' : '支援 WebGPU（FP32 相容模式）' };
+      } catch (err) {
+        this.gpu = { checked: true, ok: false, f16: false, reason: 'WebGPU 偵測失敗：' + (err?.message || err) };
+      }
+      return this.gpu;
+    })().finally(() => { this.gpuProbe = null; });
+    return this.gpuProbe;
   },
 
   pickModelId(modelObj, mod) {
@@ -79,6 +84,12 @@ const LLM = {
   },
 
   async load(modelKey) {
+    if (this.loading) return this.loading;
+    this.loading = this._load(modelKey);
+    try { return await this.loading; } finally { this.loading = null; }
+  },
+
+  async _load(modelKey) {
     if (modelKey) this.selectedKey = modelKey;
     const modelObj = LLM_MODELS.find(m => m.key === this.selectedKey) || LLM_MODELS[0];
     await this.detectGPU();
@@ -148,6 +159,12 @@ const LLM = {
       this.progressText = '已暫停本機 AI（可一鍵重新啟用，無須重新下載）';
     }
     updateLlmUI();
+    this.syncClients();
+  },
+
+  // queue 裡的 pendingLlm 被清掉後要通知多人連線的玩家，否則他們會停在那一句等
+  syncClients() {
+    if (typeof netSync === 'function') netSync();
   },
 
   async unload() {
@@ -162,6 +179,7 @@ const LLM = {
     this.progress = 0;
     this.progressText = '已釋放顯示記憶體並切回內建規則引擎。';
     updateLlmUI();
+    this.syncClients();
   },
 
   clearQueue() {
@@ -178,13 +196,18 @@ const LLM = {
   async drain() {
     if (this.running) return;
     this.running = true;
-    while (this.queue.length) {
-      const job = this.queue.shift();
-      if (this.isReady() && job.gameId === S.gameId) await this.runSpeechJob(job);
-      job.entry.pendingLlm = false; // 多人連線的玩家等這個旗標才播這句
-      netSync();
+    try {
+      while (this.queue.length) {
+        const job = this.queue.shift();
+        try {
+          if (this.isReady() && job.gameId === S.gameId) await this.runSpeechJob(job);
+        } catch (e) {}
+        job.entry.pendingLlm = false; // 多人連線的玩家等這個旗標才播這句
+        try { netSync(); } catch (e) {}
+      }
+    } finally {
+      this.running = false;
     }
-    this.running = false;
   },
 
   sanitize(raw, speakerName) {
@@ -309,7 +332,7 @@ const LLM = {
       if (typeof playAnim === 'function') playAnim(pid, 'Talk', 1500);
       if (typeof showBubble === 'function') showBubble(pid, txt(fullText), 3400);
       if (typeof sfx === 'function') sfx('talk', (CHARS[pid] && CHARS[pid].pitch) || 1);
-      if (typeof renderLog === 'function') renderLog();
+      if (typeof renderLog === 'function') renderLog(true);
     } catch (err) {
       // 推論失敗時無縫保留規則引擎生成的原台詞
       if (typeof showBubble === 'function' && entry.bubble) {
@@ -326,7 +349,8 @@ function updateLlmUI() {
       btn.textContent = `🤖 載入中 ${Math.round(LLM.progress * 100)}%`;
       btn.classList.remove('off', 'active');
     } else if (LLM.isReady()) {
-      const m = LLM_MODELS.find(x => x.key === LLM.selectedKey);
+      const m = LLM_MODELS.find(x => x.f16 === LLM.loadedId || x.f32 === LLM.loadedId)
+        || LLM_MODELS.find(x => x.key === LLM.selectedKey);
       btn.textContent = `🤖 AI：${m ? m.label.split('（')[0] : '已啟用'}`;
       btn.classList.add('active');
       btn.classList.remove('off');

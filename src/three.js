@@ -243,7 +243,11 @@ function computePositions(n) {
 }
 
 function rebuildSeats(n) {
-  if (!gltfCache || currentSeatCount === n) return;
+  if (!gltfCache) { // 3D 模型還沒好或載入失敗：仍讓名牌依圓桌位置排好，2D 也能玩
+    if (POS.length !== n) POS = computePositions(n);
+    return;
+  }
+  if (currentSeatCount === n) return;
   currentSeatCount = n;
   // 清理舊座位並釋放克隆材質／光環幾何體，避免切換板子累積 GPU 記憶體
   while (seatGroup.children.length) seatGroup.remove(seatGroup.children[0]);
@@ -417,6 +421,7 @@ new GLTFLoader().load(
   },
   () => {
     loadEl.textContent = '3D 模型載入失敗，仍可使用名牌遊玩。';
+    loadEl.classList.add('load-err');
   }
 );
 
@@ -596,9 +601,9 @@ function handleEvents() {
       delay += 450;
       narrate(t);
     } else if (t.includes('查驗結果')) {
-      sfx('seer');
+      schedule(delay, () => sfx('seer'));
     } else if (t.includes('解藥') || t.includes('毒藥')) {
-      sfx('potion');
+      schedule(delay, () => sfx('potion'));
     } else if (t.includes('開槍帶走')) {
       schedule(delay, () => sfx('gunshot'));
       delay += 520;
@@ -642,6 +647,7 @@ const cC = new THREE.Color();
 const sunTargetPos = new THREE.Vector3();
 const speakTargetPos = new THREE.Vector3();
 const labels = [];
+let pickableIds = new Set(); // 每次 render() 更新，供 60fps 迴圈使用
 const v3 = new THREE.Vector3();
 const clock = new THREE.Clock();
 
@@ -725,7 +731,7 @@ const clock = new THREE.Clock();
     o.head.forEach(h => { h.visible = !showWolf; });
     if (o.wolf) o.wolf.visible = !!showWolf;
 
-    const pk = p ? pickable(p) : false;
+    const pk = pickableIds.has(i);
     const sl = S.sel === i;
     const hov = hoveredPid === i && pk;
     const spk = speakingPid === i && t < speakingUntil;
@@ -875,7 +881,10 @@ function hitSeatAt(clientX, clientY) {
   raycaster.setFromCamera(pointerNDC, cam);
   const skip = camMode === 'fp' ? fpSeatId() : -1;
   const targets = skip >= 0 ? seatRoots.filter((_, i) => i !== skip) : seatRoots;
-  const hit = raycaster.intersectObjects(targets, true).find(h => h.object.userData.pid != null && h.object.visible);
+  const hit = raycaster.intersectObjects(targets, true).find(h => {
+    const pid = h.object.userData.pid;
+    return pid != null && h.object.visible && S.ps[pid] && S.ps[pid].alive && pickable(S.ps[pid]);
+  });
   return hit ? hit.object.userData.pid : null;
 }
 
@@ -994,9 +1003,14 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 
 const AT_RE = new RegExp(`@(${['阿遠', ...CHARS.map(c => c.name)].join('|')})`, 'g'); // 紀錄裡的 @ 點名標成金色
 
-function renderLog() {
+let logRenderKey = '';
+function renderLog(force = false) {
   const lg = document.getElementById('log');
   if (!lg) return;
+  // 只有紀錄長度/視角/篩選真的變了才重建；否則每次點名牌都會重畫整份戰報（也讓螢幕閱讀器重複朗讀）
+  const key = `${S.gameId || ''}|${ME}|${S.logFilter || 'all'}|${S.log ? S.log.length : 0}`;
+  if (!force && key === logRenderKey) return;
+  logRenderKey = key;
   const entries = S.log || [{ t: '選擇角色配置並按下「開始遊戲」，為村莊發下身分牌。', c: '', key: true }];
   const filtered = entries.filter(e => sees(e) && (S.logFilter !== 'key' || e.key));
   lg.innerHTML = filtered.map(e => {
@@ -1009,27 +1023,31 @@ function renderLog() {
     }
     const llmTag = e.llm ? '<span class="ai-tag" title="由本機 WebLLM 生成">AI</span>' : '';
     // 主持人看私密紀錄時標出是誰的
-    const who = ME < 0 && e.to && e.to.length ? `〔${e.to.map(i => P(i).name).join('、')}〕` : '';
-    return `<div class="${e.c || ''}">${llmTag}${esc(who + txt(e.t)).replace(AT_RE, '<b class="at">$&</b>')}</div>`;
+    const who = ME < 0 && Array.isArray(e.to) && e.to.length ? `〔${e.to.map(i => P(i)?.name || '').join('、')}〕` : '';
+    const cls = ['n', 'd', 'x', 's', 'k'].includes(e.c) ? e.c : ''; // 多人連線時不接受房主傳來的任意 class
+    return `<div class="${cls}">${llmTag}${esc(who + txt(e.t)).replace(AT_RE, '<b class="at">$&</b>')}</div>`;
   }).join('');
   lg.scrollTop = lg.scrollHeight;
 }
 
 let lastActKey = '';
 
-function render() {
+function render(forceLog = false) {
   const L = document.getElementById('labels');
   L.innerHTML = '';
   labels.length = 0;
+  pickableIds = new Set();
 
   if (S.ps) {
     S.ps.forEach((p, i) => {
       const el = document.createElement('button');
       const ch = CHARS[i] || CHARS[0];
+      const canPick = pickable(p);
+      if (canPick) pickableIds.add(i);
       el.className = 'seat'
         + (p.alive ? '' : ' dead')
         + (i === ME ? ' me' : '')
-        + (pickable(p) ? ' pick' : '')
+        + (canPick ? ' pick' : '')
         + (S.sel === i ? ' sel' : '');
       el.innerHTML = `<span class="sname"><i class="dot" style="background:${ch.cloak}"></i>${p.name}${i === ME && p.name !== '你' ? '（你）' : ''}${p.alive ? '' : ' · 出局'}</span>` + txt(tag(p));
       el.onclick = () => {
@@ -1177,7 +1195,7 @@ function render() {
   });
 
   renderRoleCard();
-  renderLog();
+  renderLog(forceLog);
   sync3d();
   netSync();
 }

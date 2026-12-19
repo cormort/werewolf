@@ -132,9 +132,9 @@ function viewFor(k) {
   if (!end) {
     if (mine.role !== 'seer') v.checks = {};
     if (mine.role !== 'witch') Object.assign(v, { pot: { save: 0, poison: 0 }, savedTarget: {}, poisonT: null });
-    if (!(mine.role === 'wolf' || (mine.role === 'witch' && S.pot.save))) v.kill = null;
+    if (!(mine.alive && (mine.role === 'wolf' || (mine.role === 'witch' && S.pot.save)))) v.kill = null;
     if (mine.role !== 'guard') Object.assign(v, { guardT: null, lastGuard: null, guardHistory: {} });
-    if (mine.role !== 'wolf') v.wolfSuggest = null;
+    if (!(mine.alive && mine.role === 'wolf')) v.wolfSuggest = null;
     v.doubleSaveDays = {};
   }
   v.votes = k in S.votes ? { [k]: S.votes[k] } : {};
@@ -191,7 +191,7 @@ function onClientData(m) {
   S.day = Number(S.day) || 0;
   (S.ps || []).forEach((p, i) => { p.id = i; p.name = i === 0 && S.mp ? '阿遠' : CHARS[i].name; p.title = CHARS[i].title; });
   if (S.sel != null && !(S.ps && S.ps[S.sel] && pickable(S.ps[S.sel]))) S.sel = null;
-  render();
+  render(true); // 房主的 WebLLM 可能原地改寫了某則紀錄，長度不變也要重畫
 }
 
 function fallbackCopy(text, onOk) {

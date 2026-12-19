@@ -33,6 +33,21 @@ setup(); for (let d = 2; d < 9; d++) { S.day = d; speak('我是狼'); } assert(s
 // 立場解析
 const dir = t => { setup(); return analyzeFreeText(t).sentiments[1]; };
 for (const t of ['阿明不是好人', '阿明假裝好人，一定是狼', '阿明是假預言家，不要保他']) assert(dir(t) === 'neg', t);
+for (const t of ['阿明不是假預言家', '阿明不會是狼', '阿明沒可能是狼', '阿明不可能是壞人']) assert(dir(t) === 'pos', t);
+for (const t of ['阿明不會是好人', '我不保阿明']) assert(dir(t) === 'neg', t);
+// 轉述句不要把說話者一起算成可疑
+setup(); r = analyzeFreeText('阿明說小美是狼').sentiments;
+assert(r[1] !== 'neg' && r[2] === 'neg', '轉述只算對象');
+setup(); r = analyzeFreeText('阿明說我是狼').sentiments;
+assert(r[1] !== 'neg', '轉述我時不算說話者');
+setup(); r = analyzeFreeText('我覺得阿明說小美是狼').sentiments;
+assert(r[1] !== 'neg' && r[2] === 'neg', '我覺得某人說…也是轉述');
+setup(); r = analyzeFreeText('阿明昨天說小美是狼').sentiments;
+assert(r[1] !== 'neg' && r[2] === 'neg', '轉述中間可隔時間詞');
+setup(); r = analyzeFreeText('@阿明 我覺得你很可疑').sentiments;
+assert(r[1] === 'neg', '@ 點名後的「我覺得」不是轉述');
+// 玩家打出的座位記號不能讓 txt() 爆掉
+assert.strictEqual(txt('⟦99⟧ 你好', 0), ' 你好');
 // 推理：固定成全好人視角，初始印象歸零
 const flat = () => { setup(); S.ps.forEach((p, i) => { p.role = [3, 6].includes(i) ? 'wolf' : 'vil'; }); S.voteLog = []; S.suspicion = S.ps.map(() => Array(8).fill(0)); S.talkRev++; };
 flat(); const base = P5(1);

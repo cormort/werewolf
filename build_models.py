@@ -414,5 +414,6 @@ gj = json.loads(b[20:20 + jl])
 bl = struct.unpack_from("<I", b, 20 + jl)[0]
 gj["buffers"][0]["uri"] = "data:application/octet-stream;base64," + base64.b64encode(b[28 + jl:28 + jl + bl]).decode()
 J = OUT.replace(".glb", ".json")
-json.dump(gj, open(J, "w"), separators=(",", ":"))
+with open(J, "w", encoding="utf-8") as f:
+    json.dump(gj, f, separators=(",", ":"))
 print("WROTE", J, os.path.getsize(J))

@@ -84,7 +84,7 @@ const good = p => p.role !== 'wolf';
 // 名字先存成座位記號，顯示時才依視角換成「你」或角色名（多人連線時每個人看到的不同）
 const nm = i => `⟦${i}⟧`;
 const txt = (s, v = ME) => String(s)
-  .replace(/⟦(\d+)⟧/g, (_, i) => (+i === v ? '你' : P(+i).name))
+  .replace(/⟦(\d+)⟧/g, (_, i) => (+i === v ? '你' : (S.ps?.[+i]?.name ?? ''))) // 玩家可能自己打出 ⟦99⟧ 之類的記號，不能讓它中斷遊戲
   .replace(/獵人 你 /g, '你');
 // 私密紀錄（to = 看得到的座位）；主持人全看得到
 const sees = (e, v = ME) => !e.to || v < 0 || e.to.includes(v);
@@ -175,9 +175,14 @@ const STANCE = { hit: 0.7, mate: 0.5, shield: 0.7, slip: 0.35 };
 const VOTE_WOBBLE = 2.5; // 電腦選可疑對象時的猶豫（懷疑度 ±一半）；越大越不準，好人越難贏
 // 整理成 wolfProb 要的形式：同一天也投了他就只算投票；一天點名很多人，總份量不變（洗版沒用）
 function stanceEvidence(aiId) {
+  const perDay = new Map(); // 同一天點名多少人，總份量就分給多少人
+  S.stances.forEach(x => {
+    const k = `${x.by}:${x.day}`;
+    perDay.set(k, (perDay.get(k) || 0) + 1);
+  });
   const list = S.stances.filter(x => x.by !== aiId && !(x.dir > 0 && S.voteLog.some(v => v.day === x.day && v.voters[x.by] === x.t)));
   return list.map(x => {
-    const w = 1 / S.stances.filter(y => y.by === x.by && y.day === x.day).length;
+    const w = 1 / perDay.get(`${x.by}:${x.day}`);
     return { by: x.by, t: x.t, sus: x.dir > 0, hit: STANCE.hit ** w, mate: STANCE.mate ** w, shield: STANCE.shield ** w };
   });
 }
@@ -603,8 +608,14 @@ function wolfPick(candidates) {
   const goodCands = candidates.filter(good);
   if (!goodCands.length) return candidates[0] || null;
   const voters = alive().filter(a => good(a) && !isHuman(a.id));
+  // 每位候選人只算一次分數（threat 含隨機值，重複計算會讓比較不穩定也較慢）
   const pull = g => voters.reduce((s, a) => s + (a.id === g.id ? 0 : getAiSus(a.id, g.id)), 0) + threat(g.id) / 2;
-  return goodCands.reduce((b, g) => (pull(g) > pull(b) ? g : b));
+  let best = goodCands[0], bestS = pull(best);
+  for (let i = 1; i < goodCands.length; i++) {
+    const sc = pull(goodCands[i]);
+    if (sc > bestS) { best = goodCands[i]; bestS = sc; }
+  }
+  return best;
 }
 
 // 保不住的隊友：多數好人 AI 最懷疑的就是他（今天怎樣都會被票出去）。狼人這時會倒鉤踩他、投他，換取好人信任
@@ -623,7 +634,12 @@ function doomedMate(exclude, cands = alive()) {
 function pickWolfTarget(excludePlayer) {
   const goods = alive().filter(p => good(p));
   if (!goods.length) return null;
-  return goods.reduce((b, g) => (threat(g.id) > threat(b.id) ? g : b)).id;
+  let best = goods[0], bestT = threat(best.id);
+  for (let i = 1; i < goods.length; i++) {
+    const th = threat(goods[i].id);
+    if (th > bestT) { best = goods[i]; bestT = th; }
+  }
+  return best.id;
 }
 
 // 照預告的順序取出下一位還能驗的人（真預言家晚上用、冒充的隔天報結果用）
@@ -708,14 +724,13 @@ function dawn() {
     }
   }
   const deadIds = [...new Set([S.kill, S.poisonT].filter(x => x != null))];
-  S.nightDeaths = deadIds;
+  S.nightDeaths = shuffle(deadIds); // 打亂順序，不讓夜死名單（會同步給玩家）洩露誰是刀死誰是毒死
   say(`── 第 ${S.day} 天 · 天亮了 ──`, 'd', { key: true });
 
   if (!deadIds.length) {
     say('昨晚是平安夜，無人出局。', 'd', { key: true });
   } else {
-    // 打亂雙死公告順序，不洩露誰是刀死誰是毒死
-    shuffle(deadIds).forEach(i => {
+    S.nightDeaths.forEach(i => {
       const p = P(i);
       p.alive = false;
       p.deathDay = S.day;
@@ -725,10 +740,10 @@ function dawn() {
 
     // 首夜死亡有遺言
     if (S.day === firstKillDay()) {
-      deadIds.forEach(i => {
+      S.nightDeaths.forEach(i => {
         if (!isHuman(i)) leaveLastWords(i, 'night');
       });
-      const humanDead = deadIds.filter(isHuman);
+      const humanDead = S.nightDeaths.filter(isHuman);
       const w = alive().filter(p => p.role === 'wolf').length;
       const g = alive().length - w;
       if (humanDead.length && w > 0 && w < g) {
@@ -750,7 +765,7 @@ function finishDawnDeaths(deadIds) {
   if (wolfKilledHunter != null && alive().length > 1) {
     return triggerHunter(wolfKilledHunter, 'speak');
   }
-  const poisonedHunter = deadIds.find(i => P(i).role === 'hunter' && P(i).deathCause === 'poison');
+  const poisonedHunter = deadIds.find(i => P(i).role === 'hunter' && ['poison', 'both'].includes(P(i).deathCause));
   if (poisonedHunter != null && isHuman(poisonedHunter)) {
     say('你遭到女巫毒殺，獵槍無法擊發！', 'x', { key: true, to: [poisonedHunter] });
   }
@@ -1483,7 +1498,8 @@ function markSpeech(text, sentiments) {
 
 const atBare = c => /^[\s和跟與、]*$/.test(atPool().reduce((s, p) => s.split(p.name).join(''), c).replace(/[@＠]/g, ''));
 function analyzeFreeText(text) {
-  const negOverrideRe = /不是好人|不像好人|非好人|假裝好人|假好人|不是清白|不像清白|假裝清白|不要保|別保|別信|不要信|不相信|不信任|假預言家|假女巫|假守衛|假獵人|假騎士/;
+  const posStrongRe = /(?:不是|不像|不會(?:是)?|不可能(?:是)?|沒可能(?:是)?)(?:假|偽)(?:預言家|女巫|守衛|獵人|騎士)|(?:不是|不像|不會(?:是)?|不可能(?:是)?|沒可能(?:是)?)(?:狼|壞人)/;
+  const negOverrideRe = /不是好人|不像好人|不會(?:是)?好人|不可能(?:是)?好人|沒可能(?:是)?好人|非好人|假裝好人|假好人|不是清白|不像清白|假裝清白|不要保|別保|不保(?!證)|不會保|不想保|別信|不要信|不相信|不信任|假預言家|假女巫|假守衛|假獵人|假騎士/;
   const posRe = /不是狼|不像狼|非狼|不是壞人|不覺得.{0,6}是狼|不認為.{0,6}是狼|不太像狼|別投|不要投|別踩|不懷疑|好人|金水|銀水|保|信任|(?<!不)相信|真的|無辜|可信|清白/;
   const negRe = /狼|懷疑|可疑|踩|投|假|悍跳|出他|出掉|怪|殺|騙/;
   // 「別投我」是求情不是指控；「@阿珍 你很可疑 @阿杰 我相信你」沒打標點也要拆成兩句（「@阿珍 和 @阿杰 很可疑」不拆）
@@ -1495,17 +1511,40 @@ function analyzeFreeText(text) {
   // 「@阿明，你很可疑」：@ 完之後沒提到別人的句子，都算在對他說
   const said = {};
   let to = [];
+  // 「阿明說小美是狼」是轉述：只算被轉述的對象（小美），不要把說話的阿明也算進去；
+  // 動詞前必須緊接人名（中間可隔時間修飾詞），「@阿明 我覺得你很可疑」是對著阿明說的，不是轉述
+  const speechRe = /說|表示|講|提到|認為|覺得|指出|指控/g;
+  const REPORT_TAIL = /(?:昨天|今天|剛剛|剛才|一直|也|都|就|還|又|可能|大概|真的|明明|居然|竟然|自己)+$/;
+  const reportTargets = c => {
+    speechRe.lastIndex = 0;
+    let m;
+    while ((m = speechRe.exec(c))) {
+      const before = c.slice(0, m.index).replace(/[\s@＠，,、]+$/, '');
+      const subject = before.replace(REPORT_TAIL, '');
+      if (mentioned.some(p => subject.endsWith(p.name))) {
+        const after = c.slice(m.index + m[0].length);
+        return mentioned.filter(p => after.includes(p.name)).map(p => p.id);
+      }
+    }
+    return null;
+  };
   clauses.forEach(c => {
     const here = mentioned.filter(p => c.includes(p.name)).map(p => p.id);
-    if (here.length) to = atIds(c);
-    (here.length ? here : to).forEach(id => { (said[id] ||= []).push(c); });
+    if (here.length) {
+      to = atIds(c);
+      const rep = reportTargets(c);
+      (rep || here).forEach(id => { (said[id] ||= []).push(c); });
+    } else {
+      to.forEach(id => { (said[id] ||= []).push(c); });
+    }
   });
 
   mentioned.forEach(p => {
-    const cls = said[p.id] || [text];
+    const cls = said[p.id] || [];
     let dir = 'neu';
     cls.forEach(c => {
-      if (negOverrideRe.test(c)) dir = 'neg';
+      if (posStrongRe.test(c)) dir = 'pos';
+      else if (negOverrideRe.test(c)) dir = 'neg';
       else if (posRe.test(c)) dir = 'pos';
       else if (negRe.test(c)) dir = 'neg';
     });
@@ -2247,7 +2286,7 @@ const ACT = {
       knight: '【PK 辯論】我是騎士，留著我明天還能翻牌決鬥找狼！',
     };
     if (lines[r]) {
-      if (['witch', 'hunter', 'guard'].includes(r) || (r === 'knight' && !S.duelUsed)) {
+      if (['seer', 'witch', 'hunter', 'guard'].includes(r) || (r === 'knight' && !S.duelUsed)) {
         addClaim({ by: ME, role: r, t: ME, isWolf: false, day: S.day, kind: 'claim' });
       }
       speakLine(ME, lines[r], 'k', true);

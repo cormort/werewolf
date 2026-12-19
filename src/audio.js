@@ -110,9 +110,9 @@ function audioInit() {
     return g;
   };
 
-  const night = makeBus(musicMaster, true, 1);
-  const day = makeBus(musicMaster, true, 0);
-  const vote = makeBus(musicMaster, true, 0);
+  const night = makeBus(musicMaster, true, SND.mood === 'night' ? 1 : 0);
+  const day = makeBus(musicMaster, true, SND.mood === 'day' ? 1 : 0);
+  const vote = makeBus(musicMaster, true, SND.mood === 'vote' ? 1 : 0);
   const fx = makeBus(master, true, SND.sfxOn ? 1 : 0);
 
   // 夜晚低頻氛圍鋪底（雙失諧暖濾波）
@@ -198,12 +198,22 @@ function loadTracks() {
 }
 // iOS Safari 只讓在使用者手勢中播過的元素之後自由播放：第一次點擊時每個元素播一下就停（經 gain 0 不會出聲）
 function primeTracks() {
-  if (!SND.tr || SND.primed) return;
-  SND.primed = true;
+  if (!SND.tr) return;
+  let allPrimed = true;
   Object.values(SND.tr).forEach(t => t.els.forEach(el => {
+    if (el._primed) return;
+    allPrimed = false;
+    if (el._priming) return; // 這個手勢已經在試，等結果再決定要不要重試
+    el._priming = true;
     const p = el.play();
-    if (p) p.then(() => { if (!(t.on && t.els[t.cur] === el)) el.pause(); }).catch(() => {});
+    if (!p) { el._primed = true; el._priming = false; return; }
+    p.then(() => {
+      el._primed = true;
+      el._priming = false;
+      if (!(t.on && t.els[t.cur] === el)) el.pause();
+    }).catch(() => { el._priming = false; });
   }));
+  SND.primed = allPrimed;
 }
 // 目前情境的錄音是否真的在出聲（還在緩衝就讓合成配樂頂著）
 function trackLive(m) {
@@ -455,6 +465,14 @@ function unlockAudio() {
 }
 addEventListener('pointerdown', unlockAudio);
 addEventListener('keydown', unlockAudio);
+
+// 系統音訊中斷（例如 iOS 通話）後 AudioContext 可能再次 suspended；保留輕量監聽，下次互動時恢復並重試未成功的 priming
+function keepAudioAlive() {
+  if (SND.ctx && SND.ctx.state !== 'running') SND.ctx.resume().catch(() => {});
+  if (SND.tr && !SND.primed) primeTracks();
+}
+addEventListener('pointerdown', keepAudioAlive);
+addEventListener('keydown', keepAudioAlive);
 
 document.addEventListener('click', e => {
   const b = e.target.closest('button');

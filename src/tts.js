@@ -22,8 +22,8 @@ function narrDecode() {
 }
 addEventListener('pointerdown', narrDecode);   // audio.js 的解鎖先跑，這時 SND.ctx 已建立
 // 旁白文字 → 句子 id；名字依 CHARS 座位編號
-function narrClips(text) {
-  if (!NARR.buf) return null;
+function narrIds(text) {
+  if (!NARR.clips) return null;
   const idx = name => (name === '阿遠' ? 9 : CHARS.findIndex(c => c.name === name)); // 9 = 多人連線時 0 號位的阿遠
   const t = String(text);
   let m, ids = null;
@@ -43,6 +43,10 @@ function narrClips(text) {
   else if (t.includes('狼人陣營勝利')) ids = ['win_wolf'];
   else if (t.includes('好人陣營勝利')) ids = ['win_good'];
   return ids && ids.every(id => NARR.clips[id]) ? ids : null;
+}
+// 播出需要音檔已解碼完成
+function narrClips(text) {
+  return NARR.buf ? narrIds(text) : null;
 }
 function narrPlay(ids) {
   if (!SND.ctx) audioInit();
@@ -71,8 +75,9 @@ function ttsDuck(on) {
 }
 
 // 旁白要念多久（毫秒），讓後面的事件等它念完；沒錄音的句子是 0
+// 用句子表算長度，音檔還在解碼也要先預留時間，免得解碼完成後突然有聲、跟後面的事件重疊
 function ttsMs(text) {
-  const clips = ttsOn() && narrClips(text);
+  const clips = ttsOn() && narrIds(text);
   return clips ? clips.reduce((t, c) => t + NARR.clips[c][1] * 1000, 0) + 300 : 0;
 }
 

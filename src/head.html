@@ -38,6 +38,7 @@ main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);heigh
 #labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:6}
 #bubbles{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:10}
 #load{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--gold);font-weight:700;background:radial-gradient(circle,rgba(14,20,44,.7),rgba(9,13,26,.92));pointer-events:none;z-index:20}
+#load.load-err{inset:auto;left:50%;top:12px;transform:translateX(-50%);max-width:92%;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:rgba(9,13,26,.9);font-size:13px;z-index:5}
 
 /* ── 左上 HUD 與工具列 ── */
 #hud{position:absolute;left:16px;top:14px;right:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none;z-index:15}

@@ -38,6 +38,7 @@ main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);heigh
 #labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:6}
 #bubbles{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:10}
 #load{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--gold);font-weight:700;background:radial-gradient(circle,rgba(14,20,44,.7),rgba(9,13,26,.92));pointer-events:none;z-index:20}
+#load.load-err{inset:auto;left:50%;top:12px;transform:translateX(-50%);max-width:92%;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:rgba(9,13,26,.9);font-size:13px;z-index:5}
 
 /* ── 左上 HUD 與工具列 ── */
 #hud{position:absolute;left:16px;top:14px;right:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none;z-index:15}
@@ -379,7 +380,7 @@ const good = p => p.role !== 'wolf';
 // 名字先存成座位記號，顯示時才依視角換成「你」或角色名（多人連線時每個人看到的不同）
 const nm = i => `⟦${i}⟧`;
 const txt = (s, v = ME) => String(s)
-  .replace(/⟦(\d+)⟧/g, (_, i) => (+i === v ? '你' : P(+i).name))
+  .replace(/⟦(\d+)⟧/g, (_, i) => (+i === v ? '你' : (S.ps?.[+i]?.name ?? ''))) // 玩家可能自己打出 ⟦99⟧ 之類的記號，不能讓它中斷遊戲
   .replace(/獵人 你 /g, '你');
 // 私密紀錄（to = 看得到的座位）；主持人全看得到
 const sees = (e, v = ME) => !e.to || v < 0 || e.to.includes(v);
@@ -470,9 +471,14 @@ const STANCE = { hit: 0.7, mate: 0.5, shield: 0.7, slip: 0.35 };
 const VOTE_WOBBLE = 2.5; // 電腦選可疑對象時的猶豫（懷疑度 ±一半）；越大越不準，好人越難贏
 // 整理成 wolfProb 要的形式：同一天也投了他就只算投票；一天點名很多人，總份量不變（洗版沒用）
 function stanceEvidence(aiId) {
+  const perDay = new Map(); // 同一天點名多少人，總份量就分給多少人
+  S.stances.forEach(x => {
+    const k = `${x.by}:${x.day}`;
+    perDay.set(k, (perDay.get(k) || 0) + 1);
+  });
   const list = S.stances.filter(x => x.by !== aiId && !(x.dir > 0 && S.voteLog.some(v => v.day === x.day && v.voters[x.by] === x.t)));
   return list.map(x => {
-    const w = 1 / S.stances.filter(y => y.by === x.by && y.day === x.day).length;
+    const w = 1 / perDay.get(`${x.by}:${x.day}`);
     return { by: x.by, t: x.t, sus: x.dir > 0, hit: STANCE.hit ** w, mate: STANCE.mate ** w, shield: STANCE.shield ** w };
   });
 }
@@ -898,8 +904,14 @@ function wolfPick(candidates) {
   const goodCands = candidates.filter(good);
   if (!goodCands.length) return candidates[0] || null;
   const voters = alive().filter(a => good(a) && !isHuman(a.id));
+  // 每位候選人只算一次分數（threat 含隨機值，重複計算會讓比較不穩定也較慢）
   const pull = g => voters.reduce((s, a) => s + (a.id === g.id ? 0 : getAiSus(a.id, g.id)), 0) + threat(g.id) / 2;
-  return goodCands.reduce((b, g) => (pull(g) > pull(b) ? g : b));
+  let best = goodCands[0], bestS = pull(best);
+  for (let i = 1; i < goodCands.length; i++) {
+    const sc = pull(goodCands[i]);
+    if (sc > bestS) { best = goodCands[i]; bestS = sc; }
+  }
+  return best;
 }
 
 // 保不住的隊友：多數好人 AI 最懷疑的就是他（今天怎樣都會被票出去）。狼人這時會倒鉤踩他、投他，換取好人信任
@@ -918,7 +930,12 @@ function doomedMate(exclude, cands = alive()) {
 function pickWolfTarget(excludePlayer) {
   const goods = alive().filter(p => good(p));
   if (!goods.length) return null;
-  return goods.reduce((b, g) => (threat(g.id) > threat(b.id) ? g : b)).id;
+  let best = goods[0], bestT = threat(best.id);
+  for (let i = 1; i < goods.length; i++) {
+    const th = threat(goods[i].id);
+    if (th > bestT) { best = goods[i]; bestT = th; }
+  }
+  return best.id;
 }
 
 // 照預告的順序取出下一位還能驗的人（真預言家晚上用、冒充的隔天報結果用）
@@ -1003,14 +1020,13 @@ function dawn() {
     }
   }
   const deadIds = [...new Set([S.kill, S.poisonT].filter(x => x != null))];
-  S.nightDeaths = deadIds;
+  S.nightDeaths = shuffle(deadIds); // 打亂順序，不讓夜死名單（會同步給玩家）洩露誰是刀死誰是毒死
   say(`── 第 ${S.day} 天 · 天亮了 ──`, 'd', { key: true });
 
   if (!deadIds.length) {
     say('昨晚是平安夜，無人出局。', 'd', { key: true });
   } else {
-    // 打亂雙死公告順序，不洩露誰是刀死誰是毒死
-    shuffle(deadIds).forEach(i => {
+    S.nightDeaths.forEach(i => {
       const p = P(i);
       p.alive = false;
       p.deathDay = S.day;
@@ -1020,10 +1036,10 @@ function dawn() {
 
     // 首夜死亡有遺言
     if (S.day === firstKillDay()) {
-      deadIds.forEach(i => {
+      S.nightDeaths.forEach(i => {
         if (!isHuman(i)) leaveLastWords(i, 'night');
       });
-      const humanDead = deadIds.filter(isHuman);
+      const humanDead = S.nightDeaths.filter(isHuman);
       const w = alive().filter(p => p.role === 'wolf').length;
       const g = alive().length - w;
       if (humanDead.length && w > 0 && w < g) {
@@ -1045,7 +1061,7 @@ function finishDawnDeaths(deadIds) {
   if (wolfKilledHunter != null && alive().length > 1) {
     return triggerHunter(wolfKilledHunter, 'speak');
   }
-  const poisonedHunter = deadIds.find(i => P(i).role === 'hunter' && P(i).deathCause === 'poison');
+  const poisonedHunter = deadIds.find(i => P(i).role === 'hunter' && ['poison', 'both'].includes(P(i).deathCause));
   if (poisonedHunter != null && isHuman(poisonedHunter)) {
     say('你遭到女巫毒殺，獵槍無法擊發！', 'x', { key: true, to: [poisonedHunter] });
   }
@@ -1778,7 +1794,8 @@ function markSpeech(text, sentiments) {
 
 const atBare = c => /^[\s和跟與、]*$/.test(atPool().reduce((s, p) => s.split(p.name).join(''), c).replace(/[@＠]/g, ''));
 function analyzeFreeText(text) {
-  const negOverrideRe = /不是好人|不像好人|非好人|假裝好人|假好人|不是清白|不像清白|假裝清白|不要保|別保|別信|不要信|不相信|不信任|假預言家|假女巫|假守衛|假獵人|假騎士/;
+  const posStrongRe = /(?:不是|不像|不會(?:是)?|不可能(?:是)?|沒可能(?:是)?)(?:假|偽)(?:預言家|女巫|守衛|獵人|騎士)|(?:不是|不像|不會(?:是)?|不可能(?:是)?|沒可能(?:是)?)(?:狼|壞人)/;
+  const negOverrideRe = /不是好人|不像好人|不會(?:是)?好人|不可能(?:是)?好人|沒可能(?:是)?好人|非好人|假裝好人|假好人|不是清白|不像清白|假裝清白|不要保|別保|不保(?!證)|不會保|不想保|別信|不要信|不相信|不信任|假預言家|假女巫|假守衛|假獵人|假騎士/;
   const posRe = /不是狼|不像狼|非狼|不是壞人|不覺得.{0,6}是狼|不認為.{0,6}是狼|不太像狼|別投|不要投|別踩|不懷疑|好人|金水|銀水|保|信任|(?<!不)相信|真的|無辜|可信|清白/;
   const negRe = /狼|懷疑|可疑|踩|投|假|悍跳|出他|出掉|怪|殺|騙/;
   // 「別投我」是求情不是指控；「@阿珍 你很可疑 @阿杰 我相信你」沒打標點也要拆成兩句（「@阿珍 和 @阿杰 很可疑」不拆）
@@ -1790,17 +1807,40 @@ function analyzeFreeText(text) {
   // 「@阿明，你很可疑」：@ 完之後沒提到別人的句子，都算在對他說
   const said = {};
   let to = [];
+  // 「阿明說小美是狼」是轉述：只算被轉述的對象（小美），不要把說話的阿明也算進去；
+  // 動詞前必須緊接人名（中間可隔時間修飾詞），「@阿明 我覺得你很可疑」是對著阿明說的，不是轉述
+  const speechRe = /說|表示|講|提到|認為|覺得|指出|指控/g;
+  const REPORT_TAIL = /(?:昨天|今天|剛剛|剛才|一直|也|都|就|還|又|可能|大概|真的|明明|居然|竟然|自己)+$/;
+  const reportTargets = c => {
+    speechRe.lastIndex = 0;
+    let m;
+    while ((m = speechRe.exec(c))) {
+      const before = c.slice(0, m.index).replace(/[\s@＠，,、]+$/, '');
+      const subject = before.replace(REPORT_TAIL, '');
+      if (mentioned.some(p => subject.endsWith(p.name))) {
+        const after = c.slice(m.index + m[0].length);
+        return mentioned.filter(p => after.includes(p.name)).map(p => p.id);
+      }
+    }
+    return null;
+  };
   clauses.forEach(c => {
     const here = mentioned.filter(p => c.includes(p.name)).map(p => p.id);
-    if (here.length) to = atIds(c);
-    (here.length ? here : to).forEach(id => { (said[id] ||= []).push(c); });
+    if (here.length) {
+      to = atIds(c);
+      const rep = reportTargets(c);
+      (rep || here).forEach(id => { (said[id] ||= []).push(c); });
+    } else {
+      to.forEach(id => { (said[id] ||= []).push(c); });
+    }
   });
 
   mentioned.forEach(p => {
-    const cls = said[p.id] || [text];
+    const cls = said[p.id] || [];
     let dir = 'neu';
     cls.forEach(c => {
-      if (negOverrideRe.test(c)) dir = 'neg';
+      if (posStrongRe.test(c)) dir = 'pos';
+      else if (negOverrideRe.test(c)) dir = 'neg';
       else if (posRe.test(c)) dir = 'pos';
       else if (negRe.test(c)) dir = 'neg';
     });
@@ -2542,7 +2582,7 @@ const ACT = {
       knight: '【PK 辯論】我是騎士，留著我明天還能翻牌決鬥找狼！',
     };
     if (lines[r]) {
-      if (['witch', 'hunter', 'guard'].includes(r) || (r === 'knight' && !S.duelUsed)) {
+      if (['seer', 'witch', 'hunter', 'guard'].includes(r) || (r === 'knight' && !S.duelUsed)) {
         addClaim({ by: ME, role: r, t: ME, isWolf: false, day: S.day, kind: 'claim' });
       }
       speakLine(ME, lines[r], 'k', true);
@@ -2646,6 +2686,8 @@ const LLM = {
   engine: null,
   webllmMod: null,
   gpu: { checked: false, ok: false, f16: false, reason: '' },
+  gpuProbe: null,
+  loading: null,
   progress: 0,
   progressText: '尚未載入模型（目前使用內建規則引擎）',
   queue: [],
@@ -2657,23 +2699,26 @@ const LLM = {
 
   async detectGPU() {
     if (this.gpu.checked) return this.gpu;
-    this.gpu.checked = true;
-    if (typeof navigator === 'undefined' || !navigator.gpu) {
-      this.gpu = { checked: true, ok: false, f16: false, reason: '此瀏覽器不支援 WebGPU（請使用 Chrome / Edge 113+ 或 Safari 26+）' };
-      return this.gpu;
-    }
-    try {
-      const adapter = await navigator.gpu.requestAdapter();
-      if (!adapter) {
-        this.gpu = { checked: true, ok: false, f16: false, reason: '找不到可用的 WebGPU 裝置（請確認瀏覽器已開啟硬體加速）' };
+    if (this.gpuProbe) return this.gpuProbe; // 同時開啟設定視窗與按載入時共用同一次偵測
+    this.gpuProbe = (async () => {
+      if (typeof navigator === 'undefined' || !navigator.gpu) {
+        this.gpu = { checked: true, ok: false, f16: false, reason: '此瀏覽器不支援 WebGPU（請使用 Chrome / Edge 113+ 或 Safari 26+）' };
         return this.gpu;
       }
-      const f16 = !!(adapter.features && adapter.features.has('shader-f16'));
-      this.gpu = { checked: true, ok: true, f16, reason: f16 ? '支援 WebGPU（FP16 加速）' : '支援 WebGPU（FP32 相容模式）' };
-    } catch (err) {
-      this.gpu = { checked: true, ok: false, f16: false, reason: 'WebGPU 偵測失敗：' + (err?.message || err) };
-    }
-    return this.gpu;
+      try {
+        const adapter = await navigator.gpu.requestAdapter();
+        if (!adapter) {
+          this.gpu = { checked: true, ok: false, f16: false, reason: '找不到可用的 WebGPU 裝置（請確認瀏覽器已開啟硬體加速）' };
+          return this.gpu;
+        }
+        const f16 = !!(adapter.features && adapter.features.has('shader-f16'));
+        this.gpu = { checked: true, ok: true, f16, reason: f16 ? '支援 WebGPU（FP16 加速）' : '支援 WebGPU（FP32 相容模式）' };
+      } catch (err) {
+        this.gpu = { checked: true, ok: false, f16: false, reason: 'WebGPU 偵測失敗：' + (err?.message || err) };
+      }
+      return this.gpu;
+    })().finally(() => { this.gpuProbe = null; });
+    return this.gpuProbe;
   },
 
   pickModelId(modelObj, mod) {
@@ -2688,6 +2733,12 @@ const LLM = {
   },
 
   async load(modelKey) {
+    if (this.loading) return this.loading;
+    this.loading = this._load(modelKey);
+    try { return await this.loading; } finally { this.loading = null; }
+  },
+
+  async _load(modelKey) {
     if (modelKey) this.selectedKey = modelKey;
     const modelObj = LLM_MODELS.find(m => m.key === this.selectedKey) || LLM_MODELS[0];
     await this.detectGPU();
@@ -2757,6 +2808,12 @@ const LLM = {
       this.progressText = '已暫停本機 AI（可一鍵重新啟用，無須重新下載）';
     }
     updateLlmUI();
+    this.syncClients();
+  },
+
+  // queue 裡的 pendingLlm 被清掉後要通知多人連線的玩家，否則他們會停在那一句等
+  syncClients() {
+    if (typeof netSync === 'function') netSync();
   },
 
   async unload() {
@@ -2771,6 +2828,7 @@ const LLM = {
     this.progress = 0;
     this.progressText = '已釋放顯示記憶體並切回內建規則引擎。';
     updateLlmUI();
+    this.syncClients();
   },
 
   clearQueue() {
@@ -2787,13 +2845,18 @@ const LLM = {
   async drain() {
     if (this.running) return;
     this.running = true;
-    while (this.queue.length) {
-      const job = this.queue.shift();
-      if (this.isReady() && job.gameId === S.gameId) await this.runSpeechJob(job);
-      job.entry.pendingLlm = false; // 多人連線的玩家等這個旗標才播這句
-      netSync();
+    try {
+      while (this.queue.length) {
+        const job = this.queue.shift();
+        try {
+          if (this.isReady() && job.gameId === S.gameId) await this.runSpeechJob(job);
+        } catch (e) {}
+        job.entry.pendingLlm = false; // 多人連線的玩家等這個旗標才播這句
+        try { netSync(); } catch (e) {}
+      }
+    } finally {
+      this.running = false;
     }
-    this.running = false;
   },
 
   sanitize(raw, speakerName) {
@@ -2918,7 +2981,7 @@ const LLM = {
       if (typeof playAnim === 'function') playAnim(pid, 'Talk', 1500);
       if (typeof showBubble === 'function') showBubble(pid, txt(fullText), 3400);
       if (typeof sfx === 'function') sfx('talk', (CHARS[pid] && CHARS[pid].pitch) || 1);
-      if (typeof renderLog === 'function') renderLog();
+      if (typeof renderLog === 'function') renderLog(true);
     } catch (err) {
       // 推論失敗時無縫保留規則引擎生成的原台詞
       if (typeof showBubble === 'function' && entry.bubble) {
@@ -2935,7 +2998,8 @@ function updateLlmUI() {
       btn.textContent = `🤖 載入中 ${Math.round(LLM.progress * 100)}%`;
       btn.classList.remove('off', 'active');
     } else if (LLM.isReady()) {
-      const m = LLM_MODELS.find(x => x.key === LLM.selectedKey);
+      const m = LLM_MODELS.find(x => x.f16 === LLM.loadedId || x.f32 === LLM.loadedId)
+        || LLM_MODELS.find(x => x.key === LLM.selectedKey);
       btn.textContent = `🤖 AI：${m ? m.label.split('（')[0] : '已啟用'}`;
       btn.classList.add('active');
       btn.classList.remove('off');
@@ -3136,9 +3200,9 @@ function audioInit() {
     return g;
   };
 
-  const night = makeBus(musicMaster, true, 1);
-  const day = makeBus(musicMaster, true, 0);
-  const vote = makeBus(musicMaster, true, 0);
+  const night = makeBus(musicMaster, true, SND.mood === 'night' ? 1 : 0);
+  const day = makeBus(musicMaster, true, SND.mood === 'day' ? 1 : 0);
+  const vote = makeBus(musicMaster, true, SND.mood === 'vote' ? 1 : 0);
   const fx = makeBus(master, true, SND.sfxOn ? 1 : 0);
 
   // 夜晚低頻氛圍鋪底（雙失諧暖濾波）
@@ -3224,12 +3288,22 @@ function loadTracks() {
 }
 // iOS Safari 只讓在使用者手勢中播過的元素之後自由播放：第一次點擊時每個元素播一下就停（經 gain 0 不會出聲）
 function primeTracks() {
-  if (!SND.tr || SND.primed) return;
-  SND.primed = true;
+  if (!SND.tr) return;
+  let allPrimed = true;
   Object.values(SND.tr).forEach(t => t.els.forEach(el => {
+    if (el._primed) return;
+    allPrimed = false;
+    if (el._priming) return; // 這個手勢已經在試，等結果再決定要不要重試
+    el._priming = true;
     const p = el.play();
-    if (p) p.then(() => { if (!(t.on && t.els[t.cur] === el)) el.pause(); }).catch(() => {});
+    if (!p) { el._primed = true; el._priming = false; return; }
+    p.then(() => {
+      el._primed = true;
+      el._priming = false;
+      if (!(t.on && t.els[t.cur] === el)) el.pause();
+    }).catch(() => { el._priming = false; });
   }));
+  SND.primed = allPrimed;
 }
 // 目前情境的錄音是否真的在出聲（還在緩衝就讓合成配樂頂著）
 function trackLive(m) {
@@ -3482,6 +3556,14 @@ function unlockAudio() {
 addEventListener('pointerdown', unlockAudio);
 addEventListener('keydown', unlockAudio);
 
+// 系統音訊中斷（例如 iOS 通話）後 AudioContext 可能再次 suspended；保留輕量監聽，下次互動時恢復並重試未成功的 priming
+function keepAudioAlive() {
+  if (SND.ctx && SND.ctx.state !== 'running') SND.ctx.resume().catch(() => {});
+  if (SND.tr && !SND.primed) primeTracks();
+}
+addEventListener('pointerdown', keepAudioAlive);
+addEventListener('keydown', keepAudioAlive);
+
 document.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (b && b.id !== 'btn-music' && b.id !== 'btn-sfx') sfx('click');
@@ -3543,8 +3625,8 @@ function narrDecode() {
 }
 addEventListener('pointerdown', narrDecode);   // audio.js 的解鎖先跑，這時 SND.ctx 已建立
 // 旁白文字 → 句子 id；名字依 CHARS 座位編號
-function narrClips(text) {
-  if (!NARR.buf) return null;
+function narrIds(text) {
+  if (!NARR.clips) return null;
   const idx = name => (name === '阿遠' ? 9 : CHARS.findIndex(c => c.name === name)); // 9 = 多人連線時 0 號位的阿遠
   const t = String(text);
   let m, ids = null;
@@ -3564,6 +3646,10 @@ function narrClips(text) {
   else if (t.includes('狼人陣營勝利')) ids = ['win_wolf'];
   else if (t.includes('好人陣營勝利')) ids = ['win_good'];
   return ids && ids.every(id => NARR.clips[id]) ? ids : null;
+}
+// 播出需要音檔已解碼完成
+function narrClips(text) {
+  return NARR.buf ? narrIds(text) : null;
 }
 function narrPlay(ids) {
   if (!SND.ctx) audioInit();
@@ -3592,8 +3678,9 @@ function ttsDuck(on) {
 }
 
 // 旁白要念多久（毫秒），讓後面的事件等它念完；沒錄音的句子是 0
+// 用句子表算長度，音檔還在解碼也要先預留時間，免得解碼完成後突然有聲、跟後面的事件重疊
 function ttsMs(text) {
-  const clips = ttsOn() && narrClips(text);
+  const clips = ttsOn() && narrIds(text);
   return clips ? clips.reduce((t, c) => t + NARR.clips[c][1] * 1000, 0) + 300 : 0;
 }
 
@@ -3758,9 +3845,9 @@ function viewFor(k) {
   if (!end) {
     if (mine.role !== 'seer') v.checks = {};
     if (mine.role !== 'witch') Object.assign(v, { pot: { save: 0, poison: 0 }, savedTarget: {}, poisonT: null });
-    if (!(mine.role === 'wolf' || (mine.role === 'witch' && S.pot.save))) v.kill = null;
+    if (!(mine.alive && (mine.role === 'wolf' || (mine.role === 'witch' && S.pot.save)))) v.kill = null;
     if (mine.role !== 'guard') Object.assign(v, { guardT: null, lastGuard: null, guardHistory: {} });
-    if (mine.role !== 'wolf') v.wolfSuggest = null;
+    if (!(mine.alive && mine.role === 'wolf')) v.wolfSuggest = null;
     v.doubleSaveDays = {};
   }
   v.votes = k in S.votes ? { [k]: S.votes[k] } : {};
@@ -3817,7 +3904,7 @@ function onClientData(m) {
   S.day = Number(S.day) || 0;
   (S.ps || []).forEach((p, i) => { p.id = i; p.name = i === 0 && S.mp ? '阿遠' : CHARS[i].name; p.title = CHARS[i].title; });
   if (S.sel != null && !(S.ps && S.ps[S.sel] && pickable(S.ps[S.sel]))) S.sel = null;
-  render();
+  render(true); // 房主的 WebLLM 可能原地改寫了某則紀錄，長度不變也要重畫
 }
 
 function fallbackCopy(text, onOk) {
@@ -4184,7 +4271,11 @@ function computePositions(n) {
 }
 
 function rebuildSeats(n) {
-  if (!gltfCache || currentSeatCount === n) return;
+  if (!gltfCache) { // 3D 模型還沒好或載入失敗：仍讓名牌依圓桌位置排好，2D 也能玩
+    if (POS.length !== n) POS = computePositions(n);
+    return;
+  }
+  if (currentSeatCount === n) return;
   currentSeatCount = n;
   // 清理舊座位並釋放克隆材質／光環幾何體，避免切換板子累積 GPU 記憶體
   while (seatGroup.children.length) seatGroup.remove(seatGroup.children[0]);
@@ -4358,6 +4449,7 @@ new GLTFLoader().load(
   },
   () => {
     loadEl.textContent = '3D 模型載入失敗，仍可使用名牌遊玩。';
+    loadEl.classList.add('load-err');
   }
 );
 
@@ -4537,9 +4629,9 @@ function handleEvents() {
       delay += 450;
       narrate(t);
     } else if (t.includes('查驗結果')) {
-      sfx('seer');
+      schedule(delay, () => sfx('seer'));
     } else if (t.includes('解藥') || t.includes('毒藥')) {
-      sfx('potion');
+      schedule(delay, () => sfx('potion'));
     } else if (t.includes('開槍帶走')) {
       schedule(delay, () => sfx('gunshot'));
       delay += 520;
@@ -4583,6 +4675,7 @@ const cC = new THREE.Color();
 const sunTargetPos = new THREE.Vector3();
 const speakTargetPos = new THREE.Vector3();
 const labels = [];
+let pickableIds = new Set(); // 每次 render() 更新，供 60fps 迴圈使用
 const v3 = new THREE.Vector3();
 const clock = new THREE.Clock();
 
@@ -4666,7 +4759,7 @@ const clock = new THREE.Clock();
     o.head.forEach(h => { h.visible = !showWolf; });
     if (o.wolf) o.wolf.visible = !!showWolf;
 
-    const pk = p ? pickable(p) : false;
+    const pk = pickableIds.has(i);
     const sl = S.sel === i;
     const hov = hoveredPid === i && pk;
     const spk = speakingPid === i && t < speakingUntil;
@@ -4816,7 +4909,10 @@ function hitSeatAt(clientX, clientY) {
   raycaster.setFromCamera(pointerNDC, cam);
   const skip = camMode === 'fp' ? fpSeatId() : -1;
   const targets = skip >= 0 ? seatRoots.filter((_, i) => i !== skip) : seatRoots;
-  const hit = raycaster.intersectObjects(targets, true).find(h => h.object.userData.pid != null && h.object.visible);
+  const hit = raycaster.intersectObjects(targets, true).find(h => {
+    const pid = h.object.userData.pid;
+    return pid != null && h.object.visible && S.ps[pid] && S.ps[pid].alive && pickable(S.ps[pid]);
+  });
   return hit ? hit.object.userData.pid : null;
 }
 
@@ -4935,9 +5031,14 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 
 const AT_RE = new RegExp(`@(${['阿遠', ...CHARS.map(c => c.name)].join('|')})`, 'g'); // 紀錄裡的 @ 點名標成金色
 
-function renderLog() {
+let logRenderKey = '';
+function renderLog(force = false) {
   const lg = document.getElementById('log');
   if (!lg) return;
+  // 只有紀錄長度/視角/篩選真的變了才重建；否則每次點名牌都會重畫整份戰報（也讓螢幕閱讀器重複朗讀）
+  const key = `${S.gameId || ''}|${ME}|${S.logFilter || 'all'}|${S.log ? S.log.length : 0}`;
+  if (!force && key === logRenderKey) return;
+  logRenderKey = key;
   const entries = S.log || [{ t: '選擇角色配置並按下「開始遊戲」，為村莊發下身分牌。', c: '', key: true }];
   const filtered = entries.filter(e => sees(e) && (S.logFilter !== 'key' || e.key));
   lg.innerHTML = filtered.map(e => {
@@ -4950,27 +5051,31 @@ function renderLog() {
     }
     const llmTag = e.llm ? '<span class="ai-tag" title="由本機 WebLLM 生成">AI</span>' : '';
     // 主持人看私密紀錄時標出是誰的
-    const who = ME < 0 && e.to && e.to.length ? `〔${e.to.map(i => P(i).name).join('、')}〕` : '';
-    return `<div class="${e.c || ''}">${llmTag}${esc(who + txt(e.t)).replace(AT_RE, '<b class="at">$&</b>')}</div>`;
+    const who = ME < 0 && Array.isArray(e.to) && e.to.length ? `〔${e.to.map(i => P(i)?.name || '').join('、')}〕` : '';
+    const cls = ['n', 'd', 'x', 's', 'k'].includes(e.c) ? e.c : ''; // 多人連線時不接受房主傳來的任意 class
+    return `<div class="${cls}">${llmTag}${esc(who + txt(e.t)).replace(AT_RE, '<b class="at">$&</b>')}</div>`;
   }).join('');
   lg.scrollTop = lg.scrollHeight;
 }
 
 let lastActKey = '';
 
-function render() {
+function render(forceLog = false) {
   const L = document.getElementById('labels');
   L.innerHTML = '';
   labels.length = 0;
+  pickableIds = new Set();
 
   if (S.ps) {
     S.ps.forEach((p, i) => {
       const el = document.createElement('button');
       const ch = CHARS[i] || CHARS[0];
+      const canPick = pickable(p);
+      if (canPick) pickableIds.add(i);
       el.className = 'seat'
         + (p.alive ? '' : ' dead')
         + (i === ME ? ' me' : '')
-        + (pickable(p) ? ' pick' : '')
+        + (canPick ? ' pick' : '')
         + (S.sel === i ? ' sel' : '');
       el.innerHTML = `<span class="sname"><i class="dot" style="background:${ch.cloak}"></i>${p.name}${i === ME && p.name !== '你' ? '（你）' : ''}${p.alive ? '' : ' · 出局'}</span>` + txt(tag(p));
       el.onclick = () => {
@@ -5118,7 +5223,7 @@ function render() {
   });
 
   renderRoleCard();
-  renderLog();
+  renderLog(forceLog);
   sync3d();
   netSync();
 }

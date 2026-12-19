@@ -5,14 +5,16 @@ import json, pathlib, subprocess, sys, tempfile, wave
 
 SR, GAP = 24000, 0.25
 out = pathlib.Path(__file__).resolve().parent.parent / 'audio'
-manifest, src, drop = {}, {}, set()
+manifest, src = {}, {}
 for d in map(pathlib.Path, sys.argv[1:]):
-    for k, v in json.loads((d / 'manifest.json').read_text(encoding='utf-8')).items():
-        if k == '_drop':
-            drop.update(v)   # 補錄批標記的舊句（句子表已拿掉）
-        else:
+    data = json.loads((d / 'manifest.json').read_text(encoding='utf-8'))
+    for k in data.get('_drop', []):   # 補錄批標記的舊句（句子表已拿掉）；後面的資料夾仍可補回
+        manifest.pop(k, None)
+        src.pop(k, None)
+    for k, v in data.items():
+        if k != '_drop':
             manifest[k], src[k] = v, d
-ids = [k for k in manifest if not k.startswith('_') and k not in drop]
+ids = [k for k in manifest if not k.startswith('_')]
 trim = ('silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,areverse,'
         'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.08,areverse')
 
