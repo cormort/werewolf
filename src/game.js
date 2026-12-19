@@ -692,10 +692,10 @@ function toWitch() {
 
   if (witch.alive) {
     const canSaveTarget = S.pot.save && S.kill != null && (S.kill !== witch.id || canWitchSelfSave());
-    // AI 女巫首夜高機率救人；次夜視對方是否關鍵神職決定
+    // AI 女巫首夜一半機率救人（太高的話狼人首夜幾乎都白忙）；次夜視對方是否關鍵神職決定
     const hasGuard = S.ps.some(p => p.role === 'guard');
     const victimClaimedSeer = !hasGuard && S.kill != null && S.claims.some(c => c.role === 'seer' && c.by === S.kill);
-    if (canSaveTarget && (S.day === firstKillDay() ? Math.random() < 0.82 : (victimClaimedSeer || Math.random() < 0.45))) {
+    if (canSaveTarget && (S.day === firstKillDay() ? Math.random() < 0.5 : (victimClaimedSeer || Math.random() < 0.45))) {
       S.pot.save = 0;
       S.savedTarget[S.day] = S.kill;
       say(`🎙️ 女巫 ${nm(witch.id)} 用解藥救了 ${nm(S.kill)}。`, 's', { to: [] });
@@ -716,6 +716,7 @@ function toWitch() {
 function dawn() {
   // 守衛：守中刀口 → 不死；同守同救 → 奶穿（照死）
   const saved = S.savedTarget[S.day];
+  const attacked = saved != null ? saved : S.kill;
   if (S.guardT != null) {
     if (S.kill === S.guardT) S.kill = null;
     else if (saved != null && saved === S.guardT) {
@@ -726,6 +727,11 @@ function dawn() {
   const deadIds = [...new Set([S.kill, S.poisonT].filter(x => x != null))];
   S.nightDeaths = shuffle(deadIds); // 打亂順序，不讓夜死名單（會同步給玩家）洩露誰是刀死誰是毒死
   say(`── 第 ${S.day} 天 · 天亮了 ──`, 'd', { key: true });
+
+  const wolfSeats = alive().filter(p => p.role === 'wolf' && isHuman(p.id)).map(p => p.id);
+  if (attacked != null && !deadIds.includes(attacked) && wolfSeats.length) {
+    say(`🛡️ 你們昨晚襲擊了 ${nm(attacked)}，但他被救下來了。`, 's', { key: true, to: wolfSeats });
+  }
 
   if (!deadIds.length) {
     say('昨晚是平安夜，無人出局。', 'd', { key: true });
