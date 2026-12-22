@@ -201,6 +201,8 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
 .tip{font-size:12.5px;color:var(--mute);margin:0;text-align:center}
 
 /* ── 規則與 WebLLM 彈窗 ── */
+#pwa-update{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);z-index:9998;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;width:max-content;max-width:calc(100% - 24px);padding:10px 14px;border:1px solid var(--gold);border-radius:14px;background:var(--pan);box-shadow:0 8px 30px rgba(0,0,0,.5);font-weight:700}
+#pwa-update[hidden]{display:none}
 #rules-modal,#llm-modal{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:16px;background:rgba(5,8,18,.78);backdrop-filter:blur(6px)}
 #rules-modal[hidden],#llm-modal[hidden]{display:none}
 .llm-gpu{padding:8px 12px;border-radius:10px;font-size:13px;font-weight:700;background:rgba(255,255,255,.06);border:1px solid var(--line);margin-bottom:12px}
@@ -287,6 +289,10 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
     <p id="pwa-tip" class="tip" role="status" hidden></p>
   </div>
 </main>
+<div id="pwa-update" role="status" hidden>
+  <span>🆕 有新版本</span>
+  <span class="btns"><button id="pwa-now" class="b primary" type="button">立即更新</button><button id="pwa-later" class="b alt" type="button">稍後</button></span>
+</div>
 
 <div id="rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-title" hidden>
   <div class="modal-card">

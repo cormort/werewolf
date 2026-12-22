@@ -201,6 +201,8 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
 .tip{font-size:12.5px;color:var(--mute);margin:0;text-align:center}
 
 /* ── 規則與 WebLLM 彈窗 ── */
+#pwa-update{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);z-index:9998;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;width:max-content;max-width:calc(100% - 24px);padding:10px 14px;border:1px solid var(--gold);border-radius:14px;background:var(--pan);box-shadow:0 8px 30px rgba(0,0,0,.5);font-weight:700}
+#pwa-update[hidden]{display:none}
 #rules-modal,#llm-modal{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:16px;background:rgba(5,8,18,.78);backdrop-filter:blur(6px)}
 #rules-modal[hidden],#llm-modal[hidden]{display:none}
 .llm-gpu{padding:8px 12px;border-radius:10px;font-size:13px;font-weight:700;background:rgba(255,255,255,.06);border:1px solid var(--line);margin-bottom:12px}
@@ -287,6 +289,10 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
     <p id="pwa-tip" class="tip" role="status" hidden></p>
   </div>
 </main>
+<div id="pwa-update" role="status" hidden>
+  <span>🆕 有新版本</span>
+  <span class="btns"><button id="pwa-now" class="b primary" type="button">立即更新</button><button id="pwa-later" class="b alt" type="button">稍後</button></span>
+</div>
 
 <div id="rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-title" hidden>
   <div class="modal-card">
@@ -5747,11 +5753,21 @@ if ('serviceWorker' in navigator) {
   const tip = document.getElementById('pwa-tip'), sw = navigator.serviceWorker;
   const say = t => { tip.textContent = t; tip.hidden = !t; };
   const hadOld = !!sw.controller;
-  // 有新版：還在開局畫面就直接換新，玩到一半不打斷，下次打開才換
+  // 有新版（已下載好）：跳提醒讓玩家決定；玩到一半或在連線房間裡先不吵，等結束再跳。按「稍後」則下次打開自動是新版
+  const box = document.getElementById('pwa-update');
+  let timer = 0;
+  document.getElementById('pwa-now').onclick = () => location.reload();
+  document.getElementById('pwa-later').onclick = () => { clearInterval(timer); box.hidden = true; };
   sw.addEventListener('controllerchange', () => {
-    if (hadOld && S.phase === 'start' && !NET.role && !NET.busy && LLM.status === 'idle') location.reload();
+    if (!hadOld) return;
+    const show = () => { box.hidden = !['start', 'end'].includes(S.phase) || !!NET.role || NET.busy; };
+    clearInterval(timer);
+    timer = setInterval(show, 1000);
+    show();
   });
   sw.register('sw.js').then(reg => {
+    // 主畫面 App 常駐背景不會重新載入，切回來時主動問一次有沒有新版
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
     const w = reg.installing;
     if (hadOld || !w) return;
     say('📥 正在下載離線資料（約 12 MB）…');
