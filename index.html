@@ -4551,6 +4551,9 @@ let hoveredPid = null;
 let speakingPid = null;
 let speakingUntil = 0;
 let fastPace = false;
+// 省電：平時 30 幀；操作視角與其後 1 秒（等慣性停下）、鏡頭滑動時 60 幀
+let smoothUntil = 0, lastFrame = 0;
+const smooth = () => { smoothUntil = performance.now() + 1000; };
 let camResetting = false;
 let camMode = 'overview'; // 'overview' | 'fp'
 let fpYaw = 0;
@@ -4597,6 +4600,7 @@ function updateViewUI() {
 function setCamMode(mode, save = true) {
   const next = mode === 'fp' ? 'fp' : 'overview';
   camMode = next;
+  smooth();
   ctl.enabled = next === 'overview';
   fpDragging = false;
   fpPointerId = null;
@@ -5057,12 +5061,18 @@ const cC = new THREE.Color();
 const sunTargetPos = new THREE.Vector3();
 const speakTargetPos = new THREE.Vector3();
 const labels = [];
-let pickableIds = new Set(); // 每次 render() 更新，供 60fps 迴圈使用
+let pickableIds = new Set(); // 每次 render() 更新，供繪製迴圈使用
 const v3 = new THREE.Vector3();
 const clock = new THREE.Clock();
 
-(function loop() {
+['pointerdown', 'pointermove', 'wheel'].forEach(n => cv.addEventListener(n, e => { if (n !== 'pointermove' || e.buttons) smooth(); }, { passive: true }));
+
+(function loop(now = 0) {
   requestAnimationFrame(loop);
+  if (camResetting) smooth();
+  // 少等 4ms：螢幕更新時間會抖動，卡太準會漏掉一格
+  if (now - lastFrame < 1000 / (now < smoothUntil ? 60 : 30) - 4) return;
+  lastFrame = now;
   const dt = Math.min(clock.getDelta(), 0.1);
   const k = Math.min(1, dt * 3.2);
   const t = clock.elapsedTime;
