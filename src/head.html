@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>狼人殺 3D · 月下燭光圓桌</title>
 <meta name="claude:search" content="3D 單人狼人殺網頁遊戲：你和七至八名電腦村民圍著燭光圓桌站在月夜村莊裡，可旋轉視角。支援 8 人預女獵／9 人標準局／9 人騎士局／9 人守衛局／9 人共犯局，隨機或指定體驗狼人、預言家、女巫、獵人、騎士、守衛與村民，含白天發言互動、3D 對話氣泡、平票 PK、遺言與多情緒即時合成配樂。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -31,9 +31,10 @@
   --glass:rgba(12,16,32,.78);
   --shadow:0 10px 30px rgba(0,0,0,.45);
 }
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
-main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);height:100vh;height:100dvh}
+main{display:grid;grid-template-columns:minmax(0,1.62fr) minmax(380px,1fr);height:100vh;height:100dvh}
 
 /* ── 3D 舞台區 ── */
 #stage{position:relative;overflow:hidden;background:#0a1024;isolation:isolate}
@@ -50,9 +51,10 @@ main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);heigh
 .hud-title h1{font:900 30px/1.05 "Noto Serif TC",serif;margin:0;letter-spacing:.04em;background:linear-gradient(135deg,#fff8e6,var(--gold));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
 #phase{margin:4px 0 0;color:#e5eaf7;font-size:15px;font-weight:700}
 
-.hud-menu{display:flex;gap:6px;margin-left:auto;pointer-events:auto}
+.hud-menu{display:flex;align-items:center;gap:6px;margin-left:auto;pointer-events:auto}
+.stage-toggle{display:none}
 #settings{position:relative}
-.toolbar{position:absolute;right:0;top:calc(100% + 6px);display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:14px;background:rgba(10,14,28,.94);border:1px solid var(--line);box-shadow:var(--shadow);white-space:nowrap}
+.toolbar{position:absolute;right:0;top:calc(100% + 6px);display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:14px;background:rgba(10,14,28,.96);border:1px solid var(--line);box-shadow:var(--shadow);white-space:nowrap;z-index:25}
 .toolbar .tbtn{text-align:left}
 #settings summary{display:inline-flex;align-items:center;gap:6px;list-style:none;user-select:none}
 #settings summary::-webkit-details-marker{display:none}
@@ -86,7 +88,9 @@ main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);heigh
 .seat em{font-style:normal;font-size:13px;font-weight:700;padding:1px 6px;border-radius:99px;background:rgba(240,196,106,.16);color:var(--gold)}
 .seat em.talk{background:rgba(255,255,255,.14);color:#fff}
 .seat em.talk:hover{background:rgba(255,255,255,.3)}
-#talk{position:absolute;right:14px;bottom:14px;z-index:16;width:min(380px,calc(100% - 28px));max-height:55%;overflow-y:auto;padding:12px 14px;border-radius:14px;background:rgba(10,14,28,.94);border:1px solid var(--gold);box-shadow:var(--shadow);font-size:16px;line-height:1.5}
+#talk-backdrop{position:fixed;inset:0;z-index:9989;background:rgba(5,8,18,.58);backdrop-filter:blur(3px)}
+#talk-backdrop[hidden]{display:none}
+#talk{position:absolute;right:14px;bottom:14px;z-index:16;width:min(380px,calc(100% - 28px));max-height:55%;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 14px;border-radius:14px;background:rgba(10,14,28,.96);border:1px solid var(--gold);box-shadow:var(--shadow);font-size:15.5px;line-height:1.55}
 #talk[hidden]{display:none}
 .talk-head{display:flex;align-items:center;gap:8px}
 .talk-head button{margin-left:auto}
@@ -109,21 +113,36 @@ main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);heigh
 .bubble.fade{opacity:0}
 
 /* ── 右側操作與戰報區 ── */
-#side{display:flex;flex-direction:column;gap:12px;padding:14px;background:linear-gradient(180deg,#0e1326,#090d1a);border-left:1px solid var(--line);overflow:hidden}
-#act{background:var(--pan);border-radius:16px;padding:14px 16px;border:1px solid var(--line);border-top:4px solid var(--red);box-shadow:var(--shadow);max-height:52vh;overflow-y:auto;flex-shrink:0}
-#act,#log-wrap{zoom:1.4} /* 右側文字整體放大（vh 也會跟著放大，所以上面是 52 不是 73） */
-.phead{display:flex;flex-direction:column;gap:5px;margin-bottom:6px}
-.badge{align-self:flex-start;font-size:12px;font-weight:700;padding:2px 10px;border-radius:99px;letter-spacing:.03em;background:rgba(255,255,255,.1);color:var(--ink)}
+#side{display:flex;flex-direction:column;gap:12px;padding:14px;padding-right:calc(14px + env(safe-area-inset-right));padding-bottom:calc(14px + env(safe-area-inset-bottom));background:linear-gradient(180deg,#0e1326,#090d1a);border-left:1px solid var(--line);overflow:hidden}
+#act{background:var(--pan);border-radius:16px;padding:14px 16px;border:1px solid var(--line);border-top:4px solid var(--red);box-shadow:var(--shadow);overflow-y:auto;-webkit-overflow-scrolling:touch;flex-shrink:0}
+#side.log-expanded #act{display:none}
+/* 右側文字整體放大；--z 是操作區倍率，高度上限要除回來（dvh 也會跟著放大） */
+#act{--z:1.4;zoom:var(--z);max-height:calc(62dvh/var(--z))}
+#log-wrap{zoom:1.3}
+/* 發言／PK／遺言面板排緊湊，按鈕不用捲動就看得到，並留 200px 給圓桌紀錄 */
+#act:has(#chat-in){max-height:calc((100dvh - 200px)/var(--z))}
+#act:has(#chat-in) .phead{flex-direction:row;align-items:center}
+#act:has(#chat-in):has(#sel-target)>p{display:none}
+.mobile-tabs,#log-ticker{display:none}
+.phead{display:flex;flex-direction:column;gap:5px;margin-bottom:8px}
+.badge{align-self:flex-start;font-size:12.5px;font-weight:700;padding:3px 10px;border-radius:99px;letter-spacing:.03em;background:rgba(255,255,255,.1);color:var(--ink)}
 .badge.night{background:rgba(130,158,255,.2);color:#b7c9ff}
 .badge.day{background:rgba(240,196,106,.22);color:var(--gold)}
 .badge.red{background:rgba(224,68,80,.24);color:#ff8f98}
 .badge.seer{background:rgba(98,184,255,.22);color:#9ed5ff}
 .badge.witch{background:rgba(82,214,154,.22);color:#8bf2c2}
 .badge.good{background:rgba(66,200,142,.24);color:#8bf2c2}
-#act h2{font:900 22px/1.2 "Noto Serif TC",serif;margin:0}
-#act p{margin:0 0 9px;color:var(--mute);font-size:13.5px}
+#act h2{font:900 22px/1.22 "Noto Serif TC",serif;margin:0}
+#act p{margin:0 0 10px;color:var(--mute);font-size:14.5px;line-height:1.55}
 #act p b{color:var(--ink)}
-#act>.btns:last-child{position:sticky;bottom:-14px;margin:0 -16px -14px;padding:10px 16px 14px;border-radius:0 0 15px 15px;background:var(--pan)} /* 內容要捲動時，按鈕仍看得到 */
+#act>.btns:last-child{position:sticky;bottom:-14px;margin:2px -16px -14px;padding:10px 16px 14px;border-radius:0 0 15px 15px;background:var(--pan);border-top:1px solid rgba(255,255,255,.06)} /* 內容要捲動時，按鈕仍看得到 */
+
+/* ── 單鍵目標快選 ── */
+.target-picks{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.tpick{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:5px 12px;border-radius:10px;border:1.5px solid var(--line);background:rgba(9,13,26,.62);color:var(--ink);font:700 14px "Noto Sans TC",sans-serif;cursor:pointer;transition:border-color .14s,background .14s,transform .1s,box-shadow .14s}
+.tpick:hover{border-color:var(--gold);background:rgba(240,196,106,.1)}
+.tpick.on{border-color:var(--red-hi);background:rgba(224,68,80,.26);color:#fff;box-shadow:0 0 0 2px rgba(224,68,80,.3)}
+.tpick .dot{width:9px;height:9px;border-radius:50%;border:1px solid rgba(255,255,255,.55);flex-shrink:0}
 
 .grp{margin:0 0 9px}
 .grp summary{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:13px;font-weight:700;color:var(--gold);letter-spacing:.05em;cursor:pointer;list-style:none;user-select:none}
@@ -148,11 +167,10 @@ main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);heigh
 .pill.on{border-color:var(--red-hi);background:rgba(224,68,80,.2);color:#fff}
 
 .btns{display:flex;flex-wrap:wrap;gap:8px}
-.free-chat{display:flex;gap:8px;margin-bottom:10px}
-.free-chat input,.free-chat select{flex:1;min-height:40px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:rgba(9,13,26,.72);color:var(--ink);font:14px "Noto Sans TC",sans-serif}
-.free-chat{align-items:flex-end}
-.free-chat textarea{flex:1;min-width:0;min-height:40px;max-height:120px;padding:9px 12px;border-radius:10px;border:1.5px solid var(--line);background:rgba(9,13,26,.72);color:var(--ink);font:16px/1.35 "Noto Sans TC",sans-serif;resize:none;field-sizing:content}
-#phrases{margin:-2px 0 10px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.free-chat{display:flex;gap:8px;margin-bottom:10px;align-items:flex-end}
+.free-chat input,.free-chat select{flex:1;min-height:42px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:rgba(9,13,26,.72);color:var(--ink);font:16px "Noto Sans TC",sans-serif}
+.free-chat textarea{flex:1;min-width:0;min-height:42px;max-height:120px;padding:9px 12px;border-radius:10px;border:1.5px solid var(--line);background:rgba(9,13,26,.72);color:var(--ink);font:16px/1.35 "Noto Sans TC",sans-serif;resize:none;field-sizing:content}
+#phrases{margin:-2px 0 10px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-right:16px;mask-image:linear-gradient(90deg,#000 calc(100% - 18px),transparent)}
 #phrases .pill{flex:none}
 #chat-hint{margin:-4px 0 10px;font-size:14px;color:var(--gold)}
 #chat-hint:empty{display:none}
@@ -178,15 +196,15 @@ button.b:disabled{opacity:.38;cursor:not-allowed}
 button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
 
 /* ── 戰報紀錄 ── */
-#log-wrap{flex:1;display:flex;flex-direction:column;min-height:0;background:#080b16;border:1px solid var(--line);border-radius:16px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
-.log-head{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid #1a213b;background:#141a2e}
-.log-head span{font-size:12.5px;font-weight:700;color:var(--mute);letter-spacing:.05em}
-.tabs{display:flex;gap:4px}
-.tab{padding:3px 9px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--mute);font:700 12px "Noto Sans TC",sans-serif;cursor:pointer}
+#log-wrap{flex:1;display:flex;flex-direction:column;min-height:0;background:#080b16;border:1px solid var(--line);border-radius:16px;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.log-head{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid #1a213b;background:#141a2e}
+.log-head span{font-size:13.5px;font-weight:700;color:var(--mute);letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tabs{display:flex;align-items:center;gap:4px;flex-shrink:0}
+.tab{min-height:30px;padding:3px 10px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--mute);font:700 12.5px "Noto Sans TC",sans-serif;cursor:pointer}
 .tab.on{background:rgba(240,196,106,.16);border-color:rgba(240,196,106,.4);color:var(--gold)}
 
-#log{flex:1;padding:10px 14px;font-size:14px}
-#log>div{padding:5px 0;border-bottom:1px solid #151c33;line-height:1.5}
+#log{flex:1;padding:10px 14px;font-size:15px}
+#log>div{padding:6px 0;border-bottom:1px solid #151c33;line-height:1.58}
 #log .spk{color:#fff}
 #log .dot{display:inline-block;width:9px;height:9px;margin-right:6px;border-radius:50%;border:1px solid rgba(255,255,255,.55)}
 #log .n{color:#9ab2ff;font-weight:700;text-align:center;background:rgba(130,158,255,.08);border-radius:8px;padding:5px 8px;margin:4px 0;border:0}
@@ -214,63 +232,168 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
 .modal-card li{margin:4px 0}
 .modal-card li b{color:var(--ink)}
 
-/* 視窗較窄或較矮時縮小右側文字，留出高度給圓桌紀錄 */
-@media(max-width:1100px),(max-height:720px){#act,#log-wrap{zoom:1.22}#act{max-height:60vh}}
-@media(max-width:860px){
-  #act,#log-wrap{zoom:1.08}
-  main{grid-template-columns:minmax(0,1fr);height:auto}
-  /* 手機：標題與工具列移到 3D 畫面上方，不再蓋住後排名牌 */
-  #stage{display:flex;flex-direction:column}
-  #hud{position:relative;inset:auto;order:-1;padding:10px 10px 8px;gap:8px;background:#0a1024}
-  #cv{height:52vh;height:52dvh;min-height:320px}
-  .hud-title h1{font-size:24px}
-  .role-card{left:10px;bottom:10px;min-width:185px;padding:9px 11px}
-  #side{overflow:visible;border-left:0;border-top:1px solid var(--line)}
-  #act{max-height:none;overflow:visible}
-  #act>.btns:last-child{position:static}
-  .seat{font-size:13.5px;padding:4px 8px}
-  .seat em{font-size:11.5px;padding:1px 5px}
-  .bubble{font-size:13.5px;max-width:210px}
-  #log-wrap{max-height:360px}
-}
-/* 平板（iPad mini 等觸控裝置）：螢幕像素不少但實體小，上面為了省空間縮小的字在這裡放大 */
-@media(any-pointer:coarse) and (min-width:700px) and (max-width:1400px) and (min-height:600px){
-  #act,#log-wrap{zoom:1.5}
-  #phase,.rc-sub,.stat{font-size:17px}
-  .rc-name{font-size:21px}
-  .tbtn{min-height:44px;font-size:16px}
-  .seat{font-size:18px}
-  .seat em{font-size:15px}
-  .bubble{font-size:18.5px;max-width:300px}
-  #talk{font-size:18px}
-  #talk h4,#talk p,.tip{font-size:16.5px}
-  .modal-card ul,.modal-card h3{font-size:17px}
-  .chip small,.badge,.tab,.pill,.vpill,.recap-list{font-size:13px}
-}
-@media(any-pointer:coarse) and (min-width:861px) and (max-width:1400px) and (min-height:600px){
-  main{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-  #act{--z:1.6;zoom:var(--z);max-height:41vh}
-  #log-wrap{zoom:1.7}
-  #bubbles{z-index:16} /* 字大泡泡也高，會碰到標題，讓泡泡在上面 */
-  /* 有輸入框的面板（發言、PK、遺言）排緊湊一點，所有按鈕不用捲動就看得到 */
-  #act:has(#chat-in){max-height:calc((100vh - 140px)/var(--z));padding:9px 13px} /* 留 110px 給圓桌紀錄 */
-  #act:has(#chat-in) .phead{flex-direction:row;align-items:center;gap:8px}
-  #act:has(#chat-in) .phead h2{font-size:18px}
-  #act:has(#chat-in):has(#sel-target)>p{display:none} /* 發言的操作說明，輸入框的範例和按鈕已經講清楚 */
-  #act:has(#chat-in) .free-chat,#act:has(#chat-in) #phrases{margin-bottom:7px}
-  #act:has(#chat-in) .free-chat textarea,#act:has(#chat-in) .free-chat select{font-size:14.5px}
-  #act:has(#chat-in) .free-chat textarea:placeholder-shown{height:40px;white-space:nowrap;overflow:hidden}
-  #act:has(#chat-in)>.btns:last-child{position:static;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
-  #act:has(#chat-in)>.btns:last-child .b{padding:4px 6px;font-size:13.5px;line-height:1.25}
-  #act:has(#chat-in)>.btns:last-child .b{grid-column:span 3}
-  #act:has(#chat-in)>.btns:last-child .b:is([data-a=speakSeer],[data-a=lwSeer],[data-a=accuse],[data-a=defend],[data-a=toVote]){grid-column:span 2}
-  #act button.b{min-height:36px;padding:0 11px}
-  #side{gap:10px;padding:10px}
+/* 視窗較窄或較矮時縮小一點，留出高度給圓桌紀錄 */
+@media(max-width:1100px),(max-height:720px){#act{--z:1.22}#log-wrap{zoom:1.18}}
+
+/* ── 觸控裝置通用放大熱區（iPad mini、手機） ── */
+@media(any-pointer:coarse){
+  .tbtn{min-height:42px;padding:0 13px;font-size:14.5px}
+  .pill{min-height:38px;padding:6px 12px;font-size:14px}
+  .tpick{min-height:42px;padding:6px 13px;font-size:15px}
+  .tab{min-height:36px;padding:4px 11px;font-size:13.5px}
+  button.b{min-height:44px;font-size:15px}
+  .chip{padding:9px 11px}
+  .chip strong{font-size:14.5px}
+  .chip small{font-size:12.5px}
   #stage-tip{display:none}
 }
-/* 特別矮的平板視窗：按鈕區少放大一點，才不用捲動 */
-@media(any-pointer:coarse) and (min-width:861px) and (max-width:1400px) and (min-height:600px) and (max-height:640px),
-(any-pointer:coarse) and (min-width:861px) and (max-width:1100px) and (min-height:600px) and (max-height:700px){#act{--z:1.45}}
+
+/* ── iPad mini 與平板橫向（861px–1366px 觸控）：兩欄各半，右側文字再放大 ── */
+@media(any-pointer:coarse) and (min-width:861px) and (max-width:1366px){
+  main{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  #side{gap:10px;padding:10px;padding-right:calc(10px + env(safe-area-inset-right));padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+  #act{--z:1.5;padding:10px 13px}
+  #log-wrap{zoom:1.48}
+  #act button.b{min-height:32px;padding:0 11px}
+  #act .tpick{min-height:30px;padding:3px 9px;font-size:14px}
+  #act .pill{min-height:30px;padding:3px 10px;font-size:13px}
+  .log-head{padding:5px 10px}
+  .tab{min-height:28px;padding:2px 9px}
+  #act h2{font-size:19px}
+  #act p{font-size:15px}
+  #log{font-size:16px;padding:10px 14px}
+  #log>div{padding:7px 0;line-height:1.6}
+  .log-head span{font-size:14.5px}
+  #phase,.rc-sub,.stat{font-size:15px}
+  .rc-name{font-size:19px}
+  .role-card{left:12px;bottom:12px;min-width:210px;max-width:265px;padding:10px 12px}
+  .seat{font-size:16px;min-height:40px;padding:5px 11px}
+  .seat em{font-size:13.5px}
+  .bubble{font-size:16px;max-width:275px}
+  #bubbles{z-index:16}
+  /* 發言／PK／遺言面板緊湊排布，免捲動也能保留足夠高度給圓桌紀錄 */
+  #act:has(#chat-in){max-height:calc((100dvh - 150px)/var(--z));padding:8px 12px} /* 留 130px 給圓桌紀錄 */
+  #act:has(#chat-in) .free-chat textarea{min-height:36px;padding:6px 10px;font-size:14px}
+  #act:has(#chat-in) .free-chat textarea:placeholder-shown{height:36px;white-space:nowrap;overflow:hidden}
+  #act:has(#chat-in) .phead{flex-direction:row;align-items:center;gap:8px;margin-bottom:6px}
+  #act:has(#chat-in) .phead h2{font-size:19px}
+  #act:has(#chat-in):has(#sel-target)>p{display:none}
+  #act:has(#chat-in) .target-picks,#act:has(#chat-in) .free-chat,#act:has(#chat-in) #phrases{margin-bottom:7px}
+  #act:has(#chat-in)>.btns:last-child{position:static;margin:4px 0 0;padding:0;border-top:0}
+  #talk{font-size:18px} /* 留在左側舞台裡，不遮住別的角色，點誰就換誰 */
+  #talk h4,#talk p{font-size:16.5px}
+  .modal-card ul,.modal-card h3{font-size:16px}
+}
+
+/* ── iPad mini 直向與中小螢幕平板（680px–860px）：上方全寬 3D 圓桌 + 身分列 + 下方左右雙欄（操作｜紀錄） ── */
+@media(min-width:680px) and (max-width:860px){
+  main{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
+  #stage{display:flex;flex-direction:column;flex:none;overflow:visible}
+  #hud{position:relative;inset:auto;order:-1;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;gap:8px;background:#0a1024;border-bottom:1px solid rgba(255,255,255,.08)}
+  .hud-title{display:flex;align-items:baseline;gap:10px;padding:6px 12px;border-radius:12px}
+  .hud-title h1{font-size:21px}
+  #phase{margin:0;font-size:14.5px}
+  .stage-toggle{display:inline-flex;align-items:center}
+  #cv{height:38dvh;min-height:240px;max-height:420px;transition:height .2s ease}
+  main.stage-compact #cv{height:21dvh;min-height:150px}
+  main.stage-tall #cv{height:54dvh;max-height:560px}
+  .role-card{position:static;max-width:none;min-width:0;border-radius:0;border-left:0;border-right:0;border-bottom:1px solid var(--line);padding:7px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;box-shadow:none;background:rgba(16,22,42,.95)}
+  .rc-ico{font-size:22px}
+  .rc-name{font-size:16px}
+  .rc-sub{font-size:13px;margin-top:0}
+  .rc-stats{margin-top:0;padding-top:0;border-top:0;justify-content:flex-end}
+  .stat{font-size:13px}
+  #side{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,.94fr);grid-template-rows:minmax(0,1fr) auto;gap:10px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-left:0;border-top:0;overflow:hidden}
+  #pwa-tip{grid-column:1/-1;font-size:12px}
+  #act{--z:1.15;max-height:none;height:100%;overflow-y:auto;padding:12px 14px}
+  #stage{z-index:1} /* 發言視窗要蓋在操作區上面 */
+  #log-wrap{zoom:1.25}
+  #act:has(#chat-in){max-height:none}
+  #act:has(#chat-in) .phead{flex-direction:row;align-items:center;gap:8px;margin-bottom:6px}
+  #act:has(#chat-in) .phead h2{font-size:18px}
+  #act:has(#chat-in):has(#sel-target)>p{display:none}
+  #log-wrap{max-height:none;height:100%}
+  #btn-log-expand{display:none}
+  #log{font-size:15.5px}
+  .seat{font-size:15px;padding:5px 10px}
+  .seat em{font-size:12.5px}
+  .bubble{font-size:15px;max-width:250px}
+  #talk{position:fixed;left:50%;right:auto;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9990;width:min(540px,calc(100% - 28px));max-height:60dvh;font-size:16px}
+  #stage-tip{display:none}
+}
+
+/* ── 手機直向與窄螢幕（<= 679px）：App-Shell 零雙重捲動 + 底部操作／紀錄分頁 ── */
+@media(max-width:679px){
+  #act{--z:1}
+  #log-wrap{zoom:1}
+  #stage{z-index:1} /* 發言視窗要蓋在操作區上面 */
+  main{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
+  #stage{display:flex;flex-direction:column;flex:none;overflow:visible}
+  #hud{position:relative;inset:auto;order:-1;flex-wrap:nowrap;align-items:center;padding:calc(6px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 6px calc(8px + env(safe-area-inset-left));gap:6px;background:#0a1024;border-bottom:1px solid rgba(255,255,255,.08)}
+  .hud-title{flex:1;min-width:0;padding:6px 10px;border-radius:11px}
+  .hud-title h1{font-size:17px;line-height:1.1}
+  #phase{margin:2px 0 0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hud-menu{gap:4px;flex-shrink:0}
+  .hud-menu .tbtn{min-height:38px;padding:0 9px;font-size:13px}
+  .stage-toggle{display:inline-flex;align-items:center}
+  #cv{height:33dvh;min-height:195px;max-height:300px;transition:height .2s ease}
+  main.stage-compact #cv{height:155px;min-height:140px}
+  main.stage-tall #cv{height:52dvh;max-height:460px}
+  /* 身分卡改為舞台下方緊湊單列，絕不遮擋 3D 座位或與對話紀錄打架 */
+  .role-card{position:static;max-width:none;min-width:0;border-radius:0;border-left:0;border-right:0;border-bottom:1px solid var(--line);padding:6px 10px;display:flex;align-items:center;gap:8px;overflow-x:auto;scrollbar-width:none;box-shadow:none;background:rgba(16,22,42,.96)}
+  .rc-top{gap:7px;flex-shrink:0}
+  .rc-ico{font-size:20px}
+  .rc-name{font-size:14.5px;white-space:nowrap}
+  .rc-sub{display:none}
+  .rc-stats{margin-top:0;padding-top:0;border-top:0;flex-wrap:nowrap;flex-shrink:0}
+  .stat{font-size:12.5px;white-space:nowrap}
+  /* 手機分頁列與最新戰報提示列 */
+  .mobile-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:7px 10px 0;background:#0d1224;flex-shrink:0}
+  .mtab{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;border-radius:11px;border:1.5px solid var(--line);background:rgba(255,255,255,.04);color:var(--mute);font:700 14.5px "Noto Sans TC",sans-serif;cursor:pointer}
+  .mtab.on{border-color:var(--gold);background:rgba(240,196,106,.16);color:#fff}
+  .mbadge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:99px;background:var(--red);color:#fff;font-size:11.5px;font-weight:700}
+  .mbadge[hidden]{display:none}
+  #log-ticker{display:flex;align-items:center;gap:6px;width:100%;padding:6px 10px;border-radius:10px;border:1px solid #222b49;background:rgba(8,11,22,.82);color:var(--mute);font:13px/1.35 "Noto Sans TC",sans-serif;text-align:left;cursor:pointer;flex-shrink:0;overflow:hidden}
+  #log-ticker span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #log-ticker b{color:var(--gold);flex-shrink:0;font-size:12px}
+  #log-ticker[hidden]{display:none}
+  #side{flex:1;min-height:0;gap:8px;padding:8px calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));border-left:0;border-top:0;overflow:hidden}
+  #act,#act:has(#chat-in){flex:1;min-height:0;max-height:none;overflow-y:auto;padding:10px 12px}
+  #act h2{font-size:18px}
+  #act p{font-size:13.5px;margin-bottom:8px}
+  #act>.btns:last-child{bottom:-10px;margin:4px -12px -10px;padding:8px 12px 10px}
+  #act:has(#chat-in) .phead{flex-direction:row;align-items:center;gap:7px;margin-bottom:6px}
+  #act:has(#chat-in) .phead h2{font-size:16.5px}
+  #act:has(#chat-in):has(#sel-target)>p{display:none}
+  #act:has(#chat-in) .target-picks{gap:5px;margin-bottom:7px}
+  #act:has(#chat-in) .tpick{min-height:36px;padding:4px 10px;font-size:13.5px}
+  #act:has(#chat-in) .free-chat,#act:has(#chat-in) #phrases{margin-bottom:7px}
+  #act:has(#chat-in) .free-chat textarea{min-height:38px;padding:7px 10px}
+  #act:has(#chat-in) .free-chat .b{min-height:38px;padding:0 11px;font-size:14px}
+  #act:has(#chat-in) #phrases .pill{min-height:32px;padding:4px 10px;font-size:13px}
+  #act:has(#chat-in)>.btns:last-child{position:static;margin:4px 0 0;padding:0;border-top:0;gap:6px}
+  #act:has(#chat-in)>.btns:last-child .b{min-height:40px;padding:0 11px;font-size:14px;flex:1 1 auto}
+  #pwa-tip{font-size:11.5px;line-height:1.2}
+  #log-wrap{flex:1;min-height:0;max-height:none}
+  #btn-log-expand{display:none}
+  #side[data-mtab="act"] #log-wrap{display:none}
+  #side[data-mtab="log"] #act,#side[data-mtab="log"] #log-ticker{display:none}
+  .seat{font-size:13px;min-height:34px;padding:4px 8px}
+  .seat em{font-size:11px;padding:1px 5px}
+  .bubble{font-size:13.5px;max-width:210px;padding:6px 10px}
+  #talk{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:9990;width:auto;max-height:62dvh;font-size:15px}
+  .room-qr{flex-direction:column;align-items:flex-start}
+  #stage-tip{display:none}
+}
+/* 手機虛擬鍵盤彈出時自動縮窄 3D 區域，保留打字與送出空間 */
+@media(max-width:679px) and (max-height:520px){
+  #cv{height:110px;min-height:110px}
+  .role-card{display:none}
+}
+/* 極窄手機（<= 359px）配置卡片單欄排列 */
+@media(max-width:359px){
+  .chips{grid-template-columns:1fr}
+}
 </style>
 </head>
 <body>
@@ -279,6 +402,7 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
     <canvas id="cv" aria-label="3D 村莊圓桌，可拖曳旋轉"></canvas>
     <div id="labels"></div>
     <div id="bubbles"></div>
+    <div id="talk-backdrop" hidden></div>
     <div id="talk" role="region" aria-label="各輪發言紀錄" hidden></div>
     <div id="hud">
       <div class="hud-title">
@@ -286,6 +410,7 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
         <p id="phase">🌙 月下村莊</p>
       </div>
       <div class="hud-menu">
+      <button id="btn-stage-size" class="tbtn stage-toggle" type="button" aria-label="切換圓桌大小" title="展開或縮小 3D 圓桌">↕️ 圓桌</button>
       <button id="btn-rules" class="tbtn">📖 規則</button>
       <details id="settings">
       <summary class="tbtn">⚙️ 設定</summary>
@@ -304,7 +429,12 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
     <div id="load">載入 3D 村莊模型…</div>
   </div>
 
-  <div id="side">
+  <div id="mobile-tabs" class="mobile-tabs" role="tablist" aria-label="切換操作與戰報">
+    <button type="button" class="mtab on" data-mtab="act" role="tab" aria-selected="true">🎮 操作</button>
+    <button type="button" class="mtab" data-mtab="log" role="tab" aria-selected="false">📜 圓桌紀錄<span id="log-badge" class="mbadge" hidden></span></button>
+  </div>
+  <div id="side" data-mtab="act">
+    <button type="button" id="log-ticker" hidden><span id="log-ticker-text"></span><b>看紀錄 ▸</b></button>
     <section id="act"></section>
     <section id="log-wrap">
       <div class="log-head">
@@ -312,6 +442,7 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
         <div class="tabs">
           <button class="tab on" data-filter="all">全部</button>
           <button class="tab" data-filter="key">關鍵情報</button>
+          <button type="button" id="btn-log-expand" class="tab" aria-pressed="false" title="放大或還原紀錄區">⤢</button>
         </div>
       </div>
       <div id="log" aria-live="polite"></div>

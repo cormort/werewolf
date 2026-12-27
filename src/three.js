@@ -646,6 +646,8 @@ const cB = new THREE.Color();
 const cC = new THREE.Color();
 const sunTargetPos = new THREE.Vector3();
 const speakTargetPos = new THREE.Vector3();
+const labelsEl = document.getElementById('labels');
+const hudObstructions = [...document.querySelectorAll('.hud-title,.hud-menu,#role-card')];
 const labels = [];
 let pickableIds = new Set(); // 每次 render() 更新，供繪製迴圈使用
 const v3 = new THREE.Vector3();
@@ -851,7 +853,18 @@ const clock = new THREE.Clock();
     cam.updateMatrixWorld();
   }
 
-  // 3D 名牌與對話氣泡投影（依深度排序 z-index；第一人稱隱藏自己座位與視角外名牌）
+  // 3D 名牌與對話氣泡投影（先批次讀取尺寸再寫入樣式，避免強制重排；第一人稱隱藏自己座位與視角外名牌）
+  const o0 = labelsEl.getBoundingClientRect();
+  const placed = [];
+  for (let idx = 0; idx < hudObstructions.length; idx++) {
+    const e = hudObstructions[idx];
+    if (e.hidden) continue;
+    const r = e.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    const top = r.top - o0.top, bottom = r.bottom - o0.top;
+    if (bottom <= oy || top >= oy + h) continue; // 手機／直向平板的靜態 HUD 與身分卡不在畫布內，不需閃避
+    placed.push({ x: (r.left + r.right) / 2 - o0.left, y: bottom, pw: r.width, ph: r.height });
+  }
   const plates = [];
   labels.forEach((el, i) => {
     if (!POS[i]) return;
@@ -861,18 +874,15 @@ const clock = new THREE.Clock();
     v3.y = isDead ? (camMode === 'fp' ? 1.02 : 1.25) : (camMode === 'fp' ? 1.78 : (i === ME ? 1.65 : 2.15));
     v3.project(cam);
     const visible = !hideSelf && v3.z < 1 && v3.z > -1 && Math.abs(v3.x) < 1.08 && Math.abs(v3.y) < 1.12;
-    el.style.visibility = visible ? '' : 'hidden';
+    const pw = el.offsetWidth, ph = el.offsetHeight;
     const sx = ox + (v3.x + 1) * 0.5 * w;
     const sy = oy + (1 - v3.y) * 0.5 * h;
-    el.style.zIndex = String(Math.round((1 - v3.z) * 1000));
-    plates.push({ el, i, visible, z: v3.z, y: sy, ph: el.offsetHeight, pw: el.offsetWidth, x: Math.max(ox + el.offsetWidth / 2 + 4, Math.min(ox + w - el.offsetWidth / 2 - 4, sx)) });
+    const bubRec = activeBubbles.get(i);
+    const bw = bubRec && bubRec.el ? bubRec.el.offsetWidth : 0;
+    const bh = bubRec && bubRec.el ? bubRec.el.offsetHeight : 0;
+    plates.push({ el, i, visible, z: v3.z, y: sy, ph, pw, x: Math.max(ox + pw / 2 + 4, Math.min(ox + w - pw / 2 - 4, sx)), bubRec, bw, bh });
   });
   // 名牌互相蓋住（或被標題、身分卡蓋住）時，近的留在原位，遠的移到最近的空位；真的沒空位就不動
-  const o0 = document.getElementById('labels').getBoundingClientRect();
-  const placed = [...document.querySelectorAll('.hud-title,.hud-menu,#role-card')].map(e => {
-    const r = e.getBoundingClientRect();
-    return { x: (r.left + r.right) / 2 - o0.left, y: r.bottom - o0.top, pw: r.width, ph: r.height };
-  }).filter(q => q.pw);
   plates.sort((a, b) => a.z - b.z).forEach(p => {
     if (p.visible) {
       const free = (x, y) => x - p.pw / 2 >= ox && x + p.pw / 2 <= ox + w && y - p.ph >= oy && y <= oy + h
@@ -889,15 +899,16 @@ const clock = new THREE.Clock();
       }
       placed.push(p);
     }
-    const { el, i, visible, x: sx, y: sy } = p;
+    const { el, visible, x: sx, y: sy, ph, bubRec, bw, bh } = p;
+    el.style.visibility = visible ? '' : 'hidden';
+    el.style.zIndex = String(Math.round((1 - p.z) * 1000));
     el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`;
 
-    const bubRec = activeBubbles.get(i);
     if (bubRec && bubRec.el) {
       bubRec.el.style.visibility = visible ? '' : 'hidden';
       // 名牌高度會隨標籤變，泡泡放在它正上方；長的泡泡不要超出畫面被裁掉
-      const half = bubRec.el.offsetWidth / 2 + 4;
-      const by = Math.max(sy - el.offsetHeight - 8, oy + bubRec.el.offsetHeight + 4);
+      const half = bw / 2 + 4;
+      const by = Math.max(sy - ph - 8, oy + bh + 4);
       const bx = Math.max(ox + half, Math.min(ox + w - half, sx));
       bubRec.el.style.transform = `translate(${bx}px,${by}px) translate(-50%,-100%)`;
       bubRec.el.style.zIndex = String(Math.round((1 - p.z) * 1000) + 500);
@@ -1044,10 +1055,13 @@ const AT_RE = new RegExp(`@(你|${NAMES})`, 'g'); // 紀錄裡的 @ 點名標成
 // ── 名牌上的發言次數；點開看這個人每天說了什麼、投給誰、被誰投（都是公開資訊） ──
 let talkId = null;
 const talksOf = id => (S.log || []).filter(e => e.speaker === id && e.bubble && !e.to);
+const isMobileLayout = () => window.matchMedia('(max-width: 679px)').matches;
 function renderTalk() {
   const el = document.getElementById('talk');
+  const bg = document.getElementById('talk-backdrop');
   if (!S.ps || !P(talkId)) talkId = null;
   el.hidden = talkId == null;
+  if (bg) bg.hidden = el.hidden || !isMobileLayout(); // 只有手機加遮罩；平板要能直接點別的角色換人看
   if (el.hidden) return;
   const id = talkId, talks = talksOf(id), who = x => esc(txt(nm(x)));
   const days = Array.from({ length: S.day }, (_, i) => i + 1).map(d => {
@@ -1062,14 +1076,55 @@ function renderTalk() {
   el.querySelector('button').onclick = () => { talkId = null; renderTalk(); };
 }
 
+// ── 手機底部操作／紀錄分頁與未讀提示 ──
+let mobileTab = 'act';
+let logSeenCount = 0;
+let lastTurnKey = '';
+function setMobileTab(tab) {
+  mobileTab = tab === 'log' ? 'log' : 'act';
+  const side = document.getElementById('side');
+  if (side) side.dataset.mtab = mobileTab;
+  document.querySelectorAll('[data-mtab]').forEach(b => {
+    if (b.tagName !== 'BUTTON') return;
+    const on = b.dataset.mtab === mobileTab;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', String(on));
+  });
+  if (mobileTab === 'log') {
+    logSeenCount = (S.log || []).filter(e => sees(e)).length;
+    updateMobileBadge();
+    const wrap = document.getElementById('log-wrap');
+    if (wrap) wrap.scrollTop = wrap.scrollHeight;
+  }
+}
+function updateMobileBadge() {
+  const entries = (S.log || []).filter(e => sees(e));
+  const badge = document.getElementById('log-badge');
+  const ticker = document.getElementById('log-ticker');
+  const tickerText = document.getElementById('log-ticker-text');
+  if (mobileTab === 'log' || !S.ps) logSeenCount = entries.length;
+  const unread = Math.max(0, entries.length - logSeenCount);
+  if (badge) {
+    badge.textContent = unread > 99 ? '99+' : String(unread);
+    badge.hidden = unread === 0;
+  }
+  if (ticker && tickerText) {
+    const latest = entries[entries.length - 1];
+    ticker.hidden = !S.ps || !latest;
+    if (latest) tickerText.textContent = txt(latest.t);
+  }
+}
+
 // 點人物：圓桌紀錄只留他的發言（能選的時候同時選為目標），再點一次或按「全部」恢復
 let logWho = null, logWhoAt = '';
 const phaseKey = () => `${S.gameId}|${S.day}|${S.phase}`;
 function clickSeat(id) {
-  if (pickable(P(id))) S.sel = logWho = S.sel === id ? null : id;
+  const canPick = pickable(P(id));
+  if (canPick) S.sel = logWho = S.sel === id ? null : id;
   else logWho = logWho === id ? null : id;
   logWhoAt = phaseKey();
   if (talkId != null) talkId = id; // 左側發言視窗開著時，跟著換成點選的人
+  if (!canPick && logWho != null && isMobileLayout()) setMobileTab('log');
   render();
 }
 
@@ -1109,6 +1164,7 @@ function renderLog(force = false) {
   }).join(''));
   const logWrap = lg.closest('#log-wrap');
   logWrap.scrollTop = logWrap.scrollHeight;
+  updateMobileBadge();
 }
 
 let lastActKey = '';
@@ -1171,6 +1227,7 @@ function render(forceLog = false) {
 
   const actEl = document.getElementById('act');
   const actKey = `${S.gameId || ''}:${S.phase}:${S.day || 0}`;
+  const prevScroll = actKey === lastActKey ? actEl.scrollTop : 0;
   let draft = null;
   if (actKey === lastActKey) {
     const prevIn = actEl.querySelector('#chat-in, #room-in');
@@ -1184,8 +1241,14 @@ function render(forceLog = false) {
       };
     }
   }
+  const turnKey = `${actKey}:${myTurn()}`;
+  if (turnKey !== lastTurnKey) {
+    lastTurnKey = turnKey;
+    if (isMobileLayout() && (myTurn() || S.phase === 'end' || S.phase === 'start')) setMobileTab('act');
+  }
   lastActKey = actKey;
   actEl.innerHTML = pn(txt(panel()));
+  if (prevScroll > 0) actEl.scrollTop = prevScroll;
   const phrasesEl = document.getElementById('phrases');
   if (phrasesEl) phrasesEl.addEventListener('wheel', e => {
     if (phrasesEl.scrollWidth <= phrasesEl.clientWidth || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
@@ -1214,8 +1277,13 @@ function render(forceLog = false) {
   document.querySelectorAll('[data-a]').forEach(el => {
     el.onclick = () => doAct(el.dataset.a, { t: el.dataset.t, text: chatVal() });
   });
-  const selT = document.getElementById('sel-target');
-  if (selT) selT.onchange = () => { S.sel = selT.value === '' ? null : Number(selT.value); render(); };
+  document.querySelectorAll('[data-pick]').forEach(el => {
+    el.onclick = () => {
+      const id = Number(el.dataset.pick);
+      S.sel = S.sel === id ? null : id;
+      render();
+    };
+  });
   const chatIn = document.getElementById('chat-in');
   const atList = document.getElementById('at-list');
   if (chatIn && atList) {
@@ -1322,10 +1390,53 @@ function render(forceLog = false) {
 function bindStageUI() {
   bindAudioControls();
 
-  // 設定按鈕列可收合，記住上次的選擇
+  // 設定按鈕列可收合，記住上次的選擇；點擊外部自動收起（避免在平板／手機遮擋畫面）
   const settings = document.getElementById('settings');
   try { settings.open = localStorage.getItem('ww-settings') === 'on'; } catch (e) {}
   settings.ontoggle = () => { try { localStorage.setItem('ww-settings', settings.open ? 'on' : 'off'); } catch (e) {} };
+  document.addEventListener('pointerdown', e => {
+    if (settings && settings.open && !settings.contains(e.target)) settings.open = false;
+  });
+
+  // 手機／直向平板：切換 3D 圓桌高度（標準 → 縮小 → 放大）
+  const mainEl = document.querySelector('main');
+  const stageSizeBtn = document.getElementById('btn-stage-size');
+  const stageModes = ['', 'stage-compact', 'stage-tall'];
+  const stageLabels = ['↕️ 圓桌', '🔼 展開圓桌', '🔽 縮小圓桌'];
+  let stageModeIdx = 0;
+  if (stageSizeBtn && mainEl) {
+    stageSizeBtn.onclick = () => {
+      stageModes.forEach(c => { if (c) mainEl.classList.remove(c); });
+      stageModeIdx = (stageModeIdx + 1) % stageModes.length;
+      if (stageModes[stageModeIdx]) mainEl.classList.add(stageModes[stageModeIdx]);
+      stageSizeBtn.textContent = stageLabels[stageModeIdx];
+      smooth();
+      lastFrame = 0;
+    };
+  }
+
+  // 桌機／iPad 橫向：單鍵放大／還原圓桌紀錄區
+  const sideEl = document.getElementById('side');
+  const logExpandBtn = document.getElementById('btn-log-expand');
+  if (logExpandBtn && sideEl) {
+    logExpandBtn.onclick = () => {
+      const expanded = sideEl.classList.toggle('log-expanded');
+      logExpandBtn.textContent = expanded ? '⤡' : '⤢';
+      logExpandBtn.setAttribute('aria-pressed', String(expanded));
+      logExpandBtn.classList.toggle('on', expanded);
+    };
+  }
+
+  // 手機操作／紀錄分頁與最新戰報跳轉
+  document.querySelectorAll('#mobile-tabs [data-mtab]').forEach(b => {
+    b.onclick = () => setMobileTab(b.dataset.mtab);
+  });
+  const ticker = document.getElementById('log-ticker');
+  if (ticker) ticker.onclick = () => setMobileTab('log');
+
+  // 對話紀錄彈層點擊背景關閉
+  const talkBg = document.getElementById('talk-backdrop');
+  if (talkBg) talkBg.onclick = () => { talkId = null; renderTalk(); };
 
   const viewBtn = document.getElementById('btn-view');
   if (viewBtn) viewBtn.onclick = () => setCamMode(camMode === 'fp' ? 'overview' : 'fp');

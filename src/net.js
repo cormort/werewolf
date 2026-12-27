@@ -168,7 +168,12 @@ function netSync() {
   if (NET.role !== 'host') return;
   const lobby = { code: NET.code, mode: S.mode, safeFirst: !!S.safeFirst, noSave1: !!S.noSave1, randName: !!S.randName, modOnly: NET.modOnly, allRandom: NET.allRandom, seats: netHumans() };
   NET.conns.forEach((seat, conn) => {
-    if (conn.open) conn.send({ k: 'state', seat, S: viewFor(seat), lobby });
+    if (!conn.open) return;
+    const msg = { k: 'state', seat, S: viewFor(seat), lobby };
+    const sig = JSON.stringify(msg);
+    if (conn._lastSync === sig) return;
+    conn._lastSync = sig;
+    conn.send(msg);
   });
 }
 
@@ -206,6 +211,7 @@ function onClientData(m) {
   if (m.k === 'bye') return netReset('房主關閉了房間');
   if (m.k === 'full') { NET.err = String(m.msg || '無法加入'); return; }
   if (m.k !== 'state' || !m.S || !Number.isInteger(m.seat) || !CHARS[m.seat] || !MODES[m.S.mode]) return;
+  if (m.S.ps && (!Array.isArray(m.S.ps) || m.S.ps.length > CHARS.length)) return;
   const fresh = m.S.gameId !== S.gameId || m.S.phase !== S.phase;
   const keep = { sel: fresh ? null : S.sel, logFilter: S.logFilter || 'all', rolePref: S.rolePref };
   ME = m.seat;
@@ -301,7 +307,7 @@ function netLobbyBox() {
   return fold('net', '多人連線', '和朋友一起玩', `
         <p>空位由電腦補上。</p>
         <div class="free-chat">
-          <input id="room-in" type="text" maxlength="4" placeholder="輸入 4 碼房間代碼" autocomplete="off" value="${NET.code}">
+          <input id="room-in" type="text" maxlength="4" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="輸入 4 碼房間代碼" autocomplete="off" value="${NET.code}">
           ${btn('netJoin', '🚪 加入房間', false, 'alt')}
           ${btn('netHost', '🌐 建立房間', false, 'alt')}
         </div>${err}`, !!(NET.err || NET.code));

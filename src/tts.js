@@ -14,9 +14,11 @@ Promise.all([
 function narrDecode() {
   if (!NARR.raw || !SND.ctx || NARR.decoding) return;
   NARR.decoding = true;
-  SND.ctx.decodeAudioData(NARR.raw).then(buf => {
+  const bufCopy = NARR.raw.slice(0);
+  SND.ctx.decodeAudioData(bufCopy).then(buf => {
     NARR.buf = buf;
     NARR.raw = null;
+    NARR.decoding = false;
     removeEventListener('pointerdown', narrDecode);
   }).catch(() => { NARR.decoding = false; });
 }

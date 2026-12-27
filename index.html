@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>狼人殺 3D · 月下燭光圓桌</title>
 <meta name="claude:search" content="3D 單人狼人殺網頁遊戲：你和七至八名電腦村民圍著燭光圓桌站在月夜村莊裡，可旋轉視角。支援 8 人預女獵／9 人標準局／9 人騎士局／9 人守衛局／9 人共犯局，隨機或指定體驗狼人、預言家、女巫、獵人、騎士、守衛與村民，含白天發言互動、3D 對話氣泡、平票 PK、遺言與多情緒即時合成配樂。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -31,9 +31,10 @@
   --glass:rgba(12,16,32,.78);
   --shadow:0 10px 30px rgba(0,0,0,.45);
 }
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
-main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);height:100vh;height:100dvh}
+main{display:grid;grid-template-columns:minmax(0,1.62fr) minmax(380px,1fr);height:100vh;height:100dvh}
 
 /* ── 3D 舞台區 ── */
 #stage{position:relative;overflow:hidden;background:#0a1024;isolation:isolate}
@@ -50,9 +51,10 @@ main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);heigh
 .hud-title h1{font:900 30px/1.05 "Noto Serif TC",serif;margin:0;letter-spacing:.04em;background:linear-gradient(135deg,#fff8e6,var(--gold));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
 #phase{margin:4px 0 0;color:#e5eaf7;font-size:15px;font-weight:700}
 
-.hud-menu{display:flex;gap:6px;margin-left:auto;pointer-events:auto}
+.hud-menu{display:flex;align-items:center;gap:6px;margin-left:auto;pointer-events:auto}
+.stage-toggle{display:none}
 #settings{position:relative}
-.toolbar{position:absolute;right:0;top:calc(100% + 6px);display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:14px;background:rgba(10,14,28,.94);border:1px solid var(--line);box-shadow:var(--shadow);white-space:nowrap}
+.toolbar{position:absolute;right:0;top:calc(100% + 6px);display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:14px;background:rgba(10,14,28,.96);border:1px solid var(--line);box-shadow:var(--shadow);white-space:nowrap;z-index:25}
 .toolbar .tbtn{text-align:left}
 #settings summary{display:inline-flex;align-items:center;gap:6px;list-style:none;user-select:none}
 #settings summary::-webkit-details-marker{display:none}
@@ -86,7 +88,9 @@ main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);heigh
 .seat em{font-style:normal;font-size:13px;font-weight:700;padding:1px 6px;border-radius:99px;background:rgba(240,196,106,.16);color:var(--gold)}
 .seat em.talk{background:rgba(255,255,255,.14);color:#fff}
 .seat em.talk:hover{background:rgba(255,255,255,.3)}
-#talk{position:absolute;right:14px;bottom:14px;z-index:16;width:min(380px,calc(100% - 28px));max-height:55%;overflow-y:auto;padding:12px 14px;border-radius:14px;background:rgba(10,14,28,.94);border:1px solid var(--gold);box-shadow:var(--shadow);font-size:16px;line-height:1.5}
+#talk-backdrop{position:fixed;inset:0;z-index:9989;background:rgba(5,8,18,.58);backdrop-filter:blur(3px)}
+#talk-backdrop[hidden]{display:none}
+#talk{position:absolute;right:14px;bottom:14px;z-index:16;width:min(380px,calc(100% - 28px));max-height:55%;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 14px;border-radius:14px;background:rgba(10,14,28,.96);border:1px solid var(--gold);box-shadow:var(--shadow);font-size:15.5px;line-height:1.55}
 #talk[hidden]{display:none}
 .talk-head{display:flex;align-items:center;gap:8px}
 .talk-head button{margin-left:auto}
@@ -109,21 +113,36 @@ main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);heigh
 .bubble.fade{opacity:0}
 
 /* ── 右側操作與戰報區 ── */
-#side{display:flex;flex-direction:column;gap:12px;padding:14px;background:linear-gradient(180deg,#0e1326,#090d1a);border-left:1px solid var(--line);overflow:hidden}
-#act{background:var(--pan);border-radius:16px;padding:14px 16px;border:1px solid var(--line);border-top:4px solid var(--red);box-shadow:var(--shadow);max-height:52vh;overflow-y:auto;flex-shrink:0}
-#act,#log-wrap{zoom:1.4} /* 右側文字整體放大（vh 也會跟著放大，所以上面是 52 不是 73） */
-.phead{display:flex;flex-direction:column;gap:5px;margin-bottom:6px}
-.badge{align-self:flex-start;font-size:12px;font-weight:700;padding:2px 10px;border-radius:99px;letter-spacing:.03em;background:rgba(255,255,255,.1);color:var(--ink)}
+#side{display:flex;flex-direction:column;gap:12px;padding:14px;padding-right:calc(14px + env(safe-area-inset-right));padding-bottom:calc(14px + env(safe-area-inset-bottom));background:linear-gradient(180deg,#0e1326,#090d1a);border-left:1px solid var(--line);overflow:hidden}
+#act{background:var(--pan);border-radius:16px;padding:14px 16px;border:1px solid var(--line);border-top:4px solid var(--red);box-shadow:var(--shadow);overflow-y:auto;-webkit-overflow-scrolling:touch;flex-shrink:0}
+#side.log-expanded #act{display:none}
+/* 右側文字整體放大；--z 是操作區倍率，高度上限要除回來（dvh 也會跟著放大） */
+#act{--z:1.4;zoom:var(--z);max-height:calc(62dvh/var(--z))}
+#log-wrap{zoom:1.3}
+/* 發言／PK／遺言面板排緊湊，按鈕不用捲動就看得到，並留 200px 給圓桌紀錄 */
+#act:has(#chat-in){max-height:calc((100dvh - 200px)/var(--z))}
+#act:has(#chat-in) .phead{flex-direction:row;align-items:center}
+#act:has(#chat-in):has(#sel-target)>p{display:none}
+.mobile-tabs,#log-ticker{display:none}
+.phead{display:flex;flex-direction:column;gap:5px;margin-bottom:8px}
+.badge{align-self:flex-start;font-size:12.5px;font-weight:700;padding:3px 10px;border-radius:99px;letter-spacing:.03em;background:rgba(255,255,255,.1);color:var(--ink)}
 .badge.night{background:rgba(130,158,255,.2);color:#b7c9ff}
 .badge.day{background:rgba(240,196,106,.22);color:var(--gold)}
 .badge.red{background:rgba(224,68,80,.24);color:#ff8f98}
 .badge.seer{background:rgba(98,184,255,.22);color:#9ed5ff}
 .badge.witch{background:rgba(82,214,154,.22);color:#8bf2c2}
 .badge.good{background:rgba(66,200,142,.24);color:#8bf2c2}
-#act h2{font:900 22px/1.2 "Noto Serif TC",serif;margin:0}
-#act p{margin:0 0 9px;color:var(--mute);font-size:13.5px}
+#act h2{font:900 22px/1.22 "Noto Serif TC",serif;margin:0}
+#act p{margin:0 0 10px;color:var(--mute);font-size:14.5px;line-height:1.55}
 #act p b{color:var(--ink)}
-#act>.btns:last-child{position:sticky;bottom:-14px;margin:0 -16px -14px;padding:10px 16px 14px;border-radius:0 0 15px 15px;background:var(--pan)} /* 內容要捲動時，按鈕仍看得到 */
+#act>.btns:last-child{position:sticky;bottom:-14px;margin:2px -16px -14px;padding:10px 16px 14px;border-radius:0 0 15px 15px;background:var(--pan);border-top:1px solid rgba(255,255,255,.06)} /* 內容要捲動時，按鈕仍看得到 */
+
+/* ── 單鍵目標快選 ── */
+.target-picks{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.tpick{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:5px 12px;border-radius:10px;border:1.5px solid var(--line);background:rgba(9,13,26,.62);color:var(--ink);font:700 14px "Noto Sans TC",sans-serif;cursor:pointer;transition:border-color .14s,background .14s,transform .1s,box-shadow .14s}
+.tpick:hover{border-color:var(--gold);background:rgba(240,196,106,.1)}
+.tpick.on{border-color:var(--red-hi);background:rgba(224,68,80,.26);color:#fff;box-shadow:0 0 0 2px rgba(224,68,80,.3)}
+.tpick .dot{width:9px;height:9px;border-radius:50%;border:1px solid rgba(255,255,255,.55);flex-shrink:0}
 
 .grp{margin:0 0 9px}
 .grp summary{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:13px;font-weight:700;color:var(--gold);letter-spacing:.05em;cursor:pointer;list-style:none;user-select:none}
@@ -148,11 +167,10 @@ main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);heigh
 .pill.on{border-color:var(--red-hi);background:rgba(224,68,80,.2);color:#fff}
 
 .btns{display:flex;flex-wrap:wrap;gap:8px}
-.free-chat{display:flex;gap:8px;margin-bottom:10px}
-.free-chat input,.free-chat select{flex:1;min-height:40px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:rgba(9,13,26,.72);color:var(--ink);font:14px "Noto Sans TC",sans-serif}
-.free-chat{align-items:flex-end}
-.free-chat textarea{flex:1;min-width:0;min-height:40px;max-height:120px;padding:9px 12px;border-radius:10px;border:1.5px solid var(--line);background:rgba(9,13,26,.72);color:var(--ink);font:16px/1.35 "Noto Sans TC",sans-serif;resize:none;field-sizing:content}
-#phrases{margin:-2px 0 10px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.free-chat{display:flex;gap:8px;margin-bottom:10px;align-items:flex-end}
+.free-chat input,.free-chat select{flex:1;min-height:42px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:rgba(9,13,26,.72);color:var(--ink);font:16px "Noto Sans TC",sans-serif}
+.free-chat textarea{flex:1;min-width:0;min-height:42px;max-height:120px;padding:9px 12px;border-radius:10px;border:1.5px solid var(--line);background:rgba(9,13,26,.72);color:var(--ink);font:16px/1.35 "Noto Sans TC",sans-serif;resize:none;field-sizing:content}
+#phrases{margin:-2px 0 10px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-right:16px;mask-image:linear-gradient(90deg,#000 calc(100% - 18px),transparent)}
 #phrases .pill{flex:none}
 #chat-hint{margin:-4px 0 10px;font-size:14px;color:var(--gold)}
 #chat-hint:empty{display:none}
@@ -178,15 +196,15 @@ button.b:disabled{opacity:.38;cursor:not-allowed}
 button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
 
 /* ── 戰報紀錄 ── */
-#log-wrap{flex:1;display:flex;flex-direction:column;min-height:0;background:#080b16;border:1px solid var(--line);border-radius:16px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
-.log-head{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid #1a213b;background:#141a2e}
-.log-head span{font-size:12.5px;font-weight:700;color:var(--mute);letter-spacing:.05em}
-.tabs{display:flex;gap:4px}
-.tab{padding:3px 9px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--mute);font:700 12px "Noto Sans TC",sans-serif;cursor:pointer}
+#log-wrap{flex:1;display:flex;flex-direction:column;min-height:0;background:#080b16;border:1px solid var(--line);border-radius:16px;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.log-head{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid #1a213b;background:#141a2e}
+.log-head span{font-size:13.5px;font-weight:700;color:var(--mute);letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tabs{display:flex;align-items:center;gap:4px;flex-shrink:0}
+.tab{min-height:30px;padding:3px 10px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--mute);font:700 12.5px "Noto Sans TC",sans-serif;cursor:pointer}
 .tab.on{background:rgba(240,196,106,.16);border-color:rgba(240,196,106,.4);color:var(--gold)}
 
-#log{flex:1;padding:10px 14px;font-size:14px}
-#log>div{padding:5px 0;border-bottom:1px solid #151c33;line-height:1.5}
+#log{flex:1;padding:10px 14px;font-size:15px}
+#log>div{padding:6px 0;border-bottom:1px solid #151c33;line-height:1.58}
 #log .spk{color:#fff}
 #log .dot{display:inline-block;width:9px;height:9px;margin-right:6px;border-radius:50%;border:1px solid rgba(255,255,255,.55)}
 #log .n{color:#9ab2ff;font-weight:700;text-align:center;background:rgba(130,158,255,.08);border-radius:8px;padding:5px 8px;margin:4px 0;border:0}
@@ -214,63 +232,168 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
 .modal-card li{margin:4px 0}
 .modal-card li b{color:var(--ink)}
 
-/* 視窗較窄或較矮時縮小右側文字，留出高度給圓桌紀錄 */
-@media(max-width:1100px),(max-height:720px){#act,#log-wrap{zoom:1.22}#act{max-height:60vh}}
-@media(max-width:860px){
-  #act,#log-wrap{zoom:1.08}
-  main{grid-template-columns:minmax(0,1fr);height:auto}
-  /* 手機：標題與工具列移到 3D 畫面上方，不再蓋住後排名牌 */
-  #stage{display:flex;flex-direction:column}
-  #hud{position:relative;inset:auto;order:-1;padding:10px 10px 8px;gap:8px;background:#0a1024}
-  #cv{height:52vh;height:52dvh;min-height:320px}
-  .hud-title h1{font-size:24px}
-  .role-card{left:10px;bottom:10px;min-width:185px;padding:9px 11px}
-  #side{overflow:visible;border-left:0;border-top:1px solid var(--line)}
-  #act{max-height:none;overflow:visible}
-  #act>.btns:last-child{position:static}
-  .seat{font-size:13.5px;padding:4px 8px}
-  .seat em{font-size:11.5px;padding:1px 5px}
-  .bubble{font-size:13.5px;max-width:210px}
-  #log-wrap{max-height:360px}
-}
-/* 平板（iPad mini 等觸控裝置）：螢幕像素不少但實體小，上面為了省空間縮小的字在這裡放大 */
-@media(any-pointer:coarse) and (min-width:700px) and (max-width:1400px) and (min-height:600px){
-  #act,#log-wrap{zoom:1.5}
-  #phase,.rc-sub,.stat{font-size:17px}
-  .rc-name{font-size:21px}
-  .tbtn{min-height:44px;font-size:16px}
-  .seat{font-size:18px}
-  .seat em{font-size:15px}
-  .bubble{font-size:18.5px;max-width:300px}
-  #talk{font-size:18px}
-  #talk h4,#talk p,.tip{font-size:16.5px}
-  .modal-card ul,.modal-card h3{font-size:17px}
-  .chip small,.badge,.tab,.pill,.vpill,.recap-list{font-size:13px}
-}
-@media(any-pointer:coarse) and (min-width:861px) and (max-width:1400px) and (min-height:600px){
-  main{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-  #act{--z:1.6;zoom:var(--z);max-height:41vh}
-  #log-wrap{zoom:1.7}
-  #bubbles{z-index:16} /* 字大泡泡也高，會碰到標題，讓泡泡在上面 */
-  /* 有輸入框的面板（發言、PK、遺言）排緊湊一點，所有按鈕不用捲動就看得到 */
-  #act:has(#chat-in){max-height:calc((100vh - 140px)/var(--z));padding:9px 13px} /* 留 110px 給圓桌紀錄 */
-  #act:has(#chat-in) .phead{flex-direction:row;align-items:center;gap:8px}
-  #act:has(#chat-in) .phead h2{font-size:18px}
-  #act:has(#chat-in):has(#sel-target)>p{display:none} /* 發言的操作說明，輸入框的範例和按鈕已經講清楚 */
-  #act:has(#chat-in) .free-chat,#act:has(#chat-in) #phrases{margin-bottom:7px}
-  #act:has(#chat-in) .free-chat textarea,#act:has(#chat-in) .free-chat select{font-size:14.5px}
-  #act:has(#chat-in) .free-chat textarea:placeholder-shown{height:40px;white-space:nowrap;overflow:hidden}
-  #act:has(#chat-in)>.btns:last-child{position:static;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
-  #act:has(#chat-in)>.btns:last-child .b{padding:4px 6px;font-size:13.5px;line-height:1.25}
-  #act:has(#chat-in)>.btns:last-child .b{grid-column:span 3}
-  #act:has(#chat-in)>.btns:last-child .b:is([data-a=speakSeer],[data-a=lwSeer],[data-a=accuse],[data-a=defend],[data-a=toVote]){grid-column:span 2}
-  #act button.b{min-height:36px;padding:0 11px}
-  #side{gap:10px;padding:10px}
+/* 視窗較窄或較矮時縮小一點，留出高度給圓桌紀錄 */
+@media(max-width:1100px),(max-height:720px){#act{--z:1.22}#log-wrap{zoom:1.18}}
+
+/* ── 觸控裝置通用放大熱區（iPad mini、手機） ── */
+@media(any-pointer:coarse){
+  .tbtn{min-height:42px;padding:0 13px;font-size:14.5px}
+  .pill{min-height:38px;padding:6px 12px;font-size:14px}
+  .tpick{min-height:42px;padding:6px 13px;font-size:15px}
+  .tab{min-height:36px;padding:4px 11px;font-size:13.5px}
+  button.b{min-height:44px;font-size:15px}
+  .chip{padding:9px 11px}
+  .chip strong{font-size:14.5px}
+  .chip small{font-size:12.5px}
   #stage-tip{display:none}
 }
-/* 特別矮的平板視窗：按鈕區少放大一點，才不用捲動 */
-@media(any-pointer:coarse) and (min-width:861px) and (max-width:1400px) and (min-height:600px) and (max-height:640px),
-(any-pointer:coarse) and (min-width:861px) and (max-width:1100px) and (min-height:600px) and (max-height:700px){#act{--z:1.45}}
+
+/* ── iPad mini 與平板橫向（861px–1366px 觸控）：兩欄各半，右側文字再放大 ── */
+@media(any-pointer:coarse) and (min-width:861px) and (max-width:1366px){
+  main{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  #side{gap:10px;padding:10px;padding-right:calc(10px + env(safe-area-inset-right));padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+  #act{--z:1.5;padding:10px 13px}
+  #log-wrap{zoom:1.48}
+  #act button.b{min-height:32px;padding:0 11px}
+  #act .tpick{min-height:30px;padding:3px 9px;font-size:14px}
+  #act .pill{min-height:30px;padding:3px 10px;font-size:13px}
+  .log-head{padding:5px 10px}
+  .tab{min-height:28px;padding:2px 9px}
+  #act h2{font-size:19px}
+  #act p{font-size:15px}
+  #log{font-size:16px;padding:10px 14px}
+  #log>div{padding:7px 0;line-height:1.6}
+  .log-head span{font-size:14.5px}
+  #phase,.rc-sub,.stat{font-size:15px}
+  .rc-name{font-size:19px}
+  .role-card{left:12px;bottom:12px;min-width:210px;max-width:265px;padding:10px 12px}
+  .seat{font-size:16px;min-height:40px;padding:5px 11px}
+  .seat em{font-size:13.5px}
+  .bubble{font-size:16px;max-width:275px}
+  #bubbles{z-index:16}
+  /* 發言／PK／遺言面板緊湊排布，免捲動也能保留足夠高度給圓桌紀錄 */
+  #act:has(#chat-in){max-height:calc((100dvh - 150px)/var(--z));padding:8px 12px} /* 留 130px 給圓桌紀錄 */
+  #act:has(#chat-in) .free-chat textarea{min-height:36px;padding:6px 10px;font-size:14px}
+  #act:has(#chat-in) .free-chat textarea:placeholder-shown{height:36px;white-space:nowrap;overflow:hidden}
+  #act:has(#chat-in) .phead{flex-direction:row;align-items:center;gap:8px;margin-bottom:6px}
+  #act:has(#chat-in) .phead h2{font-size:19px}
+  #act:has(#chat-in):has(#sel-target)>p{display:none}
+  #act:has(#chat-in) .target-picks,#act:has(#chat-in) .free-chat,#act:has(#chat-in) #phrases{margin-bottom:7px}
+  #act:has(#chat-in)>.btns:last-child{position:static;margin:4px 0 0;padding:0;border-top:0}
+  #talk{font-size:18px} /* 留在左側舞台裡，不遮住別的角色，點誰就換誰 */
+  #talk h4,#talk p{font-size:16.5px}
+  .modal-card ul,.modal-card h3{font-size:16px}
+}
+
+/* ── iPad mini 直向與中小螢幕平板（680px–860px）：上方全寬 3D 圓桌 + 身分列 + 下方左右雙欄（操作｜紀錄） ── */
+@media(min-width:680px) and (max-width:860px){
+  main{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
+  #stage{display:flex;flex-direction:column;flex:none;overflow:visible}
+  #hud{position:relative;inset:auto;order:-1;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;gap:8px;background:#0a1024;border-bottom:1px solid rgba(255,255,255,.08)}
+  .hud-title{display:flex;align-items:baseline;gap:10px;padding:6px 12px;border-radius:12px}
+  .hud-title h1{font-size:21px}
+  #phase{margin:0;font-size:14.5px}
+  .stage-toggle{display:inline-flex;align-items:center}
+  #cv{height:38dvh;min-height:240px;max-height:420px;transition:height .2s ease}
+  main.stage-compact #cv{height:21dvh;min-height:150px}
+  main.stage-tall #cv{height:54dvh;max-height:560px}
+  .role-card{position:static;max-width:none;min-width:0;border-radius:0;border-left:0;border-right:0;border-bottom:1px solid var(--line);padding:7px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;box-shadow:none;background:rgba(16,22,42,.95)}
+  .rc-ico{font-size:22px}
+  .rc-name{font-size:16px}
+  .rc-sub{font-size:13px;margin-top:0}
+  .rc-stats{margin-top:0;padding-top:0;border-top:0;justify-content:flex-end}
+  .stat{font-size:13px}
+  #side{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,.94fr);grid-template-rows:minmax(0,1fr) auto;gap:10px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-left:0;border-top:0;overflow:hidden}
+  #pwa-tip{grid-column:1/-1;font-size:12px}
+  #act{--z:1.15;max-height:none;height:100%;overflow-y:auto;padding:12px 14px}
+  #stage{z-index:1} /* 發言視窗要蓋在操作區上面 */
+  #log-wrap{zoom:1.25}
+  #act:has(#chat-in){max-height:none}
+  #act:has(#chat-in) .phead{flex-direction:row;align-items:center;gap:8px;margin-bottom:6px}
+  #act:has(#chat-in) .phead h2{font-size:18px}
+  #act:has(#chat-in):has(#sel-target)>p{display:none}
+  #log-wrap{max-height:none;height:100%}
+  #btn-log-expand{display:none}
+  #log{font-size:15.5px}
+  .seat{font-size:15px;padding:5px 10px}
+  .seat em{font-size:12.5px}
+  .bubble{font-size:15px;max-width:250px}
+  #talk{position:fixed;left:50%;right:auto;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9990;width:min(540px,calc(100% - 28px));max-height:60dvh;font-size:16px}
+  #stage-tip{display:none}
+}
+
+/* ── 手機直向與窄螢幕（<= 679px）：App-Shell 零雙重捲動 + 底部操作／紀錄分頁 ── */
+@media(max-width:679px){
+  #act{--z:1}
+  #log-wrap{zoom:1}
+  #stage{z-index:1} /* 發言視窗要蓋在操作區上面 */
+  main{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
+  #stage{display:flex;flex-direction:column;flex:none;overflow:visible}
+  #hud{position:relative;inset:auto;order:-1;flex-wrap:nowrap;align-items:center;padding:calc(6px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 6px calc(8px + env(safe-area-inset-left));gap:6px;background:#0a1024;border-bottom:1px solid rgba(255,255,255,.08)}
+  .hud-title{flex:1;min-width:0;padding:6px 10px;border-radius:11px}
+  .hud-title h1{font-size:17px;line-height:1.1}
+  #phase{margin:2px 0 0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hud-menu{gap:4px;flex-shrink:0}
+  .hud-menu .tbtn{min-height:38px;padding:0 9px;font-size:13px}
+  .stage-toggle{display:inline-flex;align-items:center}
+  #cv{height:33dvh;min-height:195px;max-height:300px;transition:height .2s ease}
+  main.stage-compact #cv{height:155px;min-height:140px}
+  main.stage-tall #cv{height:52dvh;max-height:460px}
+  /* 身分卡改為舞台下方緊湊單列，絕不遮擋 3D 座位或與對話紀錄打架 */
+  .role-card{position:static;max-width:none;min-width:0;border-radius:0;border-left:0;border-right:0;border-bottom:1px solid var(--line);padding:6px 10px;display:flex;align-items:center;gap:8px;overflow-x:auto;scrollbar-width:none;box-shadow:none;background:rgba(16,22,42,.96)}
+  .rc-top{gap:7px;flex-shrink:0}
+  .rc-ico{font-size:20px}
+  .rc-name{font-size:14.5px;white-space:nowrap}
+  .rc-sub{display:none}
+  .rc-stats{margin-top:0;padding-top:0;border-top:0;flex-wrap:nowrap;flex-shrink:0}
+  .stat{font-size:12.5px;white-space:nowrap}
+  /* 手機分頁列與最新戰報提示列 */
+  .mobile-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:7px 10px 0;background:#0d1224;flex-shrink:0}
+  .mtab{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;border-radius:11px;border:1.5px solid var(--line);background:rgba(255,255,255,.04);color:var(--mute);font:700 14.5px "Noto Sans TC",sans-serif;cursor:pointer}
+  .mtab.on{border-color:var(--gold);background:rgba(240,196,106,.16);color:#fff}
+  .mbadge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:99px;background:var(--red);color:#fff;font-size:11.5px;font-weight:700}
+  .mbadge[hidden]{display:none}
+  #log-ticker{display:flex;align-items:center;gap:6px;width:100%;padding:6px 10px;border-radius:10px;border:1px solid #222b49;background:rgba(8,11,22,.82);color:var(--mute);font:13px/1.35 "Noto Sans TC",sans-serif;text-align:left;cursor:pointer;flex-shrink:0;overflow:hidden}
+  #log-ticker span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #log-ticker b{color:var(--gold);flex-shrink:0;font-size:12px}
+  #log-ticker[hidden]{display:none}
+  #side{flex:1;min-height:0;gap:8px;padding:8px calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));border-left:0;border-top:0;overflow:hidden}
+  #act,#act:has(#chat-in){flex:1;min-height:0;max-height:none;overflow-y:auto;padding:10px 12px}
+  #act h2{font-size:18px}
+  #act p{font-size:13.5px;margin-bottom:8px}
+  #act>.btns:last-child{bottom:-10px;margin:4px -12px -10px;padding:8px 12px 10px}
+  #act:has(#chat-in) .phead{flex-direction:row;align-items:center;gap:7px;margin-bottom:6px}
+  #act:has(#chat-in) .phead h2{font-size:16.5px}
+  #act:has(#chat-in):has(#sel-target)>p{display:none}
+  #act:has(#chat-in) .target-picks{gap:5px;margin-bottom:7px}
+  #act:has(#chat-in) .tpick{min-height:36px;padding:4px 10px;font-size:13.5px}
+  #act:has(#chat-in) .free-chat,#act:has(#chat-in) #phrases{margin-bottom:7px}
+  #act:has(#chat-in) .free-chat textarea{min-height:38px;padding:7px 10px}
+  #act:has(#chat-in) .free-chat .b{min-height:38px;padding:0 11px;font-size:14px}
+  #act:has(#chat-in) #phrases .pill{min-height:32px;padding:4px 10px;font-size:13px}
+  #act:has(#chat-in)>.btns:last-child{position:static;margin:4px 0 0;padding:0;border-top:0;gap:6px}
+  #act:has(#chat-in)>.btns:last-child .b{min-height:40px;padding:0 11px;font-size:14px;flex:1 1 auto}
+  #pwa-tip{font-size:11.5px;line-height:1.2}
+  #log-wrap{flex:1;min-height:0;max-height:none}
+  #btn-log-expand{display:none}
+  #side[data-mtab="act"] #log-wrap{display:none}
+  #side[data-mtab="log"] #act,#side[data-mtab="log"] #log-ticker{display:none}
+  .seat{font-size:13px;min-height:34px;padding:4px 8px}
+  .seat em{font-size:11px;padding:1px 5px}
+  .bubble{font-size:13.5px;max-width:210px;padding:6px 10px}
+  #talk{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:9990;width:auto;max-height:62dvh;font-size:15px}
+  .room-qr{flex-direction:column;align-items:flex-start}
+  #stage-tip{display:none}
+}
+/* 手機虛擬鍵盤彈出時自動縮窄 3D 區域，保留打字與送出空間 */
+@media(max-width:679px) and (max-height:520px){
+  #cv{height:110px;min-height:110px}
+  .role-card{display:none}
+}
+/* 極窄手機（<= 359px）配置卡片單欄排列 */
+@media(max-width:359px){
+  .chips{grid-template-columns:1fr}
+}
 </style>
 </head>
 <body>
@@ -279,6 +402,7 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
     <canvas id="cv" aria-label="3D 村莊圓桌，可拖曳旋轉"></canvas>
     <div id="labels"></div>
     <div id="bubbles"></div>
+    <div id="talk-backdrop" hidden></div>
     <div id="talk" role="region" aria-label="各輪發言紀錄" hidden></div>
     <div id="hud">
       <div class="hud-title">
@@ -286,6 +410,7 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
         <p id="phase">🌙 月下村莊</p>
       </div>
       <div class="hud-menu">
+      <button id="btn-stage-size" class="tbtn stage-toggle" type="button" aria-label="切換圓桌大小" title="展開或縮小 3D 圓桌">↕️ 圓桌</button>
       <button id="btn-rules" class="tbtn">📖 規則</button>
       <details id="settings">
       <summary class="tbtn">⚙️ 設定</summary>
@@ -304,7 +429,12 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
     <div id="load">載入 3D 村莊模型…</div>
   </div>
 
-  <div id="side">
+  <div id="mobile-tabs" class="mobile-tabs" role="tablist" aria-label="切換操作與戰報">
+    <button type="button" class="mtab on" data-mtab="act" role="tab" aria-selected="true">🎮 操作</button>
+    <button type="button" class="mtab" data-mtab="log" role="tab" aria-selected="false">📜 圓桌紀錄<span id="log-badge" class="mbadge" hidden></span></button>
+  </div>
+  <div id="side" data-mtab="act">
+    <button type="button" id="log-ticker" hidden><span id="log-ticker-text"></span><b>看紀錄 ▸</b></button>
     <section id="act"></section>
     <section id="log-wrap">
       <div class="log-head">
@@ -312,6 +442,7 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
         <div class="tabs">
           <button class="tab on" data-filter="all">全部</button>
           <button class="tab" data-filter="key">關鍵情報</button>
+          <button type="button" id="btn-log-expand" class="tab" aria-pressed="false" title="放大或還原紀錄區">⤢</button>
         </div>
       </div>
       <div id="log" aria-live="polite"></div>
@@ -452,7 +583,7 @@ const TRAIT_LINES = {
   witty:   ['嘿，看誰笑得最僵硬，八成就是披著羊皮的！', '這桌氣氛比寒風還冷，我看狼人早就坐不住了。', '我先在旁邊看戲——當然，該投票時我絕不手軟。', '我做生意幾十年，誰在喊假價我一聽就知道。', '要是說謊會長鼻子，這張桌子早就不夠坐了。', '別看我笑嘻嘻的，帳我可是一筆一筆記著。', '我賣過假酒……不是，我是說我看得出誰在賣假酒。', '今天的茶不錯，可惜有人喝得滿頭大汗。', '投票打折不打折？不打折的話，我得想清楚。', '狼人要是跟我一樣會說笑，我可就麻煩了。', '這齣戲演員都很賣力，就是有人忘了臺詞。', '各位別客氣，誰是狼自己舉手，我請他喝一杯。', '我的算盤打了三遍，總覺得這桌少算了一筆帳。'],
 };
 
-// 點名懷疑人時各有各的口氣：hard 很有把握、mid 相當懷疑、soft 半信半疑。{n} 是名字、{w} 是理由（「他…」開頭的句子）
+// 點名懷疑人時各有各的口氣：hard 很有把握、mid 相當懷疑、soft 半信半疑。{n} 是名字、{w} 是理由（「他…」）、{y} 是當面質問版（「你…」）
 // 句子裡寫到「投他」就算公開說要投他（見 runAiSpeeches），soft 的句子不要寫
 const TRAIT_ACCUSE = {
   calm: {
@@ -461,7 +592,7 @@ const TRAIT_ACCUSE = {
     soft: ['我先把 {n} 記在心裡，{w}。還不到定論，再觀察。', '如果要列名單，我會先寫 {n}，{w}，但我保留改變的空間。', '我對 {n} 有一點保留，{w}，先聽他怎麼說。', '{n} 還在我的觀察名單上，{w}，現在下結論太早。'],
   },
   sharp: {
-    hard: ['證據擺在這裡：{w}。{n}，你不用再解釋了，我投他。', '把線索串起來只有一種解釋，{n} 是狼，{w}。', '{n}，我只說一次：{w}。這樣還不是狼，我想不到誰是了。', '別再繞圈子，問題就出在 {n}，{w}，我投他。'],
+    hard: ['證據擺在這裡：{w}。{n}，你不用再解釋了，我投他。', '把線索串起來只有一種解釋，{n} 是狼，{w}。', '{n}，我只說一次：{y}。這樣還不是狼，我想不到誰是了。', '別再繞圈子，問題就出在 {n}，{w}，我投他。'],
     mid:  ['有個地方一直說不通：{w}。{n}，請你正面回答。', '我抓到一個破綻，就在 {n} 身上，{w}。', '我想請 {n} 解釋一件事，{w}，這要怎麼說？', '{n} 的說法經不起追問，{w}。'],
     soft: ['我的筆記上圈了一個名字，{n}，{w}。還缺一塊拼圖。', '有個疑點先提出來，{n} 等一下可以回應：{w}。', '{n} 這邊我先打個星號，{w}，等一下再回頭看。', '線索還接不起來，不過 {n} 值得追問，{w}。'],
   },
@@ -476,14 +607,14 @@ const TRAIT_ACCUSE = {
     soft: ['老夫不敢把話說死，只是 {n} 讓我多看了兩眼，{w}。', '先記著 {n} 這個名字，{w}，日久見人心。', '{n} 這孩子，老夫還看不準，{w}。', '老夫只是提醒一聲，{n} 那邊多看著點，{w}。'],
   },
   bold: {
-    hard: ['不用再吵了！就是 {n}！{w}，我投他，誰要跟？', '我拿鐵鎚保證，{n} 是狼！{w}！', '{n}，別裝了！{w}，大家跟我一起投他！', '我把話撂在這，{n} 不是狼我把帽子吃下去！{w}！'],
-    mid:  ['我就直說了，{n} 有問題！{w}！', '敢不敢跟我對質啊，{n}？{w}，你給我說清楚！', '{n}，站出來講清楚！{w}，別想混過去！', '我忍很久了，{n} 就是怪，{w}！'],
-    soft: ['我講話直，{n} 你別介意，{w}，你最好解釋一下。', '總要有人先開口，那我先點 {n}，{w}。', '{n}，我先盯著你，{w}，別說我沒提醒。', '我不確定啦，但 {n} 讓我很不爽快，{w}！'],
+    hard: ['不用再吵了！就是 {n}！{w}，我投他，誰要跟？', '我拿鐵鎚保證，{n} 是狼！{w}！', '{n}，別裝了！{y}，大家跟我一起投他！', '我把話撂在這，{n} 不是狼我把帽子吃下去！{w}！'],
+    mid:  ['我就直說了，{n} 有問題！{w}！', '敢不敢跟我對質啊，{n}？{y}，你給我說清楚！', '{n}，站出來講清楚！{y}，別想混過去！', '我忍很久了，{n} 就是怪，{w}！'],
+    soft: ['我講話直，{n} 你別介意，{y}，你最好解釋一下。', '總要有人先開口，那我先點 {n}，{w}。', '{n}，我先盯著你，{y}，別說我沒提醒。', '我不確定啦，但 {n} 讓我很不爽快，{w}！'],
   },
   warm: {
-    hard: ['我真的很不想這樣說，可是 {n} 應該就是狼了，{w}，這次我投他。', '對不起，{n}，我想相信你，但是{w}，我沒辦法再幫你說話了。', '我想了又想，還是得說出來，{n} 是狼，{w}。', '為了大家的安全，這次我投他，{n}，{w}，真的很抱歉。'],
-    mid:  ['我有點擔心 {n}，{w}，你願意跟大家說明一下嗎？', '我不想冤枉人，但{w}，{n}，我真的有點怕你。', '{n}，如果你是好人，請幫我們解開這個疑問，{w}。', '我心裡一直放不下 {n}，{w}。'],
-    soft: ['我沒有惡意喔，只是 {n} 讓我有點在意，{w}。', '也許是我誤會了，不過 {n}，{w}，你能多說一點嗎？', '我只是輕輕提一下 {n}，{w}，說錯了我先道歉。', '{n}，你還好嗎？{w}，我有一點點擔心。'],
+    hard: ['我真的很不想這樣說，可是 {n} 應該就是狼了，{w}，這次我投他。', '對不起，{n}，我想相信你，但是{y}，我沒辦法再幫你說話了。', '我想了又想，還是得說出來，{n} 是狼，{w}。', '為了大家的安全，這次我投他，{n}，{w}，真的很抱歉。'],
+    mid:  ['我有點擔心 {n}，{y}，你願意跟大家說明一下嗎？', '{n}，我不想冤枉人，但{y}，我真的有點怕你。', '{n}，如果你是好人，請幫我們解開這個疑問：{y}。', '我心裡一直放不下 {n}，{w}。'],
+    soft: ['我沒有惡意喔，只是 {n} 讓我有點在意，{w}。', '也許是我誤會了，不過 {n}，{y}，你能多說一點嗎？', '我只是輕輕提一下 {n}，{w}，說錯了我先道歉。', '{n}，你還好嗎？{y}，我有一點點擔心。'],
   },
   skeptic: {
     hard: ['我什麼都懷疑，唯獨這件事不懷疑：{n} 是狼，{w}。', '你們可以繼續幫他找藉口，我不會。{n}，{w}，我投他。', '難得我也有肯定的時候：{n} 是狼，{w}。', '給我一個不投 {n} 的理由？我想不到，{w}，我投他。'],
@@ -491,7 +622,7 @@ const TRAIT_ACCUSE = {
     soft: ['我誰都不信，只是今天最不信 {n}，{w}。', '姑且先懷疑 {n}，{w}，反正懷疑又不用錢。', '{n} 也許是好人，也許不是，{w}，我先不買單。', '先別替 {n} 背書，{w}，我還有疑問。'],
   },
   witty: {
-    hard: ['這筆生意我敢押全部身家：{n} 是狼，{w}，我投他。', '羊皮都快滑下來了，{n}，{w}，還要演到什麼時候？', '這張牌不用翻我都知道，{n} 是狼，{w}，我投他。', '{n}，戲該散場了，{w}，下台一鞠躬吧。'],
+    hard: ['這筆生意我敢押全部身家：{n} 是狼，{w}，我投他。', '羊皮都快滑下來了，{n}，{y}，還要演到什麼時候？', '這張牌不用翻我都知道，{n} 是狼，{w}，我投他。', '{n}，戲該散場了，{y}，下台一鞠躬吧。'],
     mid:  ['貨比三家，最像假貨的就是 {n}，{w}。', '我走南闖北，{n} 這種我見多了，{w}。', '{n} 這筆帳怎麼算都對不攏，{w}。', '別人賣關子，{n} 賣的是破綻，{w}。'],
     soft: ['先賒個帳，懷疑 {n} 一下，{w}，說得清楚我就銷帳。', '我不敢打包票，不過{w}，{n}，這個價我得再殺一殺。', '{n} 的貨我先不收，{w}，等驗過再說。', '我跟 {n} 沒仇，只是{w}，不問一句對不起自己。'],
   },
@@ -582,8 +713,26 @@ const styleFits = (id, why) => { const f = styleOf(id).fit; return !f || f.inclu
 // 好人依打法多注意某類人（只用公開資訊，分量很小，不會蓋過真正的線索）
 const styleBias = (id, t) => {
   const s = (S.styles || [])[id];
-  if (s === 'press') return S.day > 1 && !S.log.some(e => e.speaker === t) ? 0.6 : 0;
-  if (s === 'vote') return S.voteLog.some(v => (v.flip || []).includes(t) || (v.voters[t] != null && Object.values(v.voters).filter(x => x === v.voters[t]).length === 1)) ? 0.6 : 0;
+  if (s === 'press') {
+    if (S.day <= 1) return 0;
+    const cnt = x => S.log.filter(e => e.speaker === x && e.bubble && !e.to).length;
+    const minTalks = Math.min(...alive().filter(p => p.id !== id).map(p => cnt(p.id)));
+    return cnt(t) <= minTalks ? 0.5 : 0;
+  }
+  if (s === 'vote') {
+    const susVote = S.voteLog.some(v => (v.flip || []).includes(t)
+      || (v.voters[t] != null && Object.values(v.voters).filter(x => x === v.voters[t]).length === 1));
+    return susVote ? 0.55 : 0;
+  }
+  if (s === 'talk') {
+    if (slipSum(t) > 0) return 0.5;
+    const talks = S.log.filter(e => e.speaker === t && e.bubble && !e.to).length;
+    return S.day > 1 && talks >= 2 ? 0.35 : 0;
+  }
+  if (s === 'lead') {
+    const traction = S.stances.filter(x => x.day === S.day && x.dir > 0 && x.t === t && x.by !== id).length;
+    return traction ? 0.35 : 0;
+  }
   return s === 'team' ? leadBonus(id, t) / 2 : 0;
 };
 
@@ -611,7 +760,9 @@ function shiftPlans() {
   });
   const wolves = alive().filter(p => p.role === 'wolf'), ai = wolves.filter(p => !isHuman(p.id));
   if (!ai.length) return;
+  const fakeSeerDead = S.plan === 'seer' && S.claims.some(c => c.role === 'seer' && P(c.by).role === 'wolf' && !P(c.by).alive);
   const next = wolves.length > 1 && doomedMate(-1) ? (Math.random() < SHIFT.cut ? 'cut' : null)
+    : fakeSeerDead ? rnd(['push', 'hide'])
     : wolves.some(p => underFire(p.id)) && Math.random() < SHIFT.wolf ? rnd(['push', 'hide']) : null;
   if (!next || next === S.plan) return;
   S.plan = next;
@@ -638,15 +789,29 @@ const SCENE = {
   duelEnd: b => [`好，大家都聽到了，明天看誰的說法先破功。`, `我記住了，${b}，明天我們再對一次。`, `隨你說，假的查驗遲早會對不起來。`, `你演得很好，可惜遇到真的預言家。`],
   duelAside: (a, b) => [`${a} 和 ${b}，你們一定有一個在說謊。`, `兩個預言家面對面，今晚狼人大概也很緊張。`, `請大家記住 ${a} 和 ${b} 今天說的每一句話。`, `真的只有一個，我寧可多聽幾句再選。`],
 };
-const accuseLines = (trait, tier, n, w) => (TRAIT_ACCUSE[trait] || TRAIT_ACCUSE.calm)[tier].map(x => x.replace('{n}', n).replace('{w}', w));
+const toYou = w => w.replace(/他/g, '你');
+const accuseLines = (trait, tier, n, w) => (TRAIT_ACCUSE[trait] || TRAIT_ACCUSE.calm)[tier].map(x => x.replace('{n}', n).replace('{w}', w).replace('{y}', toYou(w)));
 
 const rnd = a => a[Math.floor(Math.random() * a.length)];
 // 這局有人講過的說法先避開，免得大家像在複誦；都講過了，就挑最久沒講的那句
 const fresh = a => {
-  const key = x => x.split(/⟦\d+⟧/).map(p => p.trim()).find(p => p.length > 1) || x;
-  const at = x => S.log.map(e => (e.bubble || '').includes(key(x))).lastIndexOf(true);
-  const f = a.filter(x => at(x) < 0);
-  return f.length ? rnd(f) : a.reduce((m, x) => (at(x) < at(m) ? x : m));
+  const key = x => {
+    const parts = x.split(/⟦\d+⟧/).map(p => p.trim()).filter(p => p.length > 1);
+    return parts.reduce((best, p) => (p.length > best.length ? p : best), '') || x;
+  };
+  const at = x => {
+    const k = key(x);
+    for (let i = S.log.length - 1; i >= 0; i--) {
+      if ((S.log[i].bubble || '').includes(k)) return i;
+    }
+    return -1;
+  };
+  const scored = a.map(x => [at(x), x]);
+  const unused = scored.filter(([idx]) => idx < 0);
+  if (unused.length) return rnd(unused)[1];
+  let best = scored[0];
+  for (let i = 1; i < scored.length; i++) if (scored[i][0] < best[0]) best = scored[i];
+  return best[1];
 };
 const shuffle = a => {
   const b = [...a];
@@ -765,7 +930,7 @@ function wolfProb(aiId) {
   const madLies = hasMad() && ai.role !== 'mad'; // 可能有一個不是狼的人在說謊，矛盾就不能算死
   const LIE = madLies ? 0.35 : 0.03;
   if (ai.role === 'wolf') return S.ps.map(p => +(p.role === 'wolf'));
-  const key = JSON.stringify([S.gameId, aiId, settled, S.claims.length, S.voteLog.length, S.talkRev, S.ps.map(p => p.alive), S.suspicion[aiId], S.checks, S.savedTarget, ai.role === 'guard' ? S.guardHistory : null]);
+  const key = JSON.stringify([S.gameId, S.day, aiId, settled, S.claims.length, S.voteLog.length, S.talkRev, S.ps.map(p => p.alive), S.suspicion[aiId], ai.role === 'seer' ? S.checks : null, ai.role === 'witch' ? S.savedTarget : null, ai.role === 'guard' ? S.guardHistory : null]);
   if (WP.has(key)) return WP.get(key);
   const k = S.ps.filter(p => p.role === 'wolf').length; // 狼數是板子公開的
   const nightDead = S.ps.filter(p => ['wolf', 'poison', 'both'].includes(p.deathCause));
@@ -996,10 +1161,11 @@ function sideReason(side, foe, speaker) {
 // 平民發言的後半段：再點一位覺得是好人的
 function trustLine(p, suspectId) {
   const last = S.voteLog[S.voteLog.length - 1], voted = last && last.voters[p.id]; // 昨天才投他，今天就不說他像好人
-  const pool = alive().filter(x => x.id !== p.id && x.id !== suspectId && x.id !== voted);
+  const doomed = p.role === 'wolf' ? doomedMate(p.id) : null;
+  const pool = alive().filter(x => x.id !== p.id && x.id !== suspectId && x.id !== voted && (!doomed || x.id !== doomed.id));
   const goods = pool.filter(good), mates = pool.filter(x => !good(x));
   const b = p.role === 'wolf'
-    ? (mates.length && Math.random() < 0.3 ? rnd(mates) : goods.length ? rnd(goods) : null)
+    ? (mates.length && S.plan !== 'cut' && Math.random() < 0.3 ? rnd(mates) : goods.length ? rnd(goods) : null)
     : pool.reduce((m, x) => (!m || (getAiSus(p.id, x.id) < getAiSus(p.id, m.id)) !== (p.role === 'mad') ? x : m), null); // 共犯替最像狼的人說話
   if (!b || (!evil(p) && getAiSus(p.id, b.id) > 2.5)) return '';
   const why = trustReason(b.id, suspectId);
@@ -1216,14 +1382,14 @@ function toWolf() {
   const humanWolves = wolvesAlive.filter(p => isHuman(p.id)).map(p => p.id);
   if (humanWolves.length) {
     const mate = wolvesAlive.find(p => !isHuman(p.id));
-    const sug = pickWolfTarget(true);
+    const sug = pickWolfTarget();
     S.wolfSuggest = sug;
     if (mate && sug != null) {
       say(`（狼隊密語）${nm(mate.id)} 建議今晚襲擊【${nm(sug)}】。`, 's', { key: true, to: humanWolves });
     }
     return;
   }
-  S.kill = pickWolfTarget(false);
+  S.kill = pickWolfTarget();
   if (S.kill != null) say(`🎙️ 狼人襲擊 ${nm(S.kill)}。`, 's', { to: [] });
   toSeer();
 }
@@ -1234,11 +1400,13 @@ function threat(id) {
   let t = Math.random();
   // 有狼悍跳還活著時，刀真預言家等於幫大家證明誰是假的，但留著他會一直驗下去：想刀，只是沒那麼急
   const faking = S.claims.some(c => c.role === 'seer' && P(c.by).role === 'wolf' && P(c.by).alive);
-  if (S.claims.some(c => c.role === 'seer' && mine(c))) t += faking ? 2 : 6;
-  if (S.claims.some(c => c.role === 'witch' && mine(c))) t += 4;
+  if (S.claims.some(c => c.role === 'seer' && mine(c))) t += faking ? 2 : (S.plan === 'hide' ? 7.5 : 6);
+  if (S.claims.some(c => c.role === 'witch' && mine(c))) t += S.plan === 'hide' ? 5 : 4;
   if (S.claims.some(c => c.role === 'guard' && mine(c))) t += 3;
   if (S.claims.some(c => c.role === 'seer' && c.t === id && !c.isWolf && good(P(c.by)))) t += 2;
   if (P(id).role === 'knight' && S.claims.some(c => c.role === 'knight' && c.by === id)) t += 1;
+  // 搶預言家策略下，會多提防公開打壓狼悍跳的好人
+  if (faking && S.plan === 'seer' && S.stances.some(x => x.by === id && x.dir > 0 && P(x.t)?.role === 'wolf' && S.claims.some(c => c.role === 'seer' && c.by === x.t))) t += 1.2;
   S.voteLog.forEach(v => { if (v.voters[id] != null && P(v.voters[id]).role === 'wolf') t += 1.5; });
   // 說自己是預言家卻把狼和好人講反：狼人知道他是來幫忙的共犯，別刀
   if (hasMad() && S.claims.some(c => c.by === id && c.kind === 'check' && c.isWolf !== !good(P(c.t)))) t -= 8;
@@ -1253,9 +1421,9 @@ const crowdSus = id => 10 * wolfProb(-1)[id];
 function wolfPick(candidates) {
   const goodCands = candidates.filter(good);
   if (!goodCands.length) return candidates[0] || null;
-  const voters = alive().filter(a => good(a) && !isHuman(a.id));
+  const voters = Math.max(1, alive().filter(good).length);
   // 每位候選人只算一次分數（threat 含隨機值，重複計算會讓比較不穩定也較慢）
-  const pull = g => crowdSus(g.id) * voters.length + threat(g.id) / 2;
+  const pull = g => crowdSus(g.id) * voters + threat(g.id) / 2;
   let best = goodCands[0], bestS = pull(best);
   for (let i = 1; i < goodCands.length; i++) {
     const sc = pull(goodCands[i]);
@@ -1284,7 +1452,7 @@ function doomedMate(exclude, cands = alive()) {
   return top.role === 'wolf' && top.id !== exclude && prob[top.id] > 0.5 && cands.includes(top) ? top : null;
 }
 
-function pickWolfTarget(excludePlayer) {
+function pickWolfTarget() {
   const goods = alive().filter(p => good(p));
   if (!goods.length) return null;
   let best = goods[0], bestT = threat(best.id);
@@ -1727,6 +1895,8 @@ function runAiSpeeches() {
       speakLine(witch.id, `${nm(caller)} 說 ${nm(t)} 是狼？我是女巫，第 ${savedDay} 晚被狼襲擊的就是 ${nm(t)}，是我用解藥救的。狼不會殺自己人，${nm(caller)} 連我救的人都硬說是狼，他就是假冒預言家的狼！`, 'k', true);
       spoken.add(witch.id);
       adjustSus(t, -2.6);
+      S.said[witch.id] = caller;
+      S.why[witch.id] = { day: S.day, t: caller, why: `他把我救下來的 ${nm(t)} 硬說成狼` };
       addStance(witch.id, caller, 1);
     }
     const savedId = S.savedTarget[S.day];
@@ -1838,7 +2008,7 @@ function runAiSpeeches() {
   // 已經亮身分的女巫、獵人、守衛：不用再裝平民，站出來帶隊
   const leads = p => ['witch', 'hunter', 'guard'].includes(p.role) && proClaim(p.id);
   const others = shuffle(alive().filter(p => !isHuman(p.id) && !spoken.has(p.id)))
-    .sort((a, b) => calledToday(b.id) - calledToday(a.id) || leads(b) - leads(a)).slice(0, 3);
+    .sort((a, b) => calledToday(b.id) - calledToday(a.id) || leads(b) - leads(a) || ((S.styles[b.id] === 'lead') - (S.styles[a.id] === 'lead'))).slice(0, 3);
   others.forEach(p => {
     spoken.add(p.id);
     const wolf = p.role === 'wolf', liar = evil(p);
@@ -1940,11 +2110,16 @@ function runAiSpeeches() {
       const t = foePick(p, alive());
       const mine = lastV.voters[p.id];
       const led = mine != null && Object.entries(lastV.said || {}).find(([by, x]) => +by !== p.id && x === mine && proClaim(+by));
+      const whyT = t ? reasonFor(t.id, p.id) : '';
       speakLine(p.id, rnd([
-        ...(mine != null ? [`昨天有 ${votedMe} 票投給我，我解釋一下：我會投 ${nm(mine)}，${led ? `是因為聽了 ${nm(+led[0])} 的說法` : (lastV.said || {})[p.id] === mine ? '是因為我發言時就說了我懷疑他，前後是一致的' : '是聽完大家發言之後才決定的'}。${t ? `現在我比較懷疑 ${nm(t.id)}，${reasonFor(t.id, p.id)}。` : ''}`] : []),
-        `昨天有 ${votedMe} 票投給我？我是平民，沒技能也沒什麼好藏的，投我出去只是浪費一輪。${t ? `${nm(t.id)} 比我可疑多了。` : ''}`,
-        `我就只是個普通平民，你們要投我我也擋不住，但投完就會發現投錯了。${t ? `我建議看 ${nm(t.id)}——${reasonFor(t.id, p.id)}。` : ''}`,
+        ...(mine != null ? [`昨天有 ${votedMe} 票投給我，我解釋一下：我會投 ${nm(mine)}，${led ? `是因為聽了 ${nm(+led[0])} 的說法` : (lastV.said || {})[p.id] === mine ? '是因為我發言時就說了我懷疑他，前後是一致的' : '是聽完大家發言之後才決定的'}。${t ? `現在我比較懷疑 ${nm(t.id)}，${whyT}。` : ''}`] : []),
+        `昨天有 ${votedMe} 票投給我？我是平民，沒技能也沒什麼好藏的，投我出去只是浪費一輪。${t ? `${nm(t.id)} 比我可疑多了，${whyT}。` : ''}`,
+        `我就只是個普通平民，你們要投我我也擋不住，但投完就會發現投錯了。${t ? `我建議看 ${nm(t.id)}——${whyT}。` : ''}`,
       ]));
+      if (t) {
+        addStance(p.id, t.id, 1);
+        S.why[p.id] = { day: S.day, t: t.id, why: whyT };
+      }
       return;
     }
     // 推敲昨晚出局者：只看公開的夜死名單（排除女巫已公開認領毒殺的），不偷看祕密死因
@@ -1975,12 +2150,19 @@ function runAiSpeeches() {
     }
     if (gold && Math.random() < 0.6) {
       const t = foePick(p, alive().filter(x => x.id !== gold.by));
-      speakLine(p.id, fresh([
+      const whyT = t ? reasonFor(t.id, p.id) : '';
+      const goldLine = fresh([
         `${nm(gold.by)} 驗出我是好人，謝謝信任。${t ? `我跟著 ${nm(gold.by)} 走，今天我比較想投 ${nm(t.id)}。` : ''}`,
-        `既然驗過我了，那我就放心講話。${t ? `我今天想投的是 ${nm(t.id)}，${reasonFor(t.id, p.id)}。` : '我是好人，大家可以把懷疑留給別人。'}`,
+        `既然驗過我了，那我就放心講話。${t ? `我今天想投的是 ${nm(t.id)}，${whyT}。` : '我是好人，大家可以把懷疑留給別人。'}`,
         `有人替我證明清白，總算鬆一口氣。${t ? `那我也來出一份力，請大家看看 ${nm(t.id)}。` : ''}`,
         `我可以作證，${nm(gold.by)} 說的至少有一句是真的：我是好人。${t ? `接下來我想聽 ${nm(t.id)} 解釋。` : ''}`,
-      ]));
+      ]);
+      speakLine(p.id, goldLine);
+      if (t) {
+        addStance(p.id, t.id, 1);
+        S.why[p.id] = { day: S.day, t: t.id, why: whyT };
+        if (goldLine.includes('想投')) S.said[p.id] = t.id;
+      }
       return;
     }
     // 兩位預言家時表態選邊：好人挺比較可信的；狼人多半挺假冒預言家的隊友，有時反過來挺真預言家騙信任
@@ -2035,21 +2217,54 @@ function runAiSpeeches() {
       ]);
       if (/我把身分講清楚：我是(?!平民)/.test(line)) addClaim({ by: p.id, role: p.role, t: p.id, isWolf: false, day: S.day, kind: 'claim' });
       if (line === ASK) S.askCheck[p.id] = { t: t.id, day: S.day };
-      if (sure >= 5 || line.includes('投他')) S.said[p.id] = t.id;
+      if (sure >= 5 || line.includes('投他') || (S.styles[p.id] === 'lead' && sure >= 4)) S.said[p.id] = t.id;
       const extra = asVil && sure < 7.5 && Math.random() < 0.4 ? trustLine(p, t.id) : '';
       const call = extra && !S.claims.some(c => c.day === S.day && PRO_ROLES.includes(c.role)) ? fresh(['有線索的神職可以出來帶大家。', '手上有資訊的人，現在可以說了。', '如果有神職在聽，請考慮站出來。', '誰有確定的消息，請告訴大家。']) : '';
-      const plain = line !== ASK && !line.startsWith('剩 '), parts = TRAIT_PARTS[p.trait];
-      const head = shiftLine(p.id) || (line === ASK || Math.random() < 0.3 ? '' : echo(p.id, t.id));
-      speakLine(p.id, (head || (plain && Math.random() < 0.7 ? fresh(styleFits(p.id, why) ? styleOf(p.id).open : parts.open) : '')) + line + (extra + call || (plain && Math.random() < 0.6 ? fresh(sure >= 7.5 ? parts.firm : parts.loose) : '')));
+      const plain = line !== ASK && !line.startsWith('剩 ');
+      speakLine(p.id, composeSpeech(p, { line, why, sure, targetId: t.id, extra, call, plain }));
       addStance(p.id, t.id, 1);
       S.why[p.id] = { day: S.day, t: t.id, why };
       return;
     }
     const pool = TRAIT_LINES[p.trait] || TRAIT_LINES.calm;
-    speakLine(p.id, (shiftLine(p.id) || echo(p.id) || (Math.random() < 0.6 ? fresh(TRAIT_PARTS[p.trait].open) : '')) + fresh(Math.random() < 0.5 ? styleOf(p.id).idle : pool));
+    const dawnNote = dawnOpener();
+    const head = shiftLine(p.id) || echo(p.id) || dawnNote || (Math.random() < 0.55 ? fresh(TRAIT_PARTS[p.trait].open) : '');
+    speakLine(p.id, head + fresh(Math.random() < 0.5 ? styleOf(p.id).idle : pool));
   });
   playScene();
   return false;
+}
+
+// 依昨夜情況補一句自然開場（平安夜／雙死），同一天最多一位提一次，免得整桌覆誦
+function dawnOpener() {
+  if (S.day < firstKillDay()) return '';
+  if (S.log.some(e => e.day === S.day && /平安夜|倒了兩個|一晚倒了兩/.test(e.bubble || ''))) return '';
+  if (!S.nightDeaths.length && Math.random() < 0.45) {
+    return fresh(S.ps.some(p => p.role === 'guard')
+      ? ['昨晚是平安夜，不是女巫救了就是守衛守中了。', '平安夜是好消息，昨晚有神職建功。']
+      : ['昨晚平安夜，多半是女巫用解藥救人了。', '平安夜代表好人多了一天線索。']);
+  }
+  if (S.nightDeaths.length >= 2 && Math.random() < 0.55) {
+    return fresh(['昨晚一晚倒了兩個人，女巫大概用毒了。', '昨晚雙死，局勢變得更緊了。']);
+  }
+  return '';
+}
+
+// 結構化組合發言：控管節奏與長度、避免重複收尾與語氣打架
+function composeSpeech(p, { line, why, sure, targetId, extra, call, plain }) {
+  const parts = TRAIT_PARTS[p.trait] || TRAIT_PARTS.calm;
+  const st = S.styles[p.id];
+  const head = shiftLine(p.id) || (plain && Math.random() < 0.65 ? echo(p.id, targetId) : '') || (plain ? dawnOpener() : '');
+  const styleOk = styleFits(p.id, why) && !(st === 'lead' && sure < 5);
+  const open = head || (plain && line.length < 38 && Math.random() < 0.62 ? fresh(styleOk ? styleOf(p.id).open : parts.open) : '');
+  const alreadyClosed = /(?:再觀察|再說|太早|保留|我投他|投他不可|誰要跟|下台|抱歉|問號|說服我|再聽|再想)[。！？?]?$/.test(line);
+  let tail = '';
+  if (extra) {
+    tail = extra + (open.length + line.length + extra.length < 72 ? call : '');
+  } else if (plain && !alreadyClosed && (open.length + line.length) < 46 && Math.random() < (head ? 0.35 : 0.58)) {
+    tail = fresh(sure >= 7.5 ? parts.firm : parts.loose);
+  }
+  return open + line + tail;
 }
 
 // ── 玩家白天發言互動 ──
@@ -2399,7 +2614,8 @@ function readClaims(text) {
   }
   if (is('witch') && !mine.some(c => c.kind === 'silver')) {
     find('救(?!我)|銀水', '()', t => out.push({ role: 'witch', t, isWolf: false, kind: 'silver' }));
-    out.splice(1 + out.findIndex(c => c.kind === 'silver') || out.length); // 解藥只有一瓶
+    const firstSilver = out.findIndex(c => c.kind === 'silver');
+    if (firstSilver >= 0) out.splice(firstSilver + 1); // 解藥只有一瓶
   }
   if (now && !out.length && !mine.some(c => c.role === now)) out.push({ role: now, t: ME, isWolf: false, kind: 'claim' });
   return out;
@@ -2583,9 +2799,11 @@ function castVote(votes, isPk = false) {
   const voteDetails = {};
   const lines = [], skip = [];
 
-  // 狼隊協同集火目標
+  // 狼隊協同集火目標（「集中推人」策略時，只要隊友公開推的人也有帶得動的空間，就集中票一起衝）
   const wolfGoal = (() => {
-    const t = wolfPick(candidates);
+    const base = wolfPick(candidates);
+    const pushed = S.plan === 'push' && candidates.find(c => good(c) && S.ps.some(m => m.role === 'wolf' && m.alive && S.why[m.id]?.day === S.day && S.why[m.id].t === c.id));
+    const t = pushed && (!base || crowdSus(pushed.id) >= crowdSus(base.id) - 1.8) ? pushed : base;
     return t ? t.id : null;
   })();
 
@@ -2782,16 +3000,13 @@ function tag(p) {
 const btn = (a, t, dis, cls = '', data = '') =>
   `<button class="b${cls ? ' ' + cls : ''}" data-a="${a}"${data}${dis ? ' disabled' : ''}>${t}</button>`;
 
-// 目標下拉選單：列出這個階段能選的人，和點 3D 角色同步（three.js 綁 onchange）
+// 目標快選列：列出這個階段能選的人，單次點擊即選取，和點 3D 角色同步（three.js 綁 onclick）
 function targetSelect() {
   const opts = S.ps.filter(pickable);
   if (!opts.length) return '';
   return `
-      <div class="free-chat">
-        <select id="sel-target" aria-label="選擇對象">
-          <option value="">— 選擇對象 —</option>
-          ${opts.map(p => `<option value="${p.id}"${S.sel === p.id ? ' selected' : ''}>${p.name}</option>`).join('')}
-        </select>
+      <div id="sel-target" class="target-picks" role="radiogroup" aria-label="選擇對象">
+        ${opts.map(p => `<button type="button" class="tpick${S.sel === p.id ? ' on' : ''}" data-pick="${p.id}" role="radio" aria-checked="${S.sel === p.id}"><i class="dot" style="background:${(CHARS[p.id] || CHARS[0]).cloak}"></i><span>${p.name}</span></button>`).join('')}
       </div>`;
 }
 
@@ -2865,7 +3080,7 @@ ${targetSelect()}
     const multiHumanWolf = alive().filter(p => p.role === 'wolf' && isHuman(p.id)).length > 1 ? '（多位真人狼人時，任一狼人按確認即鎖定今晚目標）' : '';
     return `
       <div class="phead"><span class="badge red">🐺 狼人睜眼</span><h2>選擇今晚的獵物</h2></div>
-      <p>${sugHint}從下拉選單或點 3D 角色選擇襲擊目標。${multiHumanWolf}${s != null ? `<br>已選目標：<b>${sn}</b>${warnSelf}` : ''}</p>
+      <p>${sugHint}點選下方對象或 3D 角色選擇襲擊目標。${multiHumanWolf}${s != null ? `<br>已選目標：<b>${sn}</b>${warnSelf}` : ''}</p>
 ${targetSelect()}
       <div class="btns">${btn('kill', '🩸 確認襲擊', s == null, 'primary')}</div>`;
   }
@@ -2948,7 +3163,7 @@ ${targetSelect()}
 
     return `
       <div class="phead"><span class="badge day">☀️ 第 ${S.day} 天 · 發言階段</span><h2>輪到你發言</h2></div>
-      <p>從下拉選單（或點 3D 角色）選一名玩家，可以「懷疑」或「力保」他；也可直接打字發言，用 <b>@名字</b> 是對他說，他會回應你；只打名字是提到他。</p>
+      <p>點選下方對象（或 3D 角色）即可「懷疑」或「力保」他；也可直接打字發言，用 <b>@名字</b> 是對他說，他會回應你；只打名字是提到他。</p>
       ${targetSelect()}
       <div class="free-chat">
         <textarea id="chat-in" rows="1" enterkeyhint="send" aria-label="發言內容" maxlength="100" placeholder="例：@${atPool()[0]?.name} 你很可疑／我是女巫，我救過${atPool().at(-1)?.name}" autocomplete="off"></textarea>
@@ -3139,7 +3354,7 @@ const ACT = {
   kill() {
     if (S.sel == null) return;
     S.kill = S.sel;
-    say(`${nm(ME)}決定今晚襲擊 ${nm(S.kill)}。`, 's', { key: true, to: alive().filter(p => p.role === 'wolf' && isHuman(p.id)).map(p => p.id) });
+    say(`${nm(ME)} 決定今晚襲擊 ${nm(S.kill)}。`, 's', { key: true, to: alive().filter(p => p.role === 'wolf' && isHuman(p.id)).map(p => p.id) });
     toSeer();
   },
   check() {
@@ -3816,9 +4031,11 @@ Promise.all([
 function narrDecode() {
   if (!NARR.raw || !SND.ctx || NARR.decoding) return;
   NARR.decoding = true;
-  SND.ctx.decodeAudioData(NARR.raw).then(buf => {
+  const bufCopy = NARR.raw.slice(0);
+  SND.ctx.decodeAudioData(bufCopy).then(buf => {
     NARR.buf = buf;
     NARR.raw = null;
+    NARR.decoding = false;
     removeEventListener('pointerdown', narrDecode);
   }).catch(() => { NARR.decoding = false; });
 }
@@ -4095,7 +4312,12 @@ function netSync() {
   if (NET.role !== 'host') return;
   const lobby = { code: NET.code, mode: S.mode, safeFirst: !!S.safeFirst, noSave1: !!S.noSave1, randName: !!S.randName, modOnly: NET.modOnly, allRandom: NET.allRandom, seats: netHumans() };
   NET.conns.forEach((seat, conn) => {
-    if (conn.open) conn.send({ k: 'state', seat, S: viewFor(seat), lobby });
+    if (!conn.open) return;
+    const msg = { k: 'state', seat, S: viewFor(seat), lobby };
+    const sig = JSON.stringify(msg);
+    if (conn._lastSync === sig) return;
+    conn._lastSync = sig;
+    conn.send(msg);
   });
 }
 
@@ -4133,6 +4355,7 @@ function onClientData(m) {
   if (m.k === 'bye') return netReset('房主關閉了房間');
   if (m.k === 'full') { NET.err = String(m.msg || '無法加入'); return; }
   if (m.k !== 'state' || !m.S || !Number.isInteger(m.seat) || !CHARS[m.seat] || !MODES[m.S.mode]) return;
+  if (m.S.ps && (!Array.isArray(m.S.ps) || m.S.ps.length > CHARS.length)) return;
   const fresh = m.S.gameId !== S.gameId || m.S.phase !== S.phase;
   const keep = { sel: fresh ? null : S.sel, logFilter: S.logFilter || 'all', rolePref: S.rolePref };
   ME = m.seat;
@@ -4228,7 +4451,7 @@ function netLobbyBox() {
   return fold('net', '多人連線', '和朋友一起玩', `
         <p>空位由電腦補上。</p>
         <div class="free-chat">
-          <input id="room-in" type="text" maxlength="4" placeholder="輸入 4 碼房間代碼" autocomplete="off" value="${NET.code}">
+          <input id="room-in" type="text" maxlength="4" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="輸入 4 碼房間代碼" autocomplete="off" value="${NET.code}">
           ${btn('netJoin', '🚪 加入房間', false, 'alt')}
           ${btn('netHost', '🌐 建立房間', false, 'alt')}
         </div>${err}`, !!(NET.err || NET.code));
@@ -4918,6 +5141,8 @@ const cB = new THREE.Color();
 const cC = new THREE.Color();
 const sunTargetPos = new THREE.Vector3();
 const speakTargetPos = new THREE.Vector3();
+const labelsEl = document.getElementById('labels');
+const hudObstructions = [...document.querySelectorAll('.hud-title,.hud-menu,#role-card')];
 const labels = [];
 let pickableIds = new Set(); // 每次 render() 更新，供繪製迴圈使用
 const v3 = new THREE.Vector3();
@@ -5123,7 +5348,18 @@ const clock = new THREE.Clock();
     cam.updateMatrixWorld();
   }
 
-  // 3D 名牌與對話氣泡投影（依深度排序 z-index；第一人稱隱藏自己座位與視角外名牌）
+  // 3D 名牌與對話氣泡投影（先批次讀取尺寸再寫入樣式，避免強制重排；第一人稱隱藏自己座位與視角外名牌）
+  const o0 = labelsEl.getBoundingClientRect();
+  const placed = [];
+  for (let idx = 0; idx < hudObstructions.length; idx++) {
+    const e = hudObstructions[idx];
+    if (e.hidden) continue;
+    const r = e.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    const top = r.top - o0.top, bottom = r.bottom - o0.top;
+    if (bottom <= oy || top >= oy + h) continue; // 手機／直向平板的靜態 HUD 與身分卡不在畫布內，不需閃避
+    placed.push({ x: (r.left + r.right) / 2 - o0.left, y: bottom, pw: r.width, ph: r.height });
+  }
   const plates = [];
   labels.forEach((el, i) => {
     if (!POS[i]) return;
@@ -5133,18 +5369,15 @@ const clock = new THREE.Clock();
     v3.y = isDead ? (camMode === 'fp' ? 1.02 : 1.25) : (camMode === 'fp' ? 1.78 : (i === ME ? 1.65 : 2.15));
     v3.project(cam);
     const visible = !hideSelf && v3.z < 1 && v3.z > -1 && Math.abs(v3.x) < 1.08 && Math.abs(v3.y) < 1.12;
-    el.style.visibility = visible ? '' : 'hidden';
+    const pw = el.offsetWidth, ph = el.offsetHeight;
     const sx = ox + (v3.x + 1) * 0.5 * w;
     const sy = oy + (1 - v3.y) * 0.5 * h;
-    el.style.zIndex = String(Math.round((1 - v3.z) * 1000));
-    plates.push({ el, i, visible, z: v3.z, y: sy, ph: el.offsetHeight, pw: el.offsetWidth, x: Math.max(ox + el.offsetWidth / 2 + 4, Math.min(ox + w - el.offsetWidth / 2 - 4, sx)) });
+    const bubRec = activeBubbles.get(i);
+    const bw = bubRec && bubRec.el ? bubRec.el.offsetWidth : 0;
+    const bh = bubRec && bubRec.el ? bubRec.el.offsetHeight : 0;
+    plates.push({ el, i, visible, z: v3.z, y: sy, ph, pw, x: Math.max(ox + pw / 2 + 4, Math.min(ox + w - pw / 2 - 4, sx)), bubRec, bw, bh });
   });
   // 名牌互相蓋住（或被標題、身分卡蓋住）時，近的留在原位，遠的移到最近的空位；真的沒空位就不動
-  const o0 = document.getElementById('labels').getBoundingClientRect();
-  const placed = [...document.querySelectorAll('.hud-title,.hud-menu,#role-card')].map(e => {
-    const r = e.getBoundingClientRect();
-    return { x: (r.left + r.right) / 2 - o0.left, y: r.bottom - o0.top, pw: r.width, ph: r.height };
-  }).filter(q => q.pw);
   plates.sort((a, b) => a.z - b.z).forEach(p => {
     if (p.visible) {
       const free = (x, y) => x - p.pw / 2 >= ox && x + p.pw / 2 <= ox + w && y - p.ph >= oy && y <= oy + h
@@ -5161,15 +5394,16 @@ const clock = new THREE.Clock();
       }
       placed.push(p);
     }
-    const { el, i, visible, x: sx, y: sy } = p;
+    const { el, visible, x: sx, y: sy, ph, bubRec, bw, bh } = p;
+    el.style.visibility = visible ? '' : 'hidden';
+    el.style.zIndex = String(Math.round((1 - p.z) * 1000));
     el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`;
 
-    const bubRec = activeBubbles.get(i);
     if (bubRec && bubRec.el) {
       bubRec.el.style.visibility = visible ? '' : 'hidden';
       // 名牌高度會隨標籤變，泡泡放在它正上方；長的泡泡不要超出畫面被裁掉
-      const half = bubRec.el.offsetWidth / 2 + 4;
-      const by = Math.max(sy - el.offsetHeight - 8, oy + bubRec.el.offsetHeight + 4);
+      const half = bw / 2 + 4;
+      const by = Math.max(sy - ph - 8, oy + bh + 4);
       const bx = Math.max(ox + half, Math.min(ox + w - half, sx));
       bubRec.el.style.transform = `translate(${bx}px,${by}px) translate(-50%,-100%)`;
       bubRec.el.style.zIndex = String(Math.round((1 - p.z) * 1000) + 500);
@@ -5316,10 +5550,13 @@ const AT_RE = new RegExp(`@(你|${NAMES})`, 'g'); // 紀錄裡的 @ 點名標成
 // ── 名牌上的發言次數；點開看這個人每天說了什麼、投給誰、被誰投（都是公開資訊） ──
 let talkId = null;
 const talksOf = id => (S.log || []).filter(e => e.speaker === id && e.bubble && !e.to);
+const isMobileLayout = () => window.matchMedia('(max-width: 679px)').matches;
 function renderTalk() {
   const el = document.getElementById('talk');
+  const bg = document.getElementById('talk-backdrop');
   if (!S.ps || !P(talkId)) talkId = null;
   el.hidden = talkId == null;
+  if (bg) bg.hidden = el.hidden || !isMobileLayout(); // 只有手機加遮罩；平板要能直接點別的角色換人看
   if (el.hidden) return;
   const id = talkId, talks = talksOf(id), who = x => esc(txt(nm(x)));
   const days = Array.from({ length: S.day }, (_, i) => i + 1).map(d => {
@@ -5334,14 +5571,55 @@ function renderTalk() {
   el.querySelector('button').onclick = () => { talkId = null; renderTalk(); };
 }
 
+// ── 手機底部操作／紀錄分頁與未讀提示 ──
+let mobileTab = 'act';
+let logSeenCount = 0;
+let lastTurnKey = '';
+function setMobileTab(tab) {
+  mobileTab = tab === 'log' ? 'log' : 'act';
+  const side = document.getElementById('side');
+  if (side) side.dataset.mtab = mobileTab;
+  document.querySelectorAll('[data-mtab]').forEach(b => {
+    if (b.tagName !== 'BUTTON') return;
+    const on = b.dataset.mtab === mobileTab;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', String(on));
+  });
+  if (mobileTab === 'log') {
+    logSeenCount = (S.log || []).filter(e => sees(e)).length;
+    updateMobileBadge();
+    const wrap = document.getElementById('log-wrap');
+    if (wrap) wrap.scrollTop = wrap.scrollHeight;
+  }
+}
+function updateMobileBadge() {
+  const entries = (S.log || []).filter(e => sees(e));
+  const badge = document.getElementById('log-badge');
+  const ticker = document.getElementById('log-ticker');
+  const tickerText = document.getElementById('log-ticker-text');
+  if (mobileTab === 'log' || !S.ps) logSeenCount = entries.length;
+  const unread = Math.max(0, entries.length - logSeenCount);
+  if (badge) {
+    badge.textContent = unread > 99 ? '99+' : String(unread);
+    badge.hidden = unread === 0;
+  }
+  if (ticker && tickerText) {
+    const latest = entries[entries.length - 1];
+    ticker.hidden = !S.ps || !latest;
+    if (latest) tickerText.textContent = txt(latest.t);
+  }
+}
+
 // 點人物：圓桌紀錄只留他的發言（能選的時候同時選為目標），再點一次或按「全部」恢復
 let logWho = null, logWhoAt = '';
 const phaseKey = () => `${S.gameId}|${S.day}|${S.phase}`;
 function clickSeat(id) {
-  if (pickable(P(id))) S.sel = logWho = S.sel === id ? null : id;
+  const canPick = pickable(P(id));
+  if (canPick) S.sel = logWho = S.sel === id ? null : id;
   else logWho = logWho === id ? null : id;
   logWhoAt = phaseKey();
   if (talkId != null) talkId = id; // 左側發言視窗開著時，跟著換成點選的人
+  if (!canPick && logWho != null && isMobileLayout()) setMobileTab('log');
   render();
 }
 
@@ -5381,6 +5659,7 @@ function renderLog(force = false) {
   }).join(''));
   const logWrap = lg.closest('#log-wrap');
   logWrap.scrollTop = logWrap.scrollHeight;
+  updateMobileBadge();
 }
 
 let lastActKey = '';
@@ -5443,6 +5722,7 @@ function render(forceLog = false) {
 
   const actEl = document.getElementById('act');
   const actKey = `${S.gameId || ''}:${S.phase}:${S.day || 0}`;
+  const prevScroll = actKey === lastActKey ? actEl.scrollTop : 0;
   let draft = null;
   if (actKey === lastActKey) {
     const prevIn = actEl.querySelector('#chat-in, #room-in');
@@ -5456,8 +5736,14 @@ function render(forceLog = false) {
       };
     }
   }
+  const turnKey = `${actKey}:${myTurn()}`;
+  if (turnKey !== lastTurnKey) {
+    lastTurnKey = turnKey;
+    if (isMobileLayout() && (myTurn() || S.phase === 'end' || S.phase === 'start')) setMobileTab('act');
+  }
   lastActKey = actKey;
   actEl.innerHTML = pn(txt(panel()));
+  if (prevScroll > 0) actEl.scrollTop = prevScroll;
   const phrasesEl = document.getElementById('phrases');
   if (phrasesEl) phrasesEl.addEventListener('wheel', e => {
     if (phrasesEl.scrollWidth <= phrasesEl.clientWidth || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
@@ -5486,8 +5772,13 @@ function render(forceLog = false) {
   document.querySelectorAll('[data-a]').forEach(el => {
     el.onclick = () => doAct(el.dataset.a, { t: el.dataset.t, text: chatVal() });
   });
-  const selT = document.getElementById('sel-target');
-  if (selT) selT.onchange = () => { S.sel = selT.value === '' ? null : Number(selT.value); render(); };
+  document.querySelectorAll('[data-pick]').forEach(el => {
+    el.onclick = () => {
+      const id = Number(el.dataset.pick);
+      S.sel = S.sel === id ? null : id;
+      render();
+    };
+  });
   const chatIn = document.getElementById('chat-in');
   const atList = document.getElementById('at-list');
   if (chatIn && atList) {
@@ -5594,10 +5885,53 @@ function render(forceLog = false) {
 function bindStageUI() {
   bindAudioControls();
 
-  // 設定按鈕列可收合，記住上次的選擇
+  // 設定按鈕列可收合，記住上次的選擇；點擊外部自動收起（避免在平板／手機遮擋畫面）
   const settings = document.getElementById('settings');
   try { settings.open = localStorage.getItem('ww-settings') === 'on'; } catch (e) {}
   settings.ontoggle = () => { try { localStorage.setItem('ww-settings', settings.open ? 'on' : 'off'); } catch (e) {} };
+  document.addEventListener('pointerdown', e => {
+    if (settings && settings.open && !settings.contains(e.target)) settings.open = false;
+  });
+
+  // 手機／直向平板：切換 3D 圓桌高度（標準 → 縮小 → 放大）
+  const mainEl = document.querySelector('main');
+  const stageSizeBtn = document.getElementById('btn-stage-size');
+  const stageModes = ['', 'stage-compact', 'stage-tall'];
+  const stageLabels = ['↕️ 圓桌', '🔼 展開圓桌', '🔽 縮小圓桌'];
+  let stageModeIdx = 0;
+  if (stageSizeBtn && mainEl) {
+    stageSizeBtn.onclick = () => {
+      stageModes.forEach(c => { if (c) mainEl.classList.remove(c); });
+      stageModeIdx = (stageModeIdx + 1) % stageModes.length;
+      if (stageModes[stageModeIdx]) mainEl.classList.add(stageModes[stageModeIdx]);
+      stageSizeBtn.textContent = stageLabels[stageModeIdx];
+      smooth();
+      lastFrame = 0;
+    };
+  }
+
+  // 桌機／iPad 橫向：單鍵放大／還原圓桌紀錄區
+  const sideEl = document.getElementById('side');
+  const logExpandBtn = document.getElementById('btn-log-expand');
+  if (logExpandBtn && sideEl) {
+    logExpandBtn.onclick = () => {
+      const expanded = sideEl.classList.toggle('log-expanded');
+      logExpandBtn.textContent = expanded ? '⤡' : '⤢';
+      logExpandBtn.setAttribute('aria-pressed', String(expanded));
+      logExpandBtn.classList.toggle('on', expanded);
+    };
+  }
+
+  // 手機操作／紀錄分頁與最新戰報跳轉
+  document.querySelectorAll('#mobile-tabs [data-mtab]').forEach(b => {
+    b.onclick = () => setMobileTab(b.dataset.mtab);
+  });
+  const ticker = document.getElementById('log-ticker');
+  if (ticker) ticker.onclick = () => setMobileTab('log');
+
+  // 對話紀錄彈層點擊背景關閉
+  const talkBg = document.getElementById('talk-backdrop');
+  if (talkBg) talkBg.onclick = () => { talkId = null; renderTalk(); };
 
   const viewBtn = document.getElementById('btn-view');
   if (viewBtn) viewBtn.onclick = () => setCamMode(camMode === 'fp' ? 'overview' : 'fp');

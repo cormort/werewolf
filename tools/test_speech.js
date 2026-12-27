@@ -337,8 +337,25 @@ for (let i = 0; i < 20; i++) {
   assert(!luckyCheck(1) && seerRisk(5, 4) > 1 && seerRisk(5, 1) > 1 && seerRisk(5, 3) === 0 && seerRisk(4, 1) === 0, '投預言家的風險');
   S.claims.push({ by: 7, role: 'knight', t: 1, isWolf: true, day: 1, kind: 'duel' }); assert(seerRisk(5, 1) < 0.01, '確定是狼就沒有風險');
 }
-// 每種性格的點名台詞都有名字和理由；半信半疑的不能說死要投他
-for (const c of CHARS) for (const k of ['hard', 'mid', 'soft']) for (const l of accuseLines(c.trait, k, nm(1), '他很怪')) assert(l.includes(nm(1)) && l.includes('他很怪') && !(k === 'soft' && l.includes('投他')), c.trait + l);
+// 每種性格的點名台詞都有名字和理由（含第二人稱當面說法）；半信半疑的不能說死要投他
+for (const c of CHARS) for (const k of ['hard', 'mid', 'soft']) for (const l of accuseLines(c.trait, k, nm(1), '他很怪')) {
+  assert(l.includes(nm(1)) && (l.includes('他很怪') || l.includes('你很怪')) && !(k === 'soft' && l.includes('投他')), c.trait + l);
+  assert(!/\{[nwy]\}/.test(l), '未替換的佔位符 ' + l);
+}
+// 策略升級驗證：集中推人跟票、切割不保必死隊友、五種打法皆有行為差異、結構化組句不疊詞
+{
+  setup(); S.humans = []; S.day = 2; S.plan = 'push'; S.voteLog = [];
+  S.ps.forEach((p, i) => { p.role = ['wolf', 'wolf', 'vil', 'vil', 'seer', 'witch', 'vil', 'hunter'][i]; });
+  S.why = { 0: { day: 2, t: 2, why: '他很怪' } };
+  castVote({}); assert(S.voteLog[0].voters[1] === 2, '集中推人時隊友未跟進 ' + JSON.stringify(S.voteLog[0].voters));
+  setup(); S.day = 2; S.plan = 'cut'; S.voteLog = []; S.ps.forEach((p, i) => { p.role = ['wolf', 'wolf', 'vil', 'vil', 'seer', 'witch', 'vil', 'hunter'][i]; });
+  addClaim({ by: 4, role: 'seer', t: 1, isWolf: true, day: 2, kind: 'check' }); [2, 3, 5, 6].forEach(i => addStance(i, 1, 1));
+  for (let i = 0; i < 40; i++) assert(!trustLine(P(0), 2).includes(nm(1)), '切割策略仍保必死隊友');
+  setup(); S.day = 2; S.styles = Array(8).fill('talk'); S.marks = { 3: { '2:測試': 1 } };
+  assert(styleBias(5, 3) > 0, '聽發言打法應注意到發言出包');
+  S.styles = Array(8).fill('lead'); addStance(2, 3, 1);
+  assert(styleBias(5, 3) > 0, '帶頭打法應注意到場上已有討論焦點');
+}
 // 台詞夠多才不會每局都一樣；不重複，也不用對岸的狼人殺術語
 for (const c of CHARS) {
   const all = [...TRAIT_LINES[c.trait], ...['hard', 'mid', 'soft'].flatMap(k => TRAIT_ACCUSE[c.trait][k])];
