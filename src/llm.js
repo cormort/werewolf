@@ -29,6 +29,8 @@ const LLM_MODELS = [
   },
 ];
 
+const WEBLLM_URL = 'https://esm.run/@mlc-ai/web-llm@0.2.89';
+
 const LLM = {
   enabled: false,
   status: 'idle', // 'idle' | 'loading' | 'ready' | 'error'
@@ -43,6 +45,34 @@ const LLM = {
   progressText: '尚未載入模型（目前使用內建規則引擎）',
   queue: [],
   running: false,
+
+  // 記住選了哪個模型、是否開著、下載過哪些；更新版本或重新打開後直接接回，不用再選再按
+  saved() {
+    try { return { got: [], ...JSON.parse(localStorage.getItem('ww-llm') || '{}') }; } catch (e) { return { got: [] }; }
+  },
+  save(d) {
+    try { localStorage.setItem('ww-llm', JSON.stringify({ ...this.saved(), ...d })); } catch (e) {}
+  },
+  async resume() {
+    const { key, on } = this.saved(), modelObj = LLM_MODELS.find(m => m.key === key);
+    if (!modelObj) return;
+    this.selectedKey = key;
+    updateLlmUI();
+    if (!on || !(await this.detectGPU()).ok) return;
+    try {
+      this.webllmMod ||= await import(WEBLLM_URL);
+      const cached = await this.webllmMod.hasModelInCache(this.pickModelId(modelObj, this.webllmMod));
+      if (this.loading || this.engine || this.selectedKey !== key) return; // 玩家已經自己動手了
+      if (!cached) { // 檔案被瀏覽器清掉：不偷偷下載 1 GB，等玩家自己按
+        this.save({ on: false, got: this.saved().got.filter(k => k !== key) });
+        this.progressText = '瀏覽器清掉了之前下載的模型，要用的話需再下載一次。';
+        updateLlmUI();
+        return;
+      }
+      this.save({ on: false }); // 載入成功才會再設回 true：萬一記憶體不足當掉，下次打開不會又當一次
+      await this.load(key);
+    } catch (e) {} // 離線時抓不到引擎：維持內建規則引擎，下次連網再接回
+  },
 
   isReady() {
     return this.enabled && this.status === 'ready' && !!this.engine;
@@ -108,10 +138,12 @@ const LLM = {
       this.status = 'ready';
       this.progress = 1;
       this.progressText = `已就緒：${modelObj.label}（快取啟用）`;
+      this.save({ key: modelObj.key, on: true });
       updateLlmUI();
       return true;
     }
 
+    try { navigator.storage?.persist?.().catch(() => {}); } catch (e) {} // 請瀏覽器別自動清掉下載好的模型
     this.status = 'loading';
     this.enabled = false;
     this.progress = 0.02;
@@ -120,7 +152,7 @@ const LLM = {
 
     try {
       if (!this.webllmMod) {
-        this.webllmMod = await import('https://esm.run/@mlc-ai/web-llm@0.2.89');
+        this.webllmMod = await import(WEBLLM_URL);
       }
       const targetId = this.pickModelId(modelObj, this.webllmMod);
       if (this.engine) {
@@ -132,11 +164,15 @@ const LLM = {
       this.engine = await this.webllmMod.CreateMLCEngine(targetId, {
         initProgressCallback: report => {
           this.progress = typeof report.progress === 'number' ? report.progress : this.progress;
-          this.progressText = report.text || `模型載入中 ${Math.round(this.progress * 100)}%`;
+          const pct = Math.round(this.progress * 100);
+          this.progressText = /^Loading model from cache/.test(report.text) ? `從已下載的檔案載入 ${pct}%（不會重新下載）`
+            : /^Fetching param/.test(report.text) ? `下載模型中 ${pct}%（只需下載一次）`
+            : report.text || `模型載入中 ${pct}%`;
           updateLlmUI();
         },
       });
       this.loadedId = targetId;
+      this.save({ key: modelObj.key, on: true, got: [...new Set([...this.saved().got, modelObj.key])] });
       this.status = 'ready';
       this.enabled = true;
       this.progress = 1;
@@ -154,6 +190,7 @@ const LLM = {
 
   disable() {
     this.enabled = false;
+    this.save({ on: false });
     this.clearQueue();
     if (this.status === 'ready') {
       this.progressText = '已暫停本機 AI（可一鍵重新啟用，無須重新下載）';
@@ -169,6 +206,7 @@ const LLM = {
 
   async unload() {
     this.enabled = false;
+    this.save({ on: false });
     this.clearQueue();
     if (this.engine) {
       try { await this.engine.unload(); } catch (e) {}
@@ -387,7 +425,7 @@ function updateLlmUI() {
     loadBtn.disabled = LLM.status === 'loading' || (LLM.gpu.checked && !LLM.gpu.ok);
     loadBtn.textContent = LLM.status === 'loading'
       ? `載入中 ${Math.round(LLM.progress * 100)}%…`
-      : (LLM.isReady() ? '✅ 重新載入所選模型' : '🚀 下載並啟用 WebLLM');
+      : (LLM.isReady() ? '✅ 重新載入所選模型' : LLM.saved().got.includes(LLM.selectedKey) ? '🚀 啟用（已下載過）' : '🚀 下載並啟用 WebLLM');
   }
   if (disableBtn) disableBtn.hidden = !LLM.isReady();
   if (unloadBtn) unloadBtn.hidden = !LLM.engine || LLM.status === 'loading';
@@ -438,4 +476,5 @@ function bindLlmModal() {
   if (unloadBtn) unloadBtn.onclick = () => LLM.unload();
 
   updateLlmUI();
+  LLM.resume();
 }

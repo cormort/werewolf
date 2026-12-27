@@ -110,8 +110,8 @@ main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);heigh
 
 /* ── 右側操作與戰報區 ── */
 #side{display:flex;flex-direction:column;gap:12px;padding:14px;background:linear-gradient(180deg,#0e1326,#090d1a);border-left:1px solid var(--line);overflow:hidden}
-#act{background:var(--pan);border-radius:16px;padding:14px 16px;border:1px solid var(--line);border-top:4px solid var(--red);box-shadow:var(--shadow);max-height:60vh;overflow-y:auto;flex-shrink:0}
-#act,#log-wrap{zoom:1.22} /* 右側文字整體放大（vh 也會跟著放大，所以上面是 60 不是 74） */
+#act{background:var(--pan);border-radius:16px;padding:14px 16px;border:1px solid var(--line);border-top:4px solid var(--red);box-shadow:var(--shadow);max-height:52vh;overflow-y:auto;flex-shrink:0}
+#act,#log-wrap{zoom:1.4} /* 右側文字整體放大（vh 也會跟著放大，所以上面是 52 不是 73） */
 .phead{display:flex;flex-direction:column;gap:5px;margin-bottom:6px}
 .badge{align-self:flex-start;font-size:12px;font-weight:700;padding:2px 10px;border-radius:99px;letter-spacing:.03em;background:rgba(255,255,255,.1);color:var(--ink)}
 .badge.night{background:rgba(130,158,255,.2);color:#b7c9ff}
@@ -224,8 +224,9 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
 .modal-card li b{color:var(--ink)}
 
 /* 視窗較窄或較矮時縮小右側文字，留出高度給圓桌紀錄 */
-@media(max-width:1100px),(max-height:720px){#act,#log-wrap{zoom:1.08}}
+@media(max-width:1100px),(max-height:720px){#act,#log-wrap{zoom:1.22}#act{max-height:60vh}}
 @media(max-width:860px){
+  #act,#log-wrap{zoom:1.08}
   main{grid-template-columns:minmax(0,1fr);height:auto}
   /* 手機：標題與工具列移到 3D 畫面上方，不再蓋住後排名牌 */
   #stage{display:flex;flex-direction:column}
@@ -242,7 +243,7 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
   #log-wrap{max-height:360px}
 }
 /* 平板（iPad mini 等觸控裝置）：螢幕像素不少但實體小，上面為了省空間縮小的字在這裡放大 */
-@media(any-pointer:coarse) and (min-width:700px) and (max-width:1200px) and (min-height:600px){
+@media(any-pointer:coarse) and (min-width:700px) and (max-width:1400px) and (min-height:600px){
   #act,#log-wrap{zoom:1.5}
   #phase,.rc-sub,.stat{font-size:17px}
   .rc-name{font-size:21px}
@@ -255,12 +256,13 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
   .modal-card ul,.modal-card h3{font-size:17px}
   .chip small,.badge,.tab,.pill,.vpill,.recap-list{font-size:13px}
 }
-@media(any-pointer:coarse) and (min-width:861px) and (max-width:1200px) and (min-height:600px){
+@media(any-pointer:coarse) and (min-width:861px) and (max-width:1400px) and (min-height:600px){
   main{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-  #act{zoom:1.45;max-height:45vh}
+  #act{--z:1.6;zoom:var(--z);max-height:41vh}
+  #log-wrap{zoom:1.7}
   #bubbles{z-index:16} /* 字大泡泡也高，會碰到標題，讓泡泡在上面 */
   /* 有輸入框的面板（發言、PK、遺言）排緊湊一點，所有按鈕不用捲動就看得到 */
-  #act:has(#chat-in){max-height:calc((100vh - 140px)/1.45);padding:9px 13px} /* 留 110px 給圓桌紀錄 */
+  #act:has(#chat-in){max-height:calc((100vh - 140px)/var(--z));padding:9px 13px} /* 留 110px 給圓桌紀錄 */
   #act:has(#chat-in) .phead{flex-direction:row;align-items:center;gap:8px}
   #act:has(#chat-in) .phead h2{font-size:18px}
   #act:has(#chat-in):has(#sel-target)>p{display:none} /* 發言的操作說明，輸入框的範例和按鈕已經講清楚 */
@@ -275,6 +277,9 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
   #side{gap:10px;padding:10px}
   #stage-tip{display:none}
 }
+/* 特別矮的平板視窗：按鈕區少放大一點，才不用捲動 */
+@media(any-pointer:coarse) and (min-width:861px) and (max-width:1400px) and (min-height:600px) and (max-height:640px),
+(any-pointer:coarse) and (min-width:861px) and (max-width:1100px) and (min-height:600px) and (max-height:700px){#act{--z:1.45}}
 </style>
 </head>
 <body>
