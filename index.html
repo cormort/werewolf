@@ -5560,8 +5560,15 @@ const AT_RE = new RegExp(`@(你|${NAMES})`, 'g'); // 紀錄裡的 @ 點名標成
 // ── 名牌上的發言次數；點開看這個人每天說了什麼、投給誰、被誰投（都是公開資訊） ──
 let talkId = null;
 const talksOf = id => (S.log || []).filter(e => e.speaker === id && e.bubble && !e.to);
+// 這個人某一天的每輪投票：投給誰、被誰投
+const votesOf = (id, d) => (S.voteLog || []).filter(v => v.day === d).map((v, i) => {
+  const by = Object.keys(v.voters).filter(x => v.voters[x] === id);
+  return `${i ? 'PK 投票' : '投票'}：${v.voters[id] != null ? `投給 ${nm(v.voters[id])}` : '沒投票'}；${by.length ? `被 ${by.map(x => nm(+x)).join('、')} 投` : '沒人投他'}`;
+});
 const isMobileLayout = () => window.matchMedia('(max-width: 679px)').matches;
-const isTabletPortrait = () => window.matchMedia('(min-width: 680px) and (max-width: 860px)').matches;
+const tabletPortrait = window.matchMedia('(min-width: 680px) and (max-width: 860px)');
+const isTabletPortrait = () => tabletPortrait.matches;
+tabletPortrait.onchange = () => renderLog(); // 轉向時右欄的投票列要跟著出現或收起
 function renderTalk() {
   const el = document.getElementById('talk');
   const bg = document.getElementById('talk-backdrop');
@@ -5572,10 +5579,7 @@ function renderTalk() {
   const id = talkId, talks = talksOf(id), who = x => esc(txt(nm(x)));
   const days = Array.from({ length: S.day }, (_, i) => i + 1).map(d => {
     const said = talks.filter(e => e.day === d).map(e => `<li>${esc(txt(e.bubble))}</li>`).join('');
-    const votes = S.voteLog.filter(v => v.day === d).map((v, i) => {
-      const by = Object.keys(v.voters).filter(x => v.voters[x] === id);
-      return `<p>${i ? 'PK 投票' : '投票'}：${v.voters[id] != null ? `投給 ${who(v.voters[id])}` : '沒投票'}；${by.length ? `被 ${by.map(x => who(+x)).join('、')} 投` : '沒人投他'}</p>`;
-    }).join('');
+    const votes = votesOf(id, d).map(t => `<p>${esc(txt(t))}</p>`).join('');
     return said || votes ? `<h4>第 ${d} 天</h4><ul>${said || '<li class="none">沒有發言</li>'}</ul>${votes}` : '';
   }).join('');
   el.innerHTML = pn(`<div class="talk-head"><b>${who(id)}</b> 發言 ${talks.length} 次<button type="button" class="tbtn" aria-label="關閉發言紀錄">✕</button></div>${days || '<p>還沒有發言。</p>'}`);
@@ -5643,14 +5647,17 @@ function renderLog(force = false) {
   if (!S.ps || logWhoAt !== phaseKey()) logWho = null; // 換階段就恢復，免得漏看死訊和投票結果
   document.getElementById('log-title').textContent = logWho == null ? '📜 圓桌紀錄' : `📜 ${P(logWho).name}的發言`;
   document.querySelectorAll('[data-filter]').forEach(t => t.classList.toggle('on', logWho == null && t.dataset.filter === (S.logFilter || 'all')));
-  const key = `${S.gameId || ''}|${ME}|${logWho}|${S.logFilter || 'all'}|${S.log ? S.log.length : 0}`;
+  const key = `${S.gameId || ''}|${ME}|${logWho}|${S.logFilter || 'all'}|${S.log ? S.log.length : 0}|${isTabletPortrait()}`;
   if (!force && key === logRenderKey) return;
   logRenderKey = key;
   const entries = S.log || [{ t: '選擇角色配置並按下「開始遊戲」，為村莊發下身分牌。', c: '', key: true }];
   let filtered = entries.filter(e => sees(e) && (S.logFilter !== 'key' || e.key));
   if (logWho != null) {
     const said = talksOf(logWho);
-    filtered = said.length ? said.flatMap((e, i) => (i && said[i - 1].day === e.day ? [e] : [{ t: `── 第 ${e.day} 天 ──`, c: 'n' }, e])) : [{ t: '還沒有發言。', c: '' }];
+    const votes = d => (isTabletPortrait() ? votesOf(logWho, d).map(t => ({ t: `🗳️ ${t}`, c: 's' })) : []); // 直式沒有發言視窗，投票列在這裡
+    filtered = Array.from({ length: S.day + 1 }, (_, d) => [...said.filter(e => e.day === d), ...votes(d)])
+      .flatMap((es, d) => (es.length ? [{ t: `── 第 ${d} 天 ──`, c: 'n' }, ...es] : []));
+    if (!said.length) filtered.unshift({ t: '還沒有發言。', c: '' });
   }
   lg.innerHTML = pn(filtered.map(e => {
     if (e.votes) {
