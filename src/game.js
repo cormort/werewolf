@@ -237,7 +237,7 @@ function addStance(by, t, dir) {
 const STANCE = { hit: 0.7, mate: 0.5, shield: 0.7, slip: 0.35 };
 const ABSTAIN = 0.75; // 棄票的人是狼的折扣；1 = 不補（第二天起被放逐率約為一般人兩倍），低於 0.7 狼人一直棄票會佔便宜
 const VOTE_WOBBLE = 1; // 電腦選可疑對象時的猶豫（懷疑度 ±一半）；越大越不準，好人越難贏
-const WOLF_BLEND = 0.35; // 隊友保不住時，狼人沒公開說過也跟著投他的機率；和 VOTE_WOBBLE 一起調，兩邊都變強、勝率不變
+const WOLF_BLEND = 0.5; // 隊友保不住時，狼人沒公開說過也跟著投他的機率；和 VOTE_WOBBLE 一起調，兩邊都變強、勝率不變
 // 整理成 wolfProb 要的形式：同一天也投了他就只算投票；一天點名很多人，總份量不變（洗版沒用）
 function stanceEvidence(aiId) {
   const perDay = new Map(); // 同一天點名多少人，總份量就分給多少人
@@ -261,6 +261,12 @@ function combos(a, k, from = 0, cur = [], out = []) {
   for (let i = from; i <= a.length - (k - cur.length); i++) { cur.push(a[i]); combos(a, k, i + 1, cur, out); cur.pop(); }
   return out;
 }
+// 第一次報查驗，就說昨晚剛好驗到先跳出來跟他搶預言家的人：真預言家要碰巧才會這樣，假的卻常這樣咬人
+function luckyCheck(id) {
+  const cs = S.claims.filter(c => c.role === 'seer'), f = cs.find(c => c.by === id && c.kind === 'check');
+  const foe = f && f.t !== id && cs.find(c => c.by === f.t); // 對方第一次跳預言家
+  return !!foe && foe.day === f.day && cs.indexOf(foe) < cs.indexOf(f);
+}
 function wolfProb(aiId) {
   const settled = S.phase !== 'speak'; // 今天大家都講過話了
   const ai = P(aiId) || { role: 'vil' }, n = S.ps.length; // aiId = -1：只看公開資訊的旁觀者
@@ -277,6 +283,7 @@ function wolfProb(aiId) {
   const claimants = [...new Set(seerClaims.map(c => c.by))];
   // 只有一個人跳預言家、大家也都有機會反駁過了
   const solo = claimants.length === 1 && seerClaims.some(c => settled || c.day < S.day) ? claimants[0] : null;
+  const lucky = claimants.filter(luckyCheck);
   const prob = Array(n).fill(0);
   const talk = stanceEvidence(aiId), slips = Object.keys(S.marks).map(id => [+id, Math.exp(STANCE.slip * slipSum(id))]);
   let total = 0;
@@ -335,6 +342,7 @@ function wolfProb(aiId) {
     } else if (realSeers.length > 1) {
       L *= LIE ** (realSeers.length - 1);
     }
+    lucky.forEach(id => { if (!bad(id)) L *= SEER.lucky; });
     // 他要是假的，真預言家卻沒出來反駁，多半是已經死了：死的好人越少，越不可能是假的
     if (solo != null && solo !== aiId && bad(solo)) L *= SEER.solo + S.ps.filter(p => !p.alive && !bad(p.id)).length / (n - k);
     seerClaims.forEach(c => {
@@ -433,7 +441,7 @@ function reasonFor(id, speaker = -1, own = true) { // own=false：在講昨晚�
   const trueSeer = S.claims.some(c => c.role === 'seer' && c.by === id) && S.claims.find(c => c.role === 'seer' && c.by !== id && duelGood(c.by));
   if (trueSeer) return `他是假冒的，騎士已經用決鬥證明 ${who(trueSeer.by)} 是好人`;
   S.claims.filter(c => c.role === 'seer' && c.t === id && c.isWolf && c.by !== id && c.by !== speaker && c.by !== doubt(speaker)).forEach(c => r.push(`他被 ${nm(c.by)} 驗出是狼`));
-  if (S.claims.some(c => c.role === 'seer' && c.by === id) && S.claims.some(c => c.role === 'seer' && c.by !== id)) r.push('他跳預言家的時機太巧');
+  if (S.claims.some(c => c.role === 'seer' && c.by === id) && S.claims.some(c => c.role === 'seer' && c.by !== id)) r.push(luckyCheck(id) ? '他說昨晚驗的剛好就是跟他搶預言家的人，哪有這麼巧' : '他跳預言家的時機太巧');
   S.voteLog.forEach(v => {
     const t = v.voters[id];
     if (t == null) return;
@@ -488,6 +496,7 @@ function sideReason(side, foe, speaker) {
   if (checks(side) > checks(foe)) r.push(checks(foe) ? `${nm(side)} 報了 ${checks(side)} 次查驗，${nm(foe)} 只報了 ${checks(foe)} 次。` : `${nm(foe)} 說自己是預言家，卻沒講清楚驗了誰。`);
   const wrong = of(foe).find(c => S.claims.some(d => d.t === c.t && d.by !== foe && ((d.kind === 'silver' && c.isWolf) || (d.kind === 'duel' && d.isWolf !== c.isWolf))));
   if (wrong) r.push(`${nm(foe)} 說 ${who(wrong.t)} 是${wrong.isWolf ? '狼' : '好人'}，跟其他人公開的資訊對不起來。`);
+  if (luckyCheck(foe) && !luckyCheck(side)) r.push(`${nm(foe)} 一跳出來，就說昨晚剛好驗到 ${nm(side)}，這也太巧了。`);
   if (of(foe).some(c => c.t === speaker && c.isWolf)) r.push(`${nm(foe)} 說我是狼，我自己最清楚那是假的。`);
   return r.length ? rnd(r) : fresh([`兩邊的查驗都還沒辦法證實，我只是覺得 ${nm(side)} 講得比較順。`, `要我說理由也只有感覺，${nm(side)} 講話比較像真的看過結果。`, `老實說我也怕選錯，但真要賭，我賭 ${nm(foe)} 在說謊。`, `目前沒有鐵證，${nm(foe)} 的說法我比較不放心。`]);
 }
@@ -510,7 +519,8 @@ function trustLine(p, suspectId) {
 // 發言影響判斷：加權與似然比都用全電腦對局實測調過
 // solo：沒人反駁的預言家是假的可能性（越小越信）；hit／clear：真預言家報狼／報好人時，狼隊出來反駁的機率
 // 實測 solo 0.7 好人跟投約七到八成、9 人局好人勝率約 61%；調到 0.1 跟投近 100%、勝率超過七成，狼人太難玩
-const SEER = { solo: 0.7, hit: 0.85, clear: 0.3 };
+// lucky：真預言家碰巧驗到搶身分的人的折扣；risk：投票時多怕投掉真預言家（0 = 不怕；太高會變成誰跳都不敢投，好人勝率反而掉）
+const SEER = { solo: 0.7, hit: 0.85, clear: 0.3, lucky: 0.35, risk: 0.7 };
 const SPEECH = { lead: 1.5, keep: 2, flip: 1.5, ask: 1, trust: 1 };
 const PRO_ROLES = ['seer', 'witch', 'hunter', 'guard', 'knight'];
 const proClaim = id => S.claims.some(c => c.by === id && PRO_ROLES.includes(c.role));
@@ -523,6 +533,15 @@ function leadBonus(aiId, targetId) {
 // 昨天有信得過的人請預言家驗他
 const askBonus = (aiId, targetId) => Object.entries(S.askCheck).some(([by, a]) =>
   a.t === targetId && a.day === S.day - 1 && +by !== aiId && (!P(+by).alive || getAiSus(aiId, +by) < 4)) ? SPEECH.ask : 0;
+
+// 投票投到他的風險：他越可能是真預言家，就要越有把握才投
+function seerRisk(aiId, id) {
+  if (P(aiId).role === 'seer') return 0; // 自己就是真的，別人一定是假的
+  const cl = [...new Set(S.claims.filter(c => c.role === 'seer' && P(c.by).alive).map(c => c.by))];
+  if (!cl.includes(id)) return 0;
+  const real = x => 1 - wolfProb(aiId)[x];
+  return 10 * SEER.risk * real(id) / Math.max(1, cl.reduce((s, x) => s + real(x), 0));
+}
 
 function topSuspectFor(aiId, candidates, bonus = null) {
   const list = candidates.filter(p => p.id !== aiId && p.alive);
@@ -2049,7 +2068,7 @@ function castVote(votes, isPk = false) {
       t = madPick(p, candidates)?.id ?? null;
     } else {
       const pool = candidates.filter(c => c.id !== p.id);
-      const pick = topSuspectFor(p.id, pool, leadBonus);
+      const pick = topSuspectFor(p.id, pool, (a, t) => leadBonus(a, t) - seerRisk(a, t));
       t = pick ? pick.id : null;
     }
 

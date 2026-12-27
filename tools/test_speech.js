@@ -325,6 +325,18 @@ for (let i = 0; i < 20; i++) {
   const a = both('classic8'), b = both('mad9'); assert(b[1] + b[3] < a[1] + a[3] - 0.1, '有共犯時搶預言家的不一定是狼 ' + [a[1] + a[3], b[1] + b[3]]);
   for (let i = 0; i < 60; i++) { start('mad9', 'random', []); let k = 0; while (S.phase !== 'end') { if (++k > 60) throw new Error('共犯局卡住 ' + S.phase); advanceDay(); } if (S.log.some(e => /undefined|null|NaN|\\{[nw]\\}/.test(e.t))) throw new Error('台詞有洞 ' + S.log.find(e => /undefined|null|NaN|\\{[nw]\\}/.test(e.t)).t); }
 }
+// 兩人搶預言家：後跳的人說「剛好驗到對方是狼」比較可疑；沒把握時好人不急著投掉可能的真預言家，證據夠了照投
+{
+  const two = (day = 1) => { setup(); S.day = 1; S.voteLog = []; S.ps.forEach((p, i) => { p.role = ['vil', 'wolf', 'vil', 'wolf', 'seer', 'vil', 'witch', 'hunter'][i]; }); S.suspicion = S.ps.map(() => S.ps.map(() => 0));
+    addClaim({ by: 4, role: 'seer', t: 2, isWolf: false, day: 1, kind: 'check' }); S.day = day; };
+  two(); addClaim({ by: 1, role: 'seer', t: 4, isWolf: true, day: 1, kind: 'check' });
+  assert(luckyCheck(1) && !luckyCheck(4) && P5(1) > P5(4) + 0.1, '太巧的查驗沒被懷疑 ' + [P5(1), P5(4)]);
+  assert(/哪有這麼巧/.test(Array.from({ length: 30 }, () => reasonFor(1, 5)).join()), '沒講出太巧');
+  two(2); addClaim({ by: 1, role: 'seer', t: 4, isWolf: true, day: 2, kind: 'check' }); assert(!luckyCheck(1), '對方昨天就跳了，隔天去驗他很合理');
+  two(); addClaim({ by: 1, role: 'seer', t: 7, isWolf: false, day: 1, kind: 'check' });
+  assert(!luckyCheck(1) && seerRisk(5, 4) > 1 && seerRisk(5, 1) > 1 && seerRisk(5, 3) === 0 && seerRisk(4, 1) === 0, '投預言家的風險');
+  S.claims.push({ by: 7, role: 'knight', t: 1, isWolf: true, day: 1, kind: 'duel' }); assert(seerRisk(5, 1) < 0.01, '確定是狼就沒有風險');
+}
 // 每種性格的點名台詞都有名字和理由；半信半疑的不能說死要投他
 for (const c of CHARS) for (const k of ['hard', 'mid', 'soft']) for (const l of accuseLines(c.trait, k, nm(1), '他很怪')) assert(l.includes(nm(1)) && l.includes('他很怪') && !(k === 'soft' && l.includes('投他')), c.trait + l);
 console.log('ok');`;
