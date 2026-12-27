@@ -188,6 +188,8 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
 
 #log{flex:1;padding:10px 14px;font-size:14px}
 #log>div{padding:5px 0;border-bottom:1px solid #151c33;line-height:1.5}
+#log .spk{color:#fff}
+#log .dot{display:inline-block;width:9px;height:9px;margin-right:6px;border-radius:50%;border:1px solid rgba(255,255,255,.55)}
 #log .n{color:#9ab2ff;font-weight:700;text-align:center;background:rgba(130,158,255,.08);border-radius:8px;padding:5px 8px;margin:4px 0;border:0}
 #log .d{color:var(--gold);font-weight:700;text-align:center;background:rgba(240,196,106,.08);border-radius:8px;padding:5px 8px;margin:4px 0;border:0}
 #log .x{color:#ff7882;font-weight:700}
@@ -240,8 +242,8 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
   #log-wrap{max-height:360px}
 }
 /* 平板（iPad mini 等觸控裝置）：螢幕像素不少但實體小，上面為了省空間縮小的字在這裡放大 */
-@media(pointer:coarse) and (min-width:700px) and (max-width:1200px) and (min-height:600px){
-  #act,#log-wrap{zoom:1.32}
+@media(any-pointer:coarse) and (min-width:700px) and (max-width:1200px) and (min-height:600px){
+  #act,#log-wrap{zoom:1.5}
   #phase,.rc-sub,.stat{font-size:17px}
   .rc-name{font-size:21px}
   .tbtn{min-height:44px;font-size:16px}
@@ -253,20 +255,22 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
   .modal-card ul,.modal-card h3{font-size:17px}
   .chip small,.badge,.tab,.pill,.vpill,.recap-list{font-size:13px}
 }
-@media(pointer:coarse) and (min-width:861px) and (max-width:1200px) and (min-height:600px){
-  main{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
-  #act{zoom:1.25;max-height:52vh}
+@media(any-pointer:coarse) and (min-width:861px) and (max-width:1200px) and (min-height:600px){
+  main{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  #act{zoom:1.45;max-height:45vh}
   #bubbles{z-index:16} /* 字大泡泡也高，會碰到標題，讓泡泡在上面 */
   /* 有輸入框的面板（發言、PK、遺言）排緊湊一點，所有按鈕不用捲動就看得到 */
-  #act:has(#chat-in){max-height:62vh;padding:10px 14px}
+  #act:has(#chat-in){max-height:calc((100vh - 140px)/1.45);padding:9px 13px} /* 留 110px 給圓桌紀錄 */
   #act:has(#chat-in) .phead{flex-direction:row;align-items:center;gap:8px}
   #act:has(#chat-in) .phead h2{font-size:18px}
   #act:has(#chat-in):has(#sel-target)>p{display:none} /* 發言的操作說明，輸入框的範例和按鈕已經講清楚 */
   #act:has(#chat-in) .free-chat,#act:has(#chat-in) #phrases{margin-bottom:7px}
-  #act:has(#chat-in) .free-chat textarea::placeholder{font-size:13px}
-  #act:has(#chat-in)>.btns:last-child{position:static;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  #act:has(#chat-in) .free-chat textarea,#act:has(#chat-in) .free-chat select{font-size:14.5px}
+  #act:has(#chat-in) .free-chat textarea:placeholder-shown{height:40px;white-space:nowrap;overflow:hidden}
+  #act:has(#chat-in)>.btns:last-child{position:static;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
   #act:has(#chat-in)>.btns:last-child .b{padding:4px 6px;font-size:13.5px;line-height:1.25}
-  #act:has(#chat-in)>.btns:last-child .b:last-child:nth-child(odd){grid-column:1/-1}
+  #act:has(#chat-in)>.btns:last-child .b{grid-column:span 3}
+  #act:has(#chat-in)>.btns:last-child .b:is([data-a=speakSeer],[data-a=lwSeer],[data-a=accuse],[data-a=defend],[data-a=toVote]){grid-column:span 2}
   #act button.b{min-height:36px;padding:0 11px}
   #side{gap:10px;padding:10px}
   #stage-tip{display:none}
@@ -309,7 +313,7 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
     <section id="act"></section>
     <section id="log-wrap">
       <div class="log-head">
-        <span>📜 圓桌紀錄</span>
+        <span id="log-title">📜 圓桌紀錄</span>
         <div class="tabs">
           <button class="tab on" data-filter="all">全部</button>
           <button class="tab" data-filter="key">關鍵情報</button>
@@ -317,7 +321,7 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
       </div>
       <div id="log" aria-live="polite"></div>
     </section>
-    <p id="stage-tip" class="tip">拖曳旋轉視角、滾輪縮放；按 V 切換第一人稱；點選 3D 角色或名牌選擇目標。</p>
+    <p id="stage-tip" class="tip">拖曳旋轉視角、滾輪縮放；按 V 切換第一人稱；點選 3D 角色或名牌選擇目標，圓桌紀錄會只顯示他的發言。</p>
     <p id="pwa-tip" class="tip" role="status" hidden></p>
   </div>
 </main>

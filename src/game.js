@@ -2404,8 +2404,8 @@ ${targetSelect()}
       roleBtns.push(btn('duel', `⚔️ 翻牌決鬥${sn ? '：' + sn : ''}`, s == null, 'primary'));
     }
     if (evil(me())) {
-      roleBtns.push(btn('fakeKill', `🎭 冒充預言家，說${sn || '他'}是狼`, s == null, 'alt'));
-      roleBtns.push(btn('fakeGold', `🎭 冒充預言家，說${sn || '他'}是好人`, s == null, 'alt'));
+      roleBtns.push(btn('fakeKill', `🎭 假裝驗出${sn || '他'}是狼`, s == null, 'alt'));
+      roleBtns.push(btn('fakeGold', `🎭 假裝驗出${sn || '他'}是好人`, s == null, 'alt'));
     }
 
     return `
@@ -2422,7 +2422,7 @@ ${targetSelect()}
         ${roleBtns.join('')}
         ${btn('accuse', `👉 懷疑${sn ? '：' + sn : ''}`, s == null, 'alt')}
         ${btn('defend', `🤝 力保好人${sn ? '：' + sn : ''}`, s == null, 'alt')}
-        ${btn('toVote', '結束發言 → 進入投票', false, 'primary')}
+        ${btn('toVote', '進入投票', false, 'primary')}
       </div>`;
   }
 

@@ -856,6 +856,7 @@ const clock = new THREE.Clock();
   }
 
   // 3D 名牌與對話氣泡投影（依深度排序 z-index；第一人稱隱藏自己座位與視角外名牌）
+  const plates = [];
   labels.forEach((el, i) => {
     if (!POS[i]) return;
     const hideSelf = i === fpSeat;
@@ -867,8 +868,33 @@ const clock = new THREE.Clock();
     el.style.visibility = visible ? '' : 'hidden';
     const sx = ox + (v3.x + 1) * 0.5 * w;
     const sy = oy + (1 - v3.y) * 0.5 * h;
-    el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`;
     el.style.zIndex = String(Math.round((1 - v3.z) * 1000));
+    plates.push({ el, i, visible, z: v3.z, y: sy, ph: el.offsetHeight, pw: el.offsetWidth, x: Math.max(ox + el.offsetWidth / 2 + 4, Math.min(ox + w - el.offsetWidth / 2 - 4, sx)) });
+  });
+  // 名牌互相蓋住（或被標題、身分卡蓋住）時，近的留在原位，遠的移到最近的空位；真的沒空位就不動
+  const o0 = document.getElementById('labels').getBoundingClientRect();
+  const placed = [...document.querySelectorAll('.hud-title,.hud-menu,#role-card')].map(e => {
+    const r = e.getBoundingClientRect();
+    return { x: (r.left + r.right) / 2 - o0.left, y: r.bottom - o0.top, pw: r.width, ph: r.height };
+  }).filter(q => q.pw);
+  plates.sort((a, b) => a.z - b.z).forEach(p => {
+    if (p.visible) {
+      const free = (x, y) => x - p.pw / 2 >= ox && x + p.pw / 2 <= ox + w && y - p.ph >= oy && y <= oy + h
+        && !placed.some(q => Math.abs(x - q.x) < (p.pw + q.pw) / 2 + 3 && y > q.y - q.ph - 3 && y - p.ph < q.y + 3);
+      if (!free(p.x, p.y)) {
+        const xs = [p.x, ...placed.flatMap(q => [-1, 1].map(d => q.x + d * ((p.pw + q.pw) / 2 + 4)))];
+        const ys = [p.y, oy + p.ph + 4, ...placed.flatMap(q => [q.y - q.ph - 4, q.y + p.ph + 4])];
+        let best = Infinity, to = null;
+        for (const x of xs) for (const y of ys) {
+          const d = Math.hypot(x - p.x, y - p.y);
+          if (d < best && free(x, y)) { best = d; to = [x, y]; }
+        }
+        if (to) [p.x, p.y] = to;
+      }
+      placed.push(p);
+    }
+    const { el, i, visible, x: sx, y: sy } = p;
+    el.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`;
 
     const bubRec = activeBubbles.get(i);
     if (bubRec && bubRec.el) {
@@ -878,7 +904,7 @@ const clock = new THREE.Clock();
       const by = Math.max(sy - el.offsetHeight - 8, oy + bubRec.el.offsetHeight + 4);
       const bx = Math.max(ox + half, Math.min(ox + w - half, sx));
       bubRec.el.style.transform = `translate(${bx}px,${by}px) translate(-50%,-100%)`;
-      bubRec.el.style.zIndex = String(Math.round((1 - v3.z) * 1000) + 500);
+      bubRec.el.style.zIndex = String(Math.round((1 - p.z) * 1000) + 500);
     }
   });
 })();
@@ -887,7 +913,7 @@ const clock = new THREE.Clock();
 const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2();
 
-function hitSeatAt(clientX, clientY) {
+function hitSeatAt(clientX, clientY, any = false) { // any：不能選的人也算（點了看他的發言）
   if (!seatRoots.length || !S.ps) return null;
   const r = cv.getBoundingClientRect();
   pointerNDC.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
@@ -896,7 +922,7 @@ function hitSeatAt(clientX, clientY) {
   const targets = skip >= 0 ? seatRoots.filter((_, i) => i !== skip) : seatRoots;
   const hit = raycaster.intersectObjects(targets, true).find(h => {
     const pid = h.object.userData.pid;
-    return pid != null && h.object.visible && S.ps[pid] && S.ps[pid].alive && pickable(S.ps[pid]);
+    return pid != null && h.object.visible && S.ps[pid] && (any || S.ps[pid].alive && pickable(S.ps[pid]));
   });
   return hit ? hit.object.userData.pid : null;
 }
@@ -948,11 +974,8 @@ cv.addEventListener('pointerup', e => {
     cv.style.cursor = 'grab';
   }
   if (!pointerDownPos || Math.hypot(e.clientX - pointerDownPos[0], e.clientY - pointerDownPos[1]) > 6 || !S.ps) return;
-  const pid = hitSeatAt(e.clientX, e.clientY);
-  if (pid != null && S.ps[pid] && pickable(S.ps[pid])) {
-    S.sel = S.sel === pid ? null : pid;
-    render();
-  }
+  const pid = hitSeatAt(e.clientX, e.clientY) ?? hitSeatAt(e.clientX, e.clientY, true);
+  if (pid != null) clickSeat(pid);
 });
 cv.addEventListener('wheel', e => {
   if (camMode !== 'fp') return;
@@ -1043,17 +1066,34 @@ function renderTalk() {
   el.querySelector('button').onclick = () => { talkId = null; renderTalk(); };
 }
 
+// 點人物：圓桌紀錄只留他的發言（能選的時候同時選為目標），再點一次或按「全部」恢復
+let logWho = null, logWhoAt = '';
+const phaseKey = () => `${S.gameId}|${S.day}|${S.phase}`;
+function clickSeat(id) {
+  if (pickable(P(id))) S.sel = logWho = S.sel === id ? null : id;
+  else logWho = logWho === id ? null : id;
+  logWhoAt = phaseKey();
+  render();
+}
+
 let logRenderKey = '';
 function renderLog(force = false) {
   renderTalk();
   const lg = document.getElementById('log');
   if (!lg) return;
   // 只有紀錄長度/視角/篩選真的變了才重建；否則每次點名牌都會重畫整份戰報（也讓螢幕閱讀器重複朗讀）
-  const key = `${S.gameId || ''}|${ME}|${S.logFilter || 'all'}|${S.log ? S.log.length : 0}`;
+  if (!S.ps || logWhoAt !== phaseKey()) logWho = null; // 換階段就恢復，免得漏看死訊和投票結果
+  document.getElementById('log-title').textContent = logWho == null ? '📜 圓桌紀錄' : `📜 ${P(logWho).name}的發言`;
+  document.querySelectorAll('[data-filter]').forEach(t => t.classList.toggle('on', logWho == null && t.dataset.filter === (S.logFilter || 'all')));
+  const key = `${S.gameId || ''}|${ME}|${logWho}|${S.logFilter || 'all'}|${S.log ? S.log.length : 0}`;
   if (!force && key === logRenderKey) return;
   logRenderKey = key;
   const entries = S.log || [{ t: '選擇角色配置並按下「開始遊戲」，為村莊發下身分牌。', c: '', key: true }];
-  const filtered = entries.filter(e => sees(e) && (S.logFilter !== 'key' || e.key));
+  let filtered = entries.filter(e => sees(e) && (S.logFilter !== 'key' || e.key));
+  if (logWho != null) {
+    const said = talksOf(logWho);
+    filtered = said.length ? said.flatMap((e, i) => (i && said[i - 1].day === e.day ? [e] : [{ t: `── 第 ${e.day} 天 ──`, c: 'n' }, e])) : [{ t: '還沒有發言。', c: '' }];
+  }
   lg.innerHTML = pn(filtered.map(e => {
     if (e.votes) {
       const bars = Object.entries(e.votes)
@@ -1066,7 +1106,10 @@ function renderLog(force = false) {
     // 主持人看私密紀錄時標出是誰的
     const who = ME < 0 && Array.isArray(e.to) && e.to.length ? `〔${e.to.map(i => P(i)?.name || '').join('、')}〕` : '';
     const cls = ['n', 'd', 'x', 's', 'k'].includes(e.c) ? e.c : ''; // 多人連線時不接受房主傳來的任意 class
-    return `<div class="${cls}">${llmTag}${esc(who + txt(e.t)).replace(AT_RE, '<b class="at">$&</b>')}</div>`;
+    // 角色發言：名字加粗並配上斗篷顏色，掃一眼就知道是誰在說話
+    const line = txt(e.t), spk = Number.isInteger(e.speaker) && CHARS[e.speaker] && S.ps?.[e.speaker] ? S.ps[e.speaker].name + '：' : '';
+    const head = spk && line.startsWith(spk) ? `<b class="spk"><i class="dot" style="background:${CHARS[e.speaker].cloak}"></i>${esc(spk)}</b>` : '';
+    return `<div class="${cls}">${llmTag}${esc(who)}${head}${esc(head ? line.slice(spk.length) : line).replace(AT_RE, '<b class="at">$&</b>')}</div>`;
   }).join(''));
   const logWrap = lg.closest('#log-wrap');
   logWrap.scrollTop = logWrap.scrollHeight;
@@ -1078,6 +1121,7 @@ function render(forceLog = false) {
   const L = document.getElementById('labels');
   L.innerHTML = '';
   labels.length = 0;
+  lastFrame = 0; // 名牌重建後下一格一定要定位，不然會在左上角閃一下
   pickableIds = new Set();
 
   if (S.ps) {
@@ -1091,16 +1135,13 @@ function render(forceLog = false) {
         + (i === ME ? ' me' : '')
         + (canPick ? ' pick' : '')
         + (S.sel === i ? ' sel' : '');
-      el.innerHTML = `<span class="sname"><i class="dot" style="background:${ch.cloak}"></i>${p.name}${i === ME ? '（你）' : ''}${p.alive ? '' : ' · 出局'}</span><span class="tags"><em class="talk">💬 ${talksOf(i).length}</em></span>` + txt(tag(p));
+      el.innerHTML = `<span class="sname"><i class="dot" style="background:${ch.cloak}"></i>${p.name}${i === ME ? '（你）' : ''}${p.alive ? '' : ' · 出局'}<em class="talk">💬${talksOf(i).length}</em></span>` + txt(tag(p));
       el.title = '點「💬」看各輪發言與投票';
       el.onclick = e => {
-        if (!pickable(p) || e.target.closest('.talk')) { // 不能選的時候，點整張名牌都能看
+        if (e.target.closest('.talk')) {
           talkId = talkId === i ? null : i;
           renderTalk();
-        } else {
-          S.sel = S.sel === i ? null : i;
-          render();
-        }
+        } else clickSeat(i);
       };
       L.append(el);
       labels.push(el);
@@ -1275,10 +1316,6 @@ function render(forceLog = false) {
     };
   });
 
-  document.querySelectorAll('[data-filter]').forEach(el => {
-    el.classList.toggle('on', el.dataset.filter === (S.logFilter || 'all'));
-  });
-
   renderRoleCard();
   renderLog(forceLog);
   sync3d();
@@ -1342,9 +1379,7 @@ function bindStageUI() {
   document.querySelectorAll('[data-filter]').forEach(el => {
     el.onclick = () => {
       S.logFilter = el.dataset.filter;
-      document.querySelectorAll('[data-filter]').forEach(t => {
-        t.classList.toggle('on', t.dataset.filter === S.logFilter);
-      });
+      logWho = null;
       renderLog();
     };
   });
