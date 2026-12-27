@@ -314,5 +314,18 @@ for (let i = 0; i < 20; i++) {
   const sus = t => { setup(); addClaim({ by: 4, role: 'seer', t: 1, isWolf: false, day: 1, kind: 'check' }); S.voteLog = [{ day: 1, voters: { 5: t, 6: 3 } }]; S.phase = 'vote'; return wolfProb(-1)[5]; };
   assert(sus(4) > sus(3) + 0.1, '投掉唯一預言家沒被看重 ' + sus(4) + ' ' + sus(3));
 }
+// 共犯：查驗是好人、不知道誰是狼、不算進狼人數、跟狼人一起贏；有共犯時兩個人搶預言家不能推定其中一個一定是狼
+{
+  start('mad9', 'mad'); ME = 0;
+  assert(me().role === 'mad' && good(me()) && evil(me()) && !S.log.some(e => e.to && e.to.includes(0) && e.t.includes('狼隊友')), '共犯不該知道狼人是誰');
+  S.phase = 'speak'; S.done = []; assert(panel().includes('fakeKill'), '共犯可以冒充預言家');
+  S.ps.forEach((p, i) => { p.role = ['mad', 'vil', 'wolf', 'seer', 'wolf', 'vil', 'vil', 'witch', 'hunter'][i]; p.alive = i < 5; });
+  assert(!win(), '2 狼對 3 個不是狼的人還沒結束'); P(1).alive = false; assert(win() && S.winner === 'wolf' && panel().includes('你贏得了勝利') && panel().includes('🎭 共犯'), '共犯跟狼人一起贏');
+  const both = mode => { setup(); S.mode = mode; S.voteLog = []; S.suspicion = S.ps.map(() => S.ps.map(() => 0)); addClaim({ by: 1, role: 'seer', t: 5, isWolf: false, day: 1, kind: 'check' }); addClaim({ by: 3, role: 'seer', t: 6, isWolf: false, day: 1, kind: 'check' }); return wolfProb(-1); };
+  const a = both('classic8'), b = both('mad9'); assert(b[1] + b[3] < a[1] + a[3] - 0.1, '有共犯時搶預言家的不一定是狼 ' + [a[1] + a[3], b[1] + b[3]]);
+  for (let i = 0; i < 60; i++) { start('mad9', 'random', []); let k = 0; while (S.phase !== 'end') { if (++k > 60) throw new Error('共犯局卡住 ' + S.phase); advanceDay(); } if (S.log.some(e => /undefined|null|NaN|\\{[nw]\\}/.test(e.t))) throw new Error('台詞有洞 ' + S.log.find(e => /undefined|null|NaN|\\{[nw]\\}/.test(e.t)).t); }
+}
+// 每種性格的點名台詞都有名字和理由；半信半疑的不能說死要投他
+for (const c of CHARS) for (const k of ['hard', 'mid', 'soft']) for (const l of accuseLines(c.trait, k, nm(1), '他很怪')) assert(l.includes(nm(1)) && l.includes('他很怪') && !(k === 'soft' && l.includes('投他')), c.trait + l);
 console.log('ok');`;
-vm.runInNewContext(src + run, { assert, console, document: { getElementById: () => null } });
+vm.runInNewContext(src + run, { assert, console, NET: {}, document: { getElementById: () => null } });

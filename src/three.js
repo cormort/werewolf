@@ -636,7 +636,7 @@ function handleEvents() {
   }
   if (S.phase === 'end') {
     S.ps.forEach((p, i) => {
-      if (p.alive && (p.role === 'wolf') === (S.winner === 'wolf')) {
+      if (p.alive && evil(p) === (S.winner === 'wolf')) {
         playAnim(i, p.role === 'wolf' ? 'Howl' : 'Cheer');
       }
     });
@@ -873,8 +873,11 @@ const clock = new THREE.Clock();
     const bubRec = activeBubbles.get(i);
     if (bubRec && bubRec.el) {
       bubRec.el.style.visibility = visible ? '' : 'hidden';
-      const by = sy - el.offsetHeight - 8; // 名牌高度會隨標籤變，泡泡放在它正上方
-      bubRec.el.style.transform = `translate(${sx}px,${by}px) translate(-50%,-100%)`;
+      // 名牌高度會隨標籤變，泡泡放在它正上方；長的泡泡不要超出畫面被裁掉
+      const half = bubRec.el.offsetWidth / 2 + 4;
+      const by = Math.max(sy - el.offsetHeight - 8, oy + bubRec.el.offsetHeight + 4);
+      const bx = Math.max(ox + half, Math.min(ox + w - half, sx));
+      bubRec.el.style.transform = `translate(${bx}px,${by}px) translate(-50%,-100%)`;
       bubRec.el.style.zIndex = String(Math.round((1 - v3.z) * 1000) + 500);
     }
   });
@@ -986,6 +989,8 @@ function renderRoleCard() {
   } else if (m.role === 'wolf') {
     const mates = S.ps.filter(p => p.id !== ME && p.role === 'wolf').map(p => p.name + (p.alive ? '' : '(亡)')).join('、');
     extras.push(`<span class="stat wolf">🐺 隊友：${mates}</span>`);
+  } else if (m.role === 'mad') {
+    extras.push('<span class="stat wolf">🎭 查驗結果是好人</span>');
   } else if (m.role === 'hunter') {
     extras.push(`<span class="stat ok">🏹 ${m.alive ? '獵槍就緒' : '已離場'}</span>`);
   } else if (m.role === 'guard') {
