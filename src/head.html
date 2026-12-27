@@ -175,6 +175,15 @@ main{display:grid;grid-template-columns:minmax(0,1.38fr) minmax(380px,1fr);heigh
 .pill.on{border-color:var(--red-hi);background:rgba(224,68,80,.2);color:#fff}
 
 .btns{display:flex;flex-wrap:wrap;gap:8px}
+.wolf-tabs{margin:0 0 7px}
+#act .wolf-tabs~p{margin:0 0 6px;line-height:1.4}
+.w-row{display:flex;gap:8px;margin:0 0 6px}
+.w-row b{flex:0 0 5.2em;padding-top:5px;font-size:13px}
+#act .w-row .pills{gap:4px}
+#act .w-row .pill{min-height:28px;padding:2px 8px}
+#act .w-reply{margin:0 0 6px;font-size:13px;line-height:1.4}
+#act:has(.wolf-tabs){max-height:calc((100dvh - 150px)/var(--z))}
+#act:has(.wolf-tabs) .free-chat{margin-bottom:0}
 .free-chat{display:flex;gap:8px;margin-bottom:10px;align-items:flex-end}
 .free-chat input,.free-chat select{flex:1;min-height:42px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:rgba(9,13,26,.72);color:var(--ink);font:16px "Noto Sans TC",sans-serif}
 .free-chat textarea{flex:1;min-width:0;min-height:42px;max-height:120px;padding:9px 12px;border-radius:10px;border:1.5px solid var(--line);background:rgba(9,13,26,.72);color:var(--ink);font:16px/1.35 "Noto Sans TC",sans-serif;resize:none;field-sizing:content}
@@ -297,6 +306,7 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
 
 /* ── iPad mini 直向與中小螢幕平板（680px–860px）：上方全寬 3D 圓桌 + 身分列 + 下方左右雙欄（操作｜紀錄） ── */
 @media(min-width:680px) and (max-width:860px){
+  #act:has(.wolf-tabs){max-height:none}
   main{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
   #stage{display:flex;flex-direction:column;flex:none;overflow:visible}
   #hud{position:relative;inset:auto;order:-1;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;gap:8px;background:#0a1024;border-bottom:1px solid rgba(255,255,255,.08)}
@@ -333,6 +343,8 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
 
 /* ── 手機直向與窄螢幕（<= 679px）：App-Shell 零雙重捲動 + 底部操作／紀錄分頁 ── */
 @media(max-width:679px){
+  #act:has(.wolf-tabs){max-height:none}
+  #act .w-row .pill{min-height:34px}
   #act{--z:1}
   #log-wrap{zoom:1}
   #stage{z-index:1} /* 發言視窗要蓋在操作區上面 */
@@ -474,7 +486,7 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
     </div>
     <h3>🎭 角色能力</h3>
     <ul>
-      <li><b>🐺 狼人</b>：每夜與隊友共同決定襲擊目標（也可以襲擊自己或隊友當作戰術）；白天可偽裝好人，或冒充預言家混淆視聽。</li>
+      <li><b>🐺 狼人</b>：每夜與隊友共同決定襲擊目標（也可以襲擊自己或隊友當作戰術）；選獵物時可以打開「狼隊密談」，交代電腦隊友明天誰冒充預言家、主推誰、保或切割隊友，多位真人狼人還能打字私聊；白天可偽裝好人，或冒充預言家混淆視聽。</li>
       <li><b>🔮 預言家</b>：每夜查驗一名存活玩家，得知他是「好人」還是「狼人」。</li>
       <li><b>🧪 女巫</b>：擁有一瓶解藥與一瓶毒藥，<b>每夜最多使用一瓶</b>。<b>首夜可自救，次夜起不可自救</b>；解藥用盡後就無法再得知狼人襲擊的目標。</li>
       <li><b>🏹 獵人</b>：遭狼人襲擊或白天被放逐出局時，可開槍帶走一名存活玩家；若遭女巫毒殺則無法開槍。</li>
@@ -487,7 +499,7 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
     <ul>
       <li><b>發言與信任</b>：用 <b>@</b> 點名，被點名的電腦會回應。電腦會記住你懷疑誰、相信誰：早早懷疑到狼的人會越來越可信，一直保狼的人會越來越可疑。電腦越信任你，你的指控就越有份量。說一套投一套、說錯投票紀錄、說溜嘴都會讓人起疑。</li>
       <li><b>夜晚</b>：（守衛守護 →）狼人襲擊 → 預言家查驗 → 女巫用藥 → 天亮公告。首夜出局者可留下遺言。開局可選「首夜不殺人」：第一晚只有預言家查驗，狼人從第二晚才開始襲擊，自救與遺言也改以第二晚為準。也可選「首夜襲擊，女巫不能救」：第一晚女巫不能用解藥，也不會知道誰被襲擊，毒藥照常可用。</li>
-      <li><b>白天發言</b>：AI 村民會依邏輯表態，輪到你時可報查驗結果、公開女巫救過的人、公開身分、冒充預言家，或指定「懷疑／力保」對象直接影響 AI 投票判斷！</li>
+      <li><b>白天發言</b>：每天隨機抽一位開始，照座位輪流。AI 村民會依邏輯表態，輪到你時可報查驗結果、公開女巫救過的人、公開身分、冒充預言家，或指定「懷疑／力保」對象直接影響 AI 投票判斷！</li>
       <li><b>投票與平票 PK</b>：最高票者放逐並留遺言；若兩人以上平票，將進入 <b>PK 辯論與決選投票</b>，PK 台上的玩家不能投票；二次平票則當日無人出局。</li>
     </ul>
     <h3>🏆 勝利條件</h3>

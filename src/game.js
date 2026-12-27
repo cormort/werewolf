@@ -71,7 +71,7 @@ const TRAIT_LINES = {
 };
 
 // 點名懷疑人時各有各的口氣：hard 很有把握、mid 相當懷疑、soft 半信半疑。{n} 是名字、{w} 是理由（「他…」）、{y} 是當面質問版（「你…」）
-// 句子裡寫到「投他」就算公開說要投他（見 runAiSpeeches），soft 的句子不要寫
+// 句子裡寫到「投他」就算公開說要投他（見 aiTurn），soft 的句子不要寫
 const TRAIT_ACCUSE = {
   calm: {
     hard: ['我把前後的事對過一遍，答案都指向 {n}：{w}。這輪我投他。', '我想了很久才說這句話：{n} 就是狼。{w}。', '該對的我都對過了，{n} 是狼的可能性最高，{w}，今天請投他。', '這不是一時衝動，我從頭想到尾，還是 {n}，{w}。'],
@@ -652,7 +652,7 @@ function trustLine(p, suspectId) {
   const pool = alive().filter(x => x.id !== p.id && x.id !== suspectId && x.id !== voted && (!doomed || x.id !== doomed.id));
   const goods = pool.filter(good), mates = pool.filter(x => !good(x));
   const b = p.role === 'wolf'
-    ? (mates.length && S.plan !== 'cut' && Math.random() < 0.3 ? rnd(mates) : goods.length ? rnd(goods) : null)
+    ? (mates.length && S.plan !== 'cut' && S.order.mate !== 'cut' && Math.random() < 0.3 ? rnd(mates) : goods.length ? rnd(goods) : null)
     : pool.reduce((m, x) => (!m || (getAiSus(p.id, x.id) < getAiSus(p.id, m.id)) !== (p.role === 'mad') ? x : m), null); // 共犯替最像狼的人說話
   if (!b || (!evil(p) && getAiSus(p.id, b.id) > 2.5)) return '';
   const why = trustReason(b.id, suspectId);
@@ -773,6 +773,9 @@ function start(modeOverride, prefOverride, humans, prefs) {
     plan: null,
     styles: [],
     planLog: [],
+    talk: { queue: [], had: [], spoken: [], left: 0 },
+    order: {}, // 真人狼人給電腦隊友的指示：fake 誰冒充預言家（座位或 'none'）、push 主推誰、mate 隊友被懷疑時 save／cut
+    wolfIdeas: [],
     shifted: {},
     knightWarn: null,
     hook: {},
@@ -818,6 +821,7 @@ function night() {
   S.spokeToday = false;
   S.speechMode = 'none';
   S.wolfSuggest = null;
+  S.wolfIdeas = [];
   S.nightDeaths = [];
   S.guardT = null;
   S.done = [];
@@ -868,17 +872,57 @@ function toWolf() {
   const wolvesAlive = alive().filter(p => p.role === 'wolf');
   const humanWolves = wolvesAlive.filter(p => isHuman(p.id)).map(p => p.id);
   if (humanWolves.length) {
-    const mate = wolvesAlive.find(p => !isHuman(p.id));
-    const sug = pickWolfTarget();
-    S.wolfSuggest = sug;
-    if (mate && sug != null) {
-      say(`（狼隊密語）${nm(mate.id)} 建議今晚襲擊【${nm(sug)}】。`, 's', { key: true, to: humanWolves });
-    }
+    S.order.push = null; // 主推的人每晚重新決定；另外兩項沿用到改掉為止
+    if (S.order.fake != null && S.order.fake !== 'none' && !P(S.order.fake).alive) S.order.fake = null;
+    S.wolfIdeas = wolvesAlive.filter(p => !isHuman(p.id)).map(p => ({ by: p.id, t: pickWolfTarget() })).filter(x => x.t != null);
+    S.wolfIdeas.forEach((x, i) => {
+      x.why = S.wolfIdeas.findIndex(y => y.t === x.t) < i ? '我也贊成' : killWhy(x.t);
+      say(`（狼隊密語）${ideaLine(x)}`, 's', { key: true, to: humanWolves });
+    });
+    S.wolfSuggest = S.wolfIdeas.length ? S.wolfIdeas[0].t : pickWolfTarget();
     return;
   }
+  S.order = {}; // 真人狼人都不在了，電腦照自己的策略走
   S.kill = pickWolfTarget();
   if (S.kill != null) say(`🎙️ 狼人襲擊 ${nm(S.kill)}。`, 's', { to: [] });
   toSeer();
+}
+
+// ── 狼隊密談：電腦隊友說想殺誰和理由；真人狼人下指示，隊友隔天照做 ──
+function killWhy(id) {
+  const role = ['seer', 'witch', 'guard', 'knight'].find(r => S.claims.some(c => c.role === r && c.by === id));
+  if (role) return role === 'seer' ? '他說自己是預言家，留著會一直驗我們' : `他說自己是${ROLES[role].name}，留著對我們不利`;
+  const gold = S.claims.find(c => c.role === 'seer' && c.t === id && !c.isWolf && good(P(c.by)));
+  if (gold) return `${nm(gold.by)} 驗過他是好人，白天很難推他出局`;
+  const hit = S.voteLog.map(v => v.voters[id]).find(t => t != null && P(t).role === 'wolf');
+  if (hit != null) return `他投過 ${nm(hit)}，會繼續找我們麻煩`;
+  return S.voteLog.length ? '其他人對我們的威脅都差不多，先少一個好人' : '還沒線索，先挑一個';
+}
+const ideaLine = x => `${nm(x.by)}：我想殺 ${nm(x.t)}，${x.why}。`;
+const aiMates = () => alive().filter(p => p.role === 'wolf' && !isHuman(p.id));
+const wolfHumans = () => alive().filter(p => p.role === 'wolf' && isHuman(p.id)).map(p => p.id);
+const wolfClaimer = () => alive().find(p => p.role === 'wolf' && S.claims.some(c => c.role === 'seer' && c.by === p.id)); // 已經在冒充的隊友，中途停下來會穿幫
+const matePlan = () => (S.order.mate === 'cut' ? WOLF_PLANS.cut : wolfPlan());
+// 推得動才整隊投：今天有狼隊以外的人也點他，而且跟最好推的好人差不多可疑。硬投會整隊露餡（實測九人局好人勝率多 15%）
+const pushWorks = (t, cands) => cands.some(c => c.id === t) && (crowdSus(t) >= crowdSus(wolfPick(cands).id) - 1.8 && S.stances.some(x => x.day === S.day && x.dir > 0 && x.t === t && good(P(x.by))));
+const cleared = (by, t) => S.claims.some(c => c.by === by && c.t === t && !c.isWolf);
+// 這位電腦狼人今天該推誰（自己說過是好人的不能改口；白天只由一位帶頭點名，免得整隊口徑一致太明顯）
+const pushOrder = p => {
+  const t = S.order.push;
+  const led = S.phase === 'speak' && aiMates().some(m => m.id !== p.id && S.why[m.id]?.day === S.day && S.why[m.id].t === t);
+  return p.role === 'wolf' && t != null && P(t).alive && !cleared(p.id, t) && !led ? t : null;
+};
+// 隊友對目前指示的回話，也是紀錄裡的摘要
+function orderReplies() {
+  const m = aiMates(), o = S.order, r = [];
+  if (!m.length) return r;
+  if (o.fake != null && !wolfClaimer()) r.push(o.fake === 'none' ? [m[0].id, '好，我們都不說自己是預言家'] : isHuman(o.fake) ? [m[0].id, `好，由 ${nm(o.fake)} 說自己是預言家，我們不搶`] : [o.fake, '好，明天我說自己是預言家']);
+  if (o.push != null) {
+    const p = m.find(x => !cleared(x.id, o.push));
+    r.push(p ? [p.id, `好，明天我點 ${nm(o.push)}，有好人跟就一起投`] : [m[0].id, `我說過 ${nm(o.push)} 是好人，改口會穿幫，這次不推他`]);
+  }
+  if (o.mate) r.push([m[m.length - 1].id, o.mate === 'save' ? '好，我們幫他說話，也不投他' : '好，隊友保不住時，我們多半跟著投他']);
+  return r;
 }
 
 // 狼人眼中某位好人的威脅（只看公開資訊）：跳出來的神職、真預言家的金水、常投或常踩到狼的人
@@ -929,6 +973,8 @@ function madPick(p, candidates) {
 const foePick = (p, candidates) => (p.role === 'wolf' ? pushTarget(p, candidates) || wolfPick(candidates.filter(x => x.id !== p.id)) : p.role === 'mad' ? madPick(p, candidates) : topSuspectFor(p.id, candidates, styleBias));
 // 「集中推人」：隊友今天點過哪個好人，就跟著點同一個
 function pushTarget(p, candidates) {
+  const told = pushOrder(p);
+  if (told != null) return candidates.find(c => c.id === told) || null;
   if (S.plan !== 'push') return null;
   return candidates.find(c => good(c) && S.ps.some(m => m.role === 'wolf' && m.id !== p.id && m.alive && S.why[m.id]?.day === S.day && S.why[m.id].t === c.id)) || null;
 }
@@ -1088,12 +1134,12 @@ function finishDawnDeaths(deadIds) {
 
 function afterDawn() {
   if (win()) return;
-  if (runAiSpeeches()) return; // 騎士決鬥成功，已直接入夜
-
   S.done = [];
   S.votes = {};
-  S.phase = alive().some(p => isHuman(p.id)) ? 'speak' : 'vote';
   S.sel = null;
+  S.phase = 'speak';
+  startTalk();
+  advanceDay();
 }
 
 // ── 騎士決鬥（白天發言時，每局一次）；回傳 true 表示白天已結束 ──
@@ -1291,13 +1337,47 @@ function playScene() {
   speakLine(c.id, fresh(w === b ? SCENE.join(nm(a), nm(b)) : w != null && w !== a && P(w).alive ? SCENE.detour(nm(a), nm(b), nm(w)) : SCENE.aside(nm(a), nm(b))));
 }
 
-function runAiSpeeches() {
-  const spoken = new Set();
+// ── 白天輪流發言：每天隨機抽一位開始，照座位順序輪一圈，輪到真人就停下來等 ──
+const TALKERS = 3; // 除了要報身分、報查驗的人，每天大約再有幾位電腦開口
+function startTalk() {
   shiftPlans();
+  const ids = alive().map(p => p.id), at = Math.floor(Math.random() * ids.length);
+  S.talk = { queue: [...ids.slice(at), ...ids.slice(0, at)], had: [], spoken: [], left: TALKERS };
+  say(`今天抽到從 ${nm(ids[at])} 開始，照座位輪流發言。`, '', { key: true });
+}
+const calledToday = id => S.claims.some(c => c.role === 'seer' && c.t === id && c.isWolf && c.day === S.day && c.by !== id && P(c.by).alive);
+// 已經輪過、後來才被說是狼的電腦可以馬上回一次；他在那之後已經開過口就不用
+function lateReply() {
+  const last = id => S.log.map(e => e.speaker).lastIndexOf(id);
+  return S.talk.had.find(id => P(id).alive && !isHuman(id) && !S.claims.some(c => c.role === 'seer' && c.by === id)
+    && S.claims.some(c => c.role === 'seer' && c.t === id && c.isWolf && c.day === S.day && P(c.by).alive && last(c.by) > last(id)));
+}
+// 往下輪；回傳 true 表示騎士決鬥已經結束這一天
+function nextTalk() {
+  const q = S.talk.queue;
+  while (q.length) {
+    const p = P(q[0]);
+    if (p.alive && isHuman(p.id) && !S.done.includes(p.id)) return false;
+    q.shift();
+    if (p.alive && !isHuman(p.id) && aiTurn(p.id)) return true;
+    S.talk.had.push(p.id);
+    const late = lateReply();
+    if (late != null) {
+      S.talk.spoken = S.talk.spoken.filter(x => x !== late);
+      if (aiTurn(late)) return true;
+    }
+  }
+  playScene();
+  return false;
+}
+
+// 輪到這位電腦：有身分、查驗要報就報，不然看名額決定要不要開口
+function aiTurn(seat) {
+  const spoken = { has: id => S.talk.spoken.includes(id), add: id => { if (!S.talk.spoken.includes(id)) S.talk.spoken.push(id); } };
 
   // 1. 存活 AI 預言家報查驗（優先報存活查殺 → 存活金水 → 昨晚已倒下的查驗）
   const seer = S.ps.find(p => p.role === 'seer');
-  if (seer && seer.alive && !isHuman(seer.id)) {
+  if (seer && seer.id === seat) {
     const uncheckedAll = Object.keys(S.checks).map(Number).filter(i => !S.announcedChecks[i]);
     const uncheckedAlive = uncheckedAll.filter(i => P(i).alive);
     const wolfFound = uncheckedAlive.find(i => S.checks[i]);
@@ -1312,25 +1392,24 @@ function runAiSpeeches() {
 
       // AI 狼人視情況悍跳對跳（若場上還沒有狼悍跳過）
       const wolfAlreadyClaimed = S.claims.some(c => c.role === 'seer' && evil(P(c.by)));
-      const fakeWolves = alive().filter(p => p.role === 'wolf' && !isHuman(p.id) && !spoken.has(p.id));
+      const fakeWolves = S.order.fake != null ? [] : aiMates().filter(p => !spoken.has(p.id)); // 有指示誰冒充就不自己搶
       if (!wolfAlreadyClaimed && fakeWolves.length && Math.random() < (isWolf ? wolfPlan().hit : wolfPlan().clear)) {
         // 被查殺的狼自己起跳最自然；假查驗多半發金水，亂報查殺容易被拆穿
         const fw = fakeWolves.find(p => isWolf && p.id === targetId) || rnd(fakeWolves);
-        const fakeTargets = alive().filter(p => good(p) && p.id !== seer.id && !S.claims.some(c => c.t === p.id || c.by === p.id));
-        const fakeIsWolf = !fakeTargets.length || Math.random() < 0.5;
-        const ft = fakeIsWolf ? seer : rnd(fakeTargets);
-        if (ft) {
-          addClaim({ by: fw.id, role: 'seer', t: ft.id, isWolf: fakeIsWolf, day: S.day, kind: 'check' });
-          const nx = fakeIsWolf ? null : wolfPick(alive().filter(p => p.id !== fw.id && p.id !== ft.id));
-          speakLine(fw.id, seerSpeech(fw.id, ft.id, fakeIsWolf, nx ? nx.id : null), 'k', true);
-          spoken.add(fw.id);
-        }
+        if (fakeSeer(fw, seer.id)) spoken.add(fw.id);
       }
     }
   }
 
+  // 1.2 真人狼人指定由這位隊友冒充預言家：不等真預言家，今天就說
+  const told = aiMates().find(p => p.id === seat && p.id === S.order.fake && !spoken.has(p.id));
+  if (told && !wolfClaimer()) {
+    const real = S.claims.find(c => c.role === 'seer' && c.by !== told.id && P(c.by).alive);
+    if (fakeSeer(told, real ? real.by : null, true)) spoken.add(told.id);
+  }
+
   // 1.4 共犯：還沒有人冒充預言家時，常常搶著冒充，替狼人擋刀、把水攪混
-  const mad = alive().find(p => p.role === 'mad' && !isHuman(p.id));
+  const mad = P(seat).role === 'mad' ? P(seat) : null;
   if (mad && !proClaim(mad.id) && !S.claims.some(c => c.role === 'seer' && evil(P(c.by))) && Math.random() < 0.5) {
     const real = S.claims.find(c => c.role === 'seer' && P(c.by).alive);
     const pool = alive().filter(p => p.id !== mad.id && !S.claims.some(c => c.t === p.id || c.by === p.id));
@@ -1345,7 +1424,7 @@ function runAiSpeeches() {
   }
 
   // 1.5 悍跳的狼人像真預言家一樣每天報一個新查驗：多半發金水，偶爾查殺大家已經在懷疑的好人
-  const fake = alive().find(p => evil(p) && !isHuman(p.id) && !spoken.has(p.id)
+  const fake = [P(seat)].find(p => evil(p) && !spoken.has(p.id)
     && S.claims.some(c => c.role === 'seer' && c.by === p.id) && !S.claims.some(c => c.by === p.id && c.day === S.day));
   if (fake) {
     const told = new Set(S.claims.filter(c => c.by === fake.id).map(c => c.t));
@@ -1369,7 +1448,7 @@ function runAiSpeeches() {
 
   // 2. 存活 AI 女巫報救人資訊（若救過的人還活著且尚未公布，或被懷疑）
   const witch = S.ps.find(p => p.role === 'witch');
-  if (witch && witch.alive && !isHuman(witch.id) && !spoken.has(witch.id)) {
+  if (witch && witch.id === seat && !spoken.has(witch.id)) {
     // 救過的人今天被跳預言家的指為狼：直接跳女巫保人、反打假預言家
     const savedDay = Object.keys(S.savedTarget).find(d => {
       const t = S.savedTarget[d];
@@ -1418,7 +1497,7 @@ function runAiSpeeches() {
   // 2.4 AI 守衛：平安夜又剛好守了跳預言家的人，偶爾出來認領（會暴露自己，所以不常跳）
   const guard = S.ps.find(p => p.role === 'guard');
   const gT = guard && S.guardHistory[S.day];
-  if (guard && guard.alive && !isHuman(guard.id) && !spoken.has(guard.id) && !S.nightDeaths.length && gT != null && gT !== guard.id && P(gT).alive
+  if (guard && guard.id === seat && !spoken.has(guard.id) && !S.nightDeaths.length && gT != null && gT !== guard.id && P(gT).alive
     && S.claims.some(c => c.role === 'seer' && c.by === gT) && !S.claims.some(c => c.role === 'witch' && c.day === S.day) && Math.random() < 0.3) {
     addClaim({ by: guard.id, role: 'guard', t: gT, isWolf: false, day: S.day, kind: 'claim' });
     speakLine(guard.id, rnd([
@@ -1431,7 +1510,7 @@ function runAiSpeeches() {
 
   // 2.45 守的人還是倒了：不是被毒就是同守同救出事，出來問女巫（只有守衛自己知道守了誰）
   const gDead = gT != null && gT !== guard.id && P(gT).deathDay === S.day && ['wolf', 'poison', 'both'].includes(P(gT).deathCause);
-  if (gDead && guard.alive && !isHuman(guard.id) && !spoken.has(guard.id) && Math.random() < 0.5) {
+  if (gDead && guard.id === seat && !spoken.has(guard.id) && Math.random() < 0.5) {
     addClaim({ by: guard.id, role: 'guard', t: gT, isWolf: false, day: S.day, kind: 'claim' });
     speakLine(guard.id, rnd([
       `我是守衛，昨晚守的就是 ${nm(gT)}，結果他還是倒了。不是被毒，就是女巫也救了他、同守同救出事了。女巫可以出來說一下嗎？`,
@@ -1449,14 +1528,14 @@ function runAiSpeeches() {
   // 2.5 AI 騎士：留到殘局（≤6 人）才決鬥
   const knight = S.ps.find(p => p.role === 'knight');
   const liar = knight && S.claims.find(c => c.role === 'seer' && c.t === knight.id && c.isWolf && c.day === S.day && P(c.by).alive);
-  if (liar && knight.alive && !isHuman(knight.id) && !S.duelUsed) {
+  if (liar && knight.id === seat && !S.duelUsed) {
     spoken.add(knight.id);
     if (duel(knight.id, liar.by, rnd([
       `${nm(liar.by)} 說我是狼？我是騎士，我自己是不是狼我最清楚——你一定是假冒預言家，我現在就跟你決鬥！`,
       `騎士翻牌！${nm(liar.by)} 拿我開刀，真預言家不可能驗出我是狼，我跟你決鬥！`,
     ]))) return true;
   }
-  const kOk = knight && knight.alive && !isHuman(knight.id) && !S.duelUsed;
+  const kOk = knight && knight.id === seat && !S.duelUsed;
   // 兩個預言家吵不完：騎士直接翻牌決鬥比較像假的那位
   const sc = [...new Set(S.claims.filter(c => c.role === 'seer').map(c => c.by))].filter(id => P(id).alive && id !== (knight && knight.id));
   if (kOk && sc.length > 1) {
@@ -1488,15 +1567,22 @@ function runAiSpeeches() {
     }
   }
 
-  // 3. 其他存活 AI 發言（2~3 位）：狼人和好人用同一套說法，不會因為台詞露餡
+  // 3. 其他存活 AI 發言：狼人和好人用同一套說法，不會因為台詞露餡
+  if (!P(seat).alive || spoken.has(seat)) return false; // 決鬥失手倒下，或剛才已經說過了
   const claimants = [...new Set(S.claims.filter(c => c.role === 'seer').map(c => c.by))].filter(id => P(id).alive);
-  // 今天被查殺的人一定會站出來回應，其餘隨機
-  const calledToday = id => S.claims.some(c => c.role === 'seer' && c.t === id && c.isWolf && c.day === S.day && c.by !== id);
   // 已經亮身分的女巫、獵人、守衛：不用再裝平民，站出來帶隊
   const leads = p => ['witch', 'hunter', 'guard'].includes(p.role) && proClaim(p.id);
-  const others = shuffle(alive().filter(p => !isHuman(p.id) && !spoken.has(p.id)))
-    .sort((a, b) => calledToday(b.id) - calledToday(a.id) || leads(b) - leads(a) || ((S.styles[b.id] === 'lead') - (S.styles[a.id] === 'lead'))).slice(0, 3);
-  others.forEach(p => {
+  // 今天被查殺的人一定會站出來回應；有指示要推人或保人時，至少要有一位電腦狼人開口；其餘看剩下的名額
+  const later = S.talk.queue.filter(id => P(id).alive && !isHuman(id) && !spoken.has(id));
+  const envoy = P(seat).role === 'wolf' && (S.order.push != null || S.order.mate === 'save')
+    && (S.order.push == null || pushOrder(P(seat)) != null) // 沒人帶頭過，自己也能推
+    && !aiMates().some(p => p.id !== seat && ((S.order.push == null && spoken.has(p.id)) || (later.includes(p.id) && p.id !== S.order.fake && !cleared(p.id, S.order.push))));
+  if (!calledToday(seat) && !envoy) {
+    const pull = S.talk.left / (later.length + 1) * (S.styles[seat] === 'lead' ? 1.3 : 1);
+    if (S.talk.left <= 0 || (!leads(P(seat)) && Math.random() >= pull)) return false;
+  }
+  S.talk.left--;
+  const speak = p => {
     spoken.add(p.id);
     const wolf = p.role === 'wolf', liar = evil(p);
     // 被查殺：喊冤、反咬對方是悍跳（好人說的是真心話，狼人照樣喊冤）
@@ -1543,7 +1629,19 @@ function runAiSpeeches() {
     }
     // 狼人棄保隊友：隊友已經保不住，乾脆跟著好人一起懷疑他，換取好人信任
     const doomed = wolf && doomedMate(p.id);
-    if (doomed && Math.random() < wolfPlan().hook) {
+    const push = pushOrder(p), save = doomed && S.order.mate === 'save';
+    if (save || (push != null && !(doomed && S.order.mate === 'cut'))) { // 照真人狼人的指示：保隊友、推指定的人
+      const keep = save ? fresh([`大家先別急著投 ${nm(doomed.id)}，${trustReason(doomed.id) || '說他是狼的理由都還不夠'}。`, `${nm(doomed.id)} 我願意再相信他一天，${trustReason(doomed.id) || '目前沒有確定的證據'}。`]) : '';
+      if (save) addStance(p.id, doomed.id, -1);
+      if (push == null) return speakLine(p.id, keep);
+      const why = reasonFor(push, p.id), sure = hunch(P(push)) ? 4 : 6;
+      speakLine(p.id, composeSpeech(p, { line: fresh(accuseLines(p.trait, sure > 5 ? 'mid' : 'soft', nm(push), why)), why, sure, targetId: push, extra: keep, call: '', plain: true }));
+      addStance(p.id, push, 1);
+      S.said[p.id] = push;
+      S.why[p.id] = { day: S.day, t: push, why };
+      return;
+    }
+    if (doomed && Math.random() < matePlan().hook) {
       S.hook[p.id] = { day: S.day, t: doomed.id };
       S.said[p.id] = doomed.id;
       const crowd = new Set(S.stances.filter(x => x.t === doomed.id && x.dir > 0 && x.day === S.day).map(x => x.by)).size > 1; // 真的有好幾個人點過他，才說「大家」
@@ -1677,7 +1775,7 @@ function runAiSpeeches() {
     // 依把握程度說話：很有把握就直接點名；半信半疑就說「傾向」；沒頭緒就講性格台詞（狼人隨機挑一種語氣裝得一樣）
     const t = liar && Math.random() >= 0.75 ? null : foePick(p, alive());
     // 第一天對方還沒講過話時只有直覺，語氣不能太篤定
-    const blind = t != null && S.day === 1 && !S.claims.some(c => c.t === t.id || c.by === t.id) && !S.log.some(e => e.speaker === t.id);
+    const blind = t != null && hunch(t);
     const sure = t == null ? 0 : Math.min(blind ? 4 : 10, liar ? rnd((wolf ? wolfPlan() : WOLF_PLANS.seer).tone[S.day === 1 ? 0 : 1]) : getAiSus(p.id, t.id));
     if (t != null && sure > 3) {
       const why = reasonFor(t.id, p.id);
@@ -1717,8 +1815,8 @@ function runAiSpeeches() {
     const dawnNote = dawnOpener();
     const head = shiftLine(p.id) || echo(p.id) || dawnNote || (Math.random() < 0.55 ? fresh(TRAIT_PARTS[p.trait].open) : '');
     speakLine(p.id, head + fresh(Math.random() < 0.5 ? styleOf(p.id).idle : pool));
-  });
-  playScene();
+  };
+  speak(P(seat));
   return false;
 }
 
@@ -1736,6 +1834,8 @@ function dawnOpener() {
   }
   return '';
 }
+
+const hunch = t => S.day === 1 && !S.claims.some(c => c.t === t.id || c.by === t.id) && !S.log.some(e => e.speaker === t.id);
 
 // 結構化組合發言：控管節奏與長度、避免重複收尾與語氣打架
 function composeSpeech(p, { line, why, sure, targetId, extra, call, plain }) {
@@ -1773,18 +1873,22 @@ function playerSpeakSeer(targetId) {
 // 好人跳預言家報查驗後，存活的 AI 狼人可能跳出來跟他對跳（被查殺的狼最常跳）
 function counterSeer(targetId, isWolf) {
   const wolfAlreadyClaimed = S.claims.some(c => c.role === 'seer' && evil(P(c.by)));
-  const fakeWolves = alive().filter(p => p.role === 'wolf' && !isHuman(p.id));
+  const fakeWolves = S.order.fake != null ? [] : aiMates();
   if (!wolfAlreadyClaimed && fakeWolves.length && Math.random() < (isWolf ? wolfPlan().hit : wolfPlan().clear)) {
-    const fw = fakeWolves.find(p => isWolf && p.id === targetId) || rnd(fakeWolves);
-    const fakeTargets = alive().filter(p => good(p) && p.id !== ME && !S.claims.some(c => c.t === p.id || c.by === p.id));
-    const fakeIsWolf = !fakeTargets.length || Math.random() < 0.5;
-    const ft = fakeIsWolf ? P(ME) : rnd(fakeTargets);
-    if (ft) {
-      addClaim({ by: fw.id, role: 'seer', t: ft.id, isWolf: fakeIsWolf, day: S.day, kind: 'check' });
-      const nx = fakeIsWolf ? null : wolfPick(alive().filter(p => p.id !== fw.id && p.id !== ft.id));
-      speakLine(fw.id, seerSpeech(fw.id, ft.id, fakeIsWolf, nx ? nx.id : null), 'k', true);
-    }
+    fakeSeer(fakeWolves.find(p => isWolf && p.id === targetId) || rnd(fakeWolves), ME);
   }
+}
+
+// 狼人第一次冒充預言家：一半說對方預言家是狼、一半報好人；calm（真人指示的）盡量報好人，撐得比較久
+function fakeSeer(fw, seerId, calm = false) {
+  const pool = alive().filter(p => good(p) && p.id !== seerId && !S.claims.some(c => c.t === p.id || c.by === p.id));
+  const isWolf = seerId != null && (!pool.length || (!calm && Math.random() < 0.5));
+  const t = isWolf ? seerId : pool.length ? rnd(pool).id : null;
+  if (t == null) return false;
+  addClaim({ by: fw.id, role: 'seer', t, isWolf, day: S.day, kind: 'check' });
+  const nx = isWolf ? null : wolfPick(alive().filter(p => p.id !== fw.id && p.id !== t));
+  speakLine(fw.id, seerSpeech(fw.id, t, isWolf, nx ? nx.id : null), 'k', true);
+  return true;
 }
 
 function playerSpeakWitchSilver() {
@@ -2235,7 +2339,8 @@ function waitingOn() {
   if (S.phase === 'lastWords') {
     return S.lwQueue && S.lwQueue.ids.length ? [S.lwQueue.ids[0]] : [];
   }
-  if (!['speak', 'vote', 'pk'].includes(S.phase)) return [];
+  if (S.phase === 'speak') return S.talk.queue.slice(0, 1).filter(id => P(id).alive && isHuman(id) && !S.done.includes(id)); // 一次一位，照順序
+  if (!['vote', 'pk'].includes(S.phase)) return [];
   return alive()
     .filter(p => isHuman(p.id) && !S.done.includes(p.id) && !(S.phase === 'pk' && S.pkList.includes(p.id)))
     .map(p => p.id);
@@ -2243,6 +2348,7 @@ function waitingOn() {
 function advanceDay() {
   if (waitingOn().length) return;
   if (S.phase === 'speak') {
+    if (nextTalk() || waitingOn().length) return;
     S.phase = 'vote';
     S.done = [];
     S.votes = {};
@@ -2303,7 +2409,9 @@ function castVote(votes, isPk = false) {
       const d = doomedMate(p.id, candidates);
       const hooked = S.hook[p.id] && S.hook[p.id].day === S.day && S.hook[p.id].t;
       const own = d && Math.random() < wolfPlan().split && candidates.filter(good); // 隊友保不住時有時各投各的，免得每次都一起投同一個人而露餡（每次都分開投，好人勝率會多 3%）
-      t = d && (hooked === d.id || Math.random() < wolfPlan().blend) ? d.id : own && own.length ? (own.find(c => c.id === S.said[p.id]) || rnd(own)).id : candidates.some(c => c.id === S.said[p.id] && good(c)) && Math.random() < 0.7 ? S.said[p.id] : wolfGoal; // 說了倒鉤一定投隊友，沒說的有時也投（全員倒鉤太強，好人勝率曾掉到 36%）
+      const push = pushOrder(p), mate = S.order.mate;
+      if (push != null && !(d && mate === 'cut') && pushWorks(push, candidates)) t = push;
+      else t = d && mate !== 'save' && (hooked === d.id || Math.random() < matePlan().blend) ? d.id : own && own.length ? (own.find(c => c.id === S.said[p.id]) || rnd(own)).id : candidates.some(c => c.id === S.said[p.id] && good(c)) && Math.random() < 0.7 ? S.said[p.id] : wolfGoal; // 說了倒鉤一定投隊友，沒說的有時也投（全員倒鉤太強，好人勝率曾掉到 36%）
     } else if (p.role === 'mad') {
       t = madPick(p, candidates)?.id ?? null;
     } else {
@@ -2497,6 +2605,27 @@ function targetSelect() {
       </div>`;
 }
 
+// 選獵物和密談分成兩頁，按鈕才不用捲動；wolfTab 記住哪一局哪一夜打開了密談，換一夜自動回到選獵物
+let wolfTab = '';
+const wolfNight = () => `${S.gameId}|${S.day}`;
+const wolfTalkOn = () => wolfTab === wolfNight() && alive().some(p => p.role === 'wolf' && p.id !== ME);
+const wolfTabs = () => (alive().some(p => p.role === 'wolf' && p.id !== ME) ? `<div class="pills wolf-tabs">${[['🩸 選獵物', false], ['🤫 狼隊密談', true]].map(([t, on]) =>
+  `<button class="pill${on === wolfTalkOn() ? ' on' : ''}" data-wtab="${on ? 1 : 0}" aria-pressed="${on === wolfTalkOn()}">${t}</button>`).join('')}</div>` : '');
+
+function wolfTalkPanel() {
+  const o = S.order, mates = aiMates(), talker = wolfClaimer(), chat = wolfHumans().length > 1;
+  const row = (label, k, opts) => `<div class="w-row"><b>${label}</b><div class="pills">${opts.map(([v, t]) =>
+    `<button class="pill${o[k] === v ? ' on' : ''}" data-a="wolfOrder" data-t="${k}:${v}" aria-pressed="${o[k] === v}">${t}</button>`).join('')}</div></div>`;
+  const orders = !mates.length ? '' : `
+      ${talker ? `<p>${talker.id === ME ? '你' : nm(talker.id)}已經說自己是預言家，明天會繼續報查驗。</p>` : row('冒充預言家', 'fake', [...wolfHumans().map(i => [i, i === ME ? '我來' : nm(i)]), ...mates.map(p => [p.id, nm(p.id)]), ['none', '都不要']])}
+      ${row('主推出局', 'push', alive().filter(good).map(p => [p.id, nm(p.id)]))}
+      ${row('隊友被疑', 'mate', [['save', '力保他'], ['cut', '切割他']])}
+      <p class="w-reply">${orderReplies().map(([by, t]) => `💬 ${nm(by)}：${t}。`).join('<br>') || '這些是交代隊友明天做的事，再點一次取消。'}</p>`;
+  return `
+      ${wolfTabs()}${orders}
+      ${chat ? `<div class="free-chat"><input id="wolf-in" type="text" maxlength="100" enterkeyhint="send" autocomplete="off" aria-label="跟狼隊友說話" placeholder="只有狼隊友看得到…">${btn('wolfSay', '發送', false, 'alt')}</div>` : ''}`;
+}
+
 // 開局選項可收合：標題列一直顯示目前選了什麼；記住收起來的是哪幾組
 const FOLDED = new Set();
 try { JSON.parse(localStorage.getItem('ww-fold') || '[]').forEach(k => FOLDED.add(k)); } catch (e) {}
@@ -2563,13 +2692,14 @@ ${targetSelect()}
 
   if (S.phase === 'wolf') {
     const warnSelf = s != null && P(s).role === 'wolf' ? '（⚠️ 襲擊自己或隊友的戰術）' : '';
-    const sugHint = S.wolfSuggest != null ? `${alive().some(p => p.role === 'wolf' && p.id !== ME) ? '隊友建議' : '建議目標'}：<b>${nm(S.wolfSuggest)}</b>。` : '';
-    const multiHumanWolf = alive().filter(p => p.role === 'wolf' && isHuman(p.id)).length > 1 ? '（多位真人狼人時，任一狼人按確認即鎖定今晚目標）' : '';
+    const sugHint = S.wolfSuggest != null ? (S.wolfIdeas.length ? S.wolfIdeas.map(x => `💬 ${ideaLine(x)}<br>`).join('') : `建議目標：<b>${nm(S.wolfSuggest)}</b>。`) : '';
+    if (wolfTalkOn()) return wolfTalkPanel();
+    const multiHumanWolf = alive().filter(p => p.role === 'wolf' && isHuman(p.id)).length > 1 ? '任一位真人狼人按確認就定案。' : '';
     return `
-      <div class="phead"><span class="badge red">🐺 狼人睜眼</span><h2>選擇今晚的獵物</h2></div>
-      <p>${sugHint}點選下方對象或 3D 角色選擇襲擊目標。${multiHumanWolf}${s != null ? `<br>已選目標：<b>${sn}</b>${warnSelf}` : ''}</p>
+      ${wolfTabs() || '<div class="phead"><span class="badge red">🐺 狼人睜眼</span><h2>選擇今晚的獵物</h2></div>'}
+      <p>${sugHint}${s == null ? '點選今晚要襲擊的人。' : ''}${multiHumanWolf}${warnSelf}</p>
 ${targetSelect()}
-      <div class="btns">${btn('kill', '🩸 確認襲擊', s == null, 'primary')}</div>`;
+      <div class="btns">${btn('kill', `🩸 確認襲擊${s != null ? ' ' + sn : ''}`, s == null, 'primary')}</div>`;
   }
 
   if (S.phase === 'seer') {
@@ -2662,7 +2792,7 @@ ${targetSelect()}
         ${roleBtns.join('')}
         ${btn('accuse', `👉 懷疑${sn ? '：' + sn : ''}`, s == null, 'alt')}
         ${btn('defend', `🤝 力保好人${sn ? '：' + sn : ''}`, s == null, 'alt')}
-        ${btn('toVote', '進入投票', false, 'primary')}
+        ${btn('toVote', S.talk.queue.length > 1 ? '跳過發言' : '進入投票', false, 'primary')}
       </div>`;
   }
 
@@ -2794,7 +2924,7 @@ function waitPanel() {
 
 // ── 操作分派：檢查是不是輪到這個座位、目標合不合法（多人連線時也擋掉過期或偽造的操作）──
 const ACT_PHASE = {
-  guard: 'guard', guardSkip: 'guard', kill: 'wolf', check: 'seer', skip: 'seer', save: 'witch', poison: 'witch', pass: 'witch',
+  guard: 'guard', guardSkip: 'guard', kill: 'wolf', wolfOrder: 'wolf', wolfSay: 'wolf', check: 'seer', skip: 'seer', save: 'witch', poison: 'witch', pass: 'witch',
   shoot: 'hunter', holdFire: 'hunter',
   pkDefend: 'pkSpeak', pkClaim: 'pkSpeak', pkCustom: 'pkSpeak', pkSkip: 'pkSpeak',
   lwSpeak: 'lastWords', lwSeer: 'lastWords', lwSilver: 'lastWords', lwGuard: 'lastWords', lwSkip: 'lastWords',
@@ -2841,8 +2971,23 @@ const ACT = {
   kill() {
     if (S.sel == null) return;
     S.kill = S.sel;
+    if (S.order.push === S.kill) S.order.push = null; // 今晚就要殺他，明天不用推
+    orderReplies().forEach(([by, t]) => say(`（狼隊密語）${nm(by)}：${t}。`, 's', { key: true, to: wolfHumans() }));
     say(`${nm(ME)} 決定今晚襲擊 ${nm(S.kill)}。`, 's', { key: true, to: alive().filter(p => p.role === 'wolf' && isHuman(p.id)).map(p => p.id) });
     toSeer();
+  },
+  wolfOrder(d) {
+    const [k, raw] = String(d.t).split(':'), id = /^\d$/.test(raw) ? +raw : null, p = id != null && P(id);
+    if (!aiMates().length) return;
+    const ok = k === 'fake' ? !wolfClaimer() && (raw === 'none' || (p && p.alive && p.role === 'wolf'))
+      : k === 'push' ? p && p.alive && good(p) : k === 'mate' && (raw === 'save' || raw === 'cut');
+    if (!ok) return;
+    const v = id != null ? id : raw;
+    S.order[k] = S.order[k] === v ? null : v;
+  },
+  wolfSay(d) {
+    const text = String(d.text || '').trim().slice(0, 100), to = wolfHumans();
+    if (text && to.length > 1) say(`（狼隊密談）${nm(ME)}：${atTokens(text)}`, 's', { key: true, to }).chat = S.day;
   },
   check() {
     if (S.sel == null) return;

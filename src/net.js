@@ -156,7 +156,7 @@ function viewFor(k) {
     if (mine.role !== 'witch') Object.assign(v, { pot: { save: 0, poison: 0 }, savedTarget: {}, poisonT: null });
     if (!(mine.alive && (mine.role === 'wolf' || (mine.role === 'witch' && canUseSave())))) v.kill = null;
     if (mine.role !== 'guard') Object.assign(v, { guardT: null, lastGuard: null, guardHistory: {} });
-    if (!(mine.alive && mine.role === 'wolf')) v.wolfSuggest = null;
+    if (!(mine.alive && mine.role === 'wolf')) Object.assign(v, { wolfSuggest: null, wolfIdeas: [], order: {} });
     v.doubleSaveDays = {};
   }
   v.votes = k in S.votes ? { [k]: S.votes[k] } : {};

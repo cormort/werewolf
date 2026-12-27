@@ -575,7 +575,7 @@ function handleEvents() {
   for (; seen < S.log.length; seen++) {
     const entry = S.log[seen];
     const t = entry.t;
-    if (!sees(entry)) continue;
+    if (!sees(entry) || entry.chat) continue; // 狼隊打字私聊不能觸發音效或旁白，會被旁邊的人聽到
     if (entry.speaker != null && entry.bubble) {
       const pid = entry.speaker;
       const pitch = (CHARS[pid] && CHARS[pid].pitch) || 1;
@@ -1242,7 +1242,7 @@ function render(forceLog = false) {
   const prevScroll = actKey === lastActKey ? actEl.scrollTop : 0;
   let draft = null;
   if (actKey === lastActKey) {
-    const prevIn = actEl.querySelector('#chat-in, #room-in');
+    const prevIn = actEl.querySelector('#chat-in, #room-in, #wolf-in');
     if (prevIn && (prevIn.value || document.activeElement === prevIn)) {
       draft = {
         id: prevIn.id,
@@ -1356,6 +1356,15 @@ function render(forceLog = false) {
       if (e.key === 'Enter' && !e.shiftKey) e.preventDefault(); // Shift+Enter 才換行
       if (e.key === 'Enter' && !e.shiftKey && chatIn.value.trim()) doAct(chatIn.dataset.enter || 'customSpeak', { text: chatIn.value });
     });
+  }
+  document.querySelectorAll('[data-wtab]').forEach(el => {
+    el.onclick = () => { wolfTab = el.dataset.wtab === '1' ? wolfNight() : ''; render(); };
+  });
+  const wolfIn = document.getElementById('wolf-in');
+  if (wolfIn) {
+    const send = () => { const text = wolfIn.value; wolfIn.value = ''; if (text.trim()) doAct('wolfSay', { text }); };
+    wolfIn.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) send(); });
+    actEl.querySelector('[data-a="wolfSay"]').onclick = send;
   }
   const roomIn = document.getElementById('room-in');
   if (roomIn) {

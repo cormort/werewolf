@@ -249,7 +249,7 @@ for (let i = 0; i < 20; i++) {
   setup(); t = analyzeFreeText('@阿明 你說老王理由說服不了你，但沒講具體哪裡怪，我想再聽聽').sentiments; if (t[1] !== 'neu' || t[3] !== 'neu') F.push('哪裡怪 ' + JSON.stringify(t));
   for (const r of ['witch', 'guard', 'hunter']) for (let i = 0; i < 80; i++) {
     setup(); S.humans = [0]; S.day = 3; S.ps.forEach((p, j) => { p.role = ['vil', 'wolf', 'vil', r, 'vil', 'wolf', 'vil', 'vil'][j]; p.alive = j < 4; }); S.done = []; S.suspicion = S.ps.map(() => S.ps.map((_, j) => (j === 1 ? 9 : 0)));
-    n = S.log.length; try { runAiSpeeches(); } catch (e) { F.push(e.message); break; } if (/我是平民/.test(said(n, 3))) { F.push(r + ' 說自己是平民'); break; }
+    n = S.log.length; try { startTalk(); S.done = [...S.humans]; nextTalk(); } catch (e) { F.push(e.message); break; } if (/我是平民/.test(said(n, 3))) { F.push(r + ' 說自己是平民'); break; }
   }
   for (let i = 0; i < 30; i++) { setup(); S.why = {}; const l = seerSpeech(4, 3, false, 2); if (!/(?:投|選|目標是) ⟦2⟧，他/.test(l) || S.why[4]?.t !== 2) { F.push('建議投人沒給理由 ' + l); break; } }
   setup(); S.voteLog = [{ day: 1, voters: { 0: 3, 1: 2, 3: 1, 2: 1 } }]; for (let i = 0; i < 40; i++) if (/分票/.test(reasonFor(1, 0))) { F.push('自己也一個人投還怪別人分票'); break; }
@@ -318,7 +318,7 @@ for (let i = 0; i < 20; i++) {
 {
   start('mad9', 'mad'); ME = 0;
   assert(me().role === 'mad' && good(me()) && evil(me()) && !S.log.some(e => e.to && e.to.includes(0) && e.t.includes('狼隊友')), '共犯不該知道狼人是誰');
-  P(0).alive = true; S.phase = 'speak'; S.done = []; assert(panel().includes('fakeKill'), '共犯可以冒充預言家');
+  P(0).alive = true; S.phase = 'speak'; S.done = []; S.talk.queue = [0]; assert(panel().includes('fakeKill'), '共犯可以冒充預言家');
   S.ps.forEach((p, i) => { p.role = ['mad', 'vil', 'wolf', 'seer', 'wolf', 'vil', 'vil', 'witch', 'hunter'][i]; p.alive = i < 5; });
   assert(!win(), '2 狼對 3 個不是狼的人還沒結束'); P(1).alive = false; assert(win() && S.winner === 'wolf' && panel().includes('你贏得了勝利') && panel().includes('🎭 共犯'), '共犯跟狼人一起贏');
   const both = mode => { setup(); S.mode = mode; S.voteLog = []; S.suspicion = S.ps.map(() => S.ps.map(() => 0)); addClaim({ by: 1, role: 'seer', t: 5, isWolf: false, day: 1, kind: 'check' }); addClaim({ by: 3, role: 'seer', t: 6, isWolf: false, day: 1, kind: 'check' }); return wolfProb(-1); };
@@ -375,6 +375,54 @@ for (const c of CHARS) {
     const was = [...S.styles]; shiftPlans(); if (S.styles[3] !== was[3]) moved++; if (S.styles[5] === was[5]) kept++;
   }
   assert(moved > 100 && moved < 180 && kept === 200 && plans > 10, '換策略 ' + [moved, kept, plans]);
+}
+// 發言：每天隨機起點、照座位輪一圈，真人排在輪到的位置
+const play = (stop, n = 200) => { while (S.phase !== 'end' && n-- > 0 && !stop()) { // 真人座位 0 一路跳過，直到 stop
+  const mine = waitingOn().includes(0), a = mine && { speak: 'toVote', vote: 'abstain', pk: 'abstainPk', pkSpeak: 'pkSkip', lastWords: 'lwSkip' }[S.phase];
+  if (a) act(0, a); else if (S.phase === 'wolf') act(0, 'kill', { sel: alive().find(good).id }); else advanceDay(); } if (n <= 0) throw new Error('卡住 ' + S.phase); };
+{
+  const first = new Set(), before = new Set();
+  for (let i = 0; i < 150; i++) {
+    start('std9', 'vil'); play(() => S.phase === 'speak'); if (S.phase !== 'speak' || !P(0).alive) continue;
+    const e = S.log.find(x => x.day === 1 && x.t.startsWith('今天抽到從')), at = +e.t.match(/⟦(\\d)⟧/)[1], turn = [...S.talk.had, ...S.talk.queue];
+    first.add(at); before.add(S.talk.had.length); assert(S.talk.queue[0] === 0 && turn[0] === at, '輪到真人要停');
+    const step = turn.map(x => (x - at + 9) % 9); assert(step.every((x, k) => !k || x > step[k - 1]), '照座位 ' + turn);
+    act(0, 'toVote'); assert(S.phase !== 'speak' && !S.talk.queue.length, '後面的人要接著講完 ' + S.phase);
+  }
+  assert(first.size >= 8 && before.size >= 6, '起點要隨機 ' + [first.size, before.size]);
+}
+// 狼隊密談：隊友各說一句；指示隔天照做；偽造的指示擋掉
+{
+  const night1 = (...ts) => { start('std9', 'wolf'); ME = 0; assert(S.phase === 'wolf' && S.wolfIdeas.length === 2, '隊友各說一句'); ts.forEach(t => act(0, 'wolfOrder', { t: typeof t === 'function' ? t() : t })); };
+  const kill = keep => act(0, 'kill', { sel: alive().find(p => good(p) && p.id !== keep).id });
+  let push = 0, fake = 0, n = 0;
+  for (let i = 0; i < 150; i++) {
+    night1(); const x = rnd(alive().filter(good)).id, m = rnd(aiMates()).id;
+    act(0, 'wolfOrder', { t: 'push:' + x }); act(0, 'wolfOrder', { t: 'fake:' + m }); assert(S.order.push === x && S.order.fake === m && orderReplies().length === 2, '指示要記下');
+    kill(x); play(() => S.voteLog.length);
+    if (S.voteLog.length && P(x).deathDay !== 1 || P(x).deathCause === 'vote') {
+      const v = S.voteLog[0], ai = S.ps.filter(p => p.role === 'wolf' && p.id !== 0 && v.voters[p.id] != null);
+      n++; push += S.log.some(e => e.day === 1 && P(e.speaker)?.role === 'wolf' && e.speaker !== 0 && e.bubble.includes(nm(x))) || ai.length < 2 || ai.some(p => S.claims.some(c => c.t === p.id && c.isWolf)); fake += S.claims.some(c => c.by === m && c.role === 'seer' && c.day === 1) || ['poison', 'hunter', 'duel'].includes(P(m).deathCause);
+    }
+    for (const k of ['none', '0']) { night1('fake:' + k); kill(); play(() => S.voteLog.length); assert(!S.claims.some(c => c.role === 'seer' && c.by !== 0 && c.day === 1 && P(c.by).role === 'wolf'), '說好不冒充 ' + k); }
+  }
+  assert(n > 90 && push === n && fake === n, '照指示 ' + [n, push, fake]);
+  night1('push:0', 'push:99', 'fake:__proto__', 'mate:x', '__proto__:1', () => 'fake:' + S.ps.find(good).id); assert(Object.values(S.order).every(v => v == null), '偽造指示 ' + JSON.stringify(S.order));
+  night1('mate:cut', 'mate:cut'); assert(S.order.mate == null, '再點一次取消'); act(0, 'wolfSay', { text: '嗨' }); assert(!S.log.some(e => e.chat), '沒有真人隊友不能打字');
+  // 隊友保不住：切割多半投他，力保一定不投
+  for (const [k, want] of [['cut', [25, 59]], ['save', [0, 0]]]) {
+    let hit = 0;
+    for (let i = 0; i < 60; i++) {
+      setup(); S.voteLog = []; S.ps.forEach((p, j) => { p.role = ['wolf', 'wolf', 'vil', 'wolf', 'seer', 'witch', 'vil', 'hunter'][j]; }); S.order = { mate: k };
+      addClaim({ by: 4, role: 'seer', t: 1, isWolf: true, day: 2, kind: 'check' }); [2, 5, 6].forEach(j => addStance(j, 1, 1)); if (!doomedMate(3)) throw new Error('場面不對');
+      S.phase = 'vote'; castVote({}); hit += S.voteLog[0].voters[3] === 1;
+    }
+    assert(hit >= want[0] && hit <= want[1], k + ' ' + hit);
+  }
+  // 真人狼人私聊：只有狼人看得到，不算公開發言
+  start('std9', 'wolf', [0, 1, 2]); S.ps.forEach((p, j) => { p.role = ['wolf', 'wolf', 'vil', 'wolf', 'seer', 'witch', 'hunter', 'vil', 'vil'][j]; }); S.phase = 'wolf';
+  act(0, 'wolfSay', { text: ' 今晚殺@小美 ⟦99⟧ ' }); act(2, 'wolfSay', { text: '偷聽' }); const c = S.log.filter(e => e.chat);
+  assert(c.length === 1 && sees(c[0], 1) && !sees(c[0], 2) && sees(c[0], -1) && c[0].speaker == null && c[0].bubble == null && !c[0].t.includes('⟦99⟧'), '私聊');
 }
 console.log('ok');`;
 vm.runInNewContext(src + run, { assert, console, NET: {}, document: { getElementById: () => null } });
