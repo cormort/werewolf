@@ -160,6 +160,7 @@ main{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(350px,1fr);heigh
 .free-chat textarea:focus,.free-chat input:focus,.free-chat select:focus{outline:none;border-color:var(--gold)}
 .at{color:var(--gold)}
 .pn{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;text-decoration-skip-ink:none;margin:0 1px} /* 私名號；margin 讓相鄰兩個名字的線不會連在一起 */
+button.b .pn{white-space:nowrap} /* 按鈕換行時不把名字拆開 */
 #at-list{margin:-2px 0 10px}
 #at-list[hidden],#at-list [hidden]{display:none}
 .room-code{font-size:18px;letter-spacing:.18em;color:var(--gold)}

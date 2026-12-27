@@ -1073,6 +1073,7 @@ function clickSeat(id) {
   if (pickable(P(id))) S.sel = logWho = S.sel === id ? null : id;
   else logWho = logWho === id ? null : id;
   logWhoAt = phaseKey();
+  if (talkId != null) talkId = id; // 左側發言視窗開著時，跟著換成點選的人
   render();
 }
 

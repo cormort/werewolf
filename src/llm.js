@@ -252,10 +252,14 @@ const LLM = {
     if (!raw) return '';
     let txt = String(raw)
       .replace(/<think>[\s\S]*?<\/think>/gi, '')
+      .replace(/^[\s\S]*<\/think>/i, '') // 只剩結尾標籤：前面都是思考
       .replace(/<think>[\s\S]*/gi, '')
+      .replace(/<\/?[a-z]*$/i, '') // 串流到一半的標籤
       .replace(/[\r\n]+/g, ' ')
       .replace(/^[「『"'\s]+|[」』"'\s]+$/g, '')
       .trim();
+    // 沒加標籤的思考（在討論題目而不是講台詞）：整段不用，改回規則引擎的台詞
+    if (/用[戶户]|使用者|(核心|發言|发言)意[圖图]|本次[發发]言|[字句][數数]|提示[詞词]|\b(the user|okay|i need to|let me)\b/i.test(txt)) return '';
     if (speakerName) {
       const safeName = String(speakerName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const prefixRe = new RegExp(`^(${safeName}|我)\\s*[：:]\\s*`);
@@ -270,9 +274,6 @@ const LLM = {
   },
 
   buildMessages(ctx) {
-    const modelObj = LLM_MODELS.find(m => m.f16 === this.loadedId || m.f32 === this.loadedId)
-      || LLM_MODELS.find(m => m.key === this.selectedKey) || LLM_MODELS[0];
-    const noThink = modelObj.qwen3 ? ' /no_think' : '';
     const traitDesc = {
       calm: '冷靜理性、語氣沉穩',
       sharp: '敏銳犀利、重視邏輯與投票紀錄',
@@ -289,7 +290,7 @@ const LLM = {
       '規則：全程只使用台灣繁體中文與台灣用語（如：資訊、品質、影片，不用信息、質量、視頻），用第一人稱口語發言，嚴格控制在 1 到 2 句（20～48 字）。',
       '禁止加上角色名前綴、禁止用引號或括號動作描寫、禁止承認自己是狼人（除非你是好人、公開自己的身分）。',
       '必須嚴格忠實傳達「本次發言核心意圖」裡的人名與查驗結果／女巫救人／立場，不可編造不存在的人名。不要用中國狼人殺術語（如表水、過麥、悍跳、對跳、金水、查殺、銀水、奶穿、狼坑、底牌、站邊、壓槍、帶節奏、倒鉤、出他、明牌），一律改用自然台灣口語白話。',
-    ].join('') + noThink;
+    ].join('');
 
     // 各身分的發言原則（只影響語氣與重點，內容仍以本次意圖為準）
     const roleTip = {
@@ -339,6 +340,8 @@ const LLM = {
         stream: true,
         temperature: 0.78,
         max_tokens: 90,
+        // 只有 Qwen3 會思考；其他模型不能帶這個，會被塞進多餘的標籤
+        ...(LLM_MODELS.some(m => m.qwen3 && [m.f16, m.f32].includes(this.loadedId)) && { extra_body: { enable_thinking: false } }),
       });
 
       let acc = '';
@@ -360,7 +363,8 @@ const LLM = {
       }
 
       const finalText = this.sanitize(acc, ctx.name);
-      if (!finalText || finalText.length < 4 || gameId !== S.gameId) return;
+      if (gameId !== S.gameId) return;
+      if (finalText.length < 4) throw new Error('沒有可用的台詞');
 
       const prefix = ctx.prefix || '';
       const fullText = prefix ? `${prefix}${finalText}` : finalText;
