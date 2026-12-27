@@ -257,7 +257,16 @@ button:focus-visible{outline:2.5px solid var(--gold);outline-offset:2px}
   main{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
   #act{zoom:1.25;max-height:52vh}
   #bubbles{z-index:16} /* 字大泡泡也高，會碰到標題，讓泡泡在上面 */
-  #act:has(#chat-in)>.btns:last-child{position:static} /* 狼人、共犯的按鈕有三排，固定在底部會蓋住選單和輸入框 */
+  /* 有輸入框的面板（發言、PK、遺言）排緊湊一點，所有按鈕不用捲動就看得到 */
+  #act:has(#chat-in){max-height:62vh;padding:10px 14px}
+  #act:has(#chat-in) .phead{flex-direction:row;align-items:center;gap:8px}
+  #act:has(#chat-in) .phead h2{font-size:18px}
+  #act:has(#chat-in):has(#sel-target)>p{display:none} /* 發言的操作說明，輸入框的範例和按鈕已經講清楚 */
+  #act:has(#chat-in) .free-chat,#act:has(#chat-in) #phrases{margin-bottom:7px}
+  #act:has(#chat-in) .free-chat textarea::placeholder{font-size:13px}
+  #act:has(#chat-in)>.btns:last-child{position:static;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  #act:has(#chat-in)>.btns:last-child .b{padding:4px 6px;font-size:13.5px;line-height:1.25}
+  #act:has(#chat-in)>.btns:last-child .b:last-child:nth-child(odd){grid-column:1/-1}
   #act button.b{min-height:36px;padding:0 11px}
   #side{gap:10px;padding:10px}
   #stage-tip{display:none}
@@ -631,7 +640,8 @@ function addStance(by, t, dir) {
 // 都比投票（0.6／0.15）輕；連同 VOTE_WOBBLE 用全電腦對局調過，好人勝率維持五成五上下
 const STANCE = { hit: 0.7, mate: 0.5, shield: 0.7, slip: 0.35 };
 const ABSTAIN = 0.75; // 棄票的人是狼的折扣；1 = 不補（第二天起被放逐率約為一般人兩倍），低於 0.7 狼人一直棄票會佔便宜
-const VOTE_WOBBLE = 2.5; // 電腦選可疑對象時的猶豫（懷疑度 ±一半）；越大越不準，好人越難贏
+const VOTE_WOBBLE = 1; // 電腦選可疑對象時的猶豫（懷疑度 ±一半）；越大越不準，好人越難贏
+const WOLF_BLEND = 0.35; // 隊友保不住時，狼人沒公開說過也跟著投他的機率；和 VOTE_WOBBLE 一起調，兩邊都變強、勝率不變
 // 整理成 wolfProb 要的形式：同一天也投了他就只算投票；一天點名很多人，總份量不變（洗版沒用）
 function stanceEvidence(aiId) {
   const perDay = new Map(); // 同一天點名多少人，總份量就分給多少人
@@ -1108,9 +1118,9 @@ function toWolf() {
 function threat(id) {
   const mine = c => c.by === id && good(P(c.by));
   let t = Math.random();
-  // 有狼悍跳還活著時先別刀真預言家：他夜裡倒下等於幫大家證明誰是假的
+  // 有狼悍跳還活著時，刀真預言家等於幫大家證明誰是假的，但留著他會一直驗下去：想刀，只是沒那麼急
   const faking = S.claims.some(c => c.role === 'seer' && P(c.by).role === 'wolf' && P(c.by).alive);
-  if (S.claims.some(c => c.role === 'seer' && mine(c))) t += faking ? -2 : 6;
+  if (S.claims.some(c => c.role === 'seer' && mine(c))) t += faking ? 2 : 6;
   if (S.claims.some(c => c.role === 'witch' && mine(c))) t += 4;
   if (S.claims.some(c => c.role === 'guard' && mine(c))) t += 3;
   if (S.claims.some(c => c.role === 'seer' && c.t === id && !c.isWolf && good(P(c.by)))) t += 2;
@@ -1216,10 +1226,10 @@ function toWitch() {
 
   if (witch.alive) {
     const canSaveTarget = canUseSave() && S.kill != null && (S.kill !== witch.id || canWitchSelfSave());
-    // AI 女巫首夜一半機率救人（太高的話狼人首夜幾乎都白忙）；次夜視對方是否關鍵神職決定
+    // AI 女巫首夜一半機率救人（太高的話狼人首夜幾乎都白忙）；次夜起一定救，藥留著沒用就浪費了
     const hasGuard = S.ps.some(p => p.role === 'guard');
     const victimClaimedSeer = !hasGuard && S.kill != null && S.claims.some(c => c.role === 'seer' && c.by === S.kill);
-    if (canSaveTarget && (S.day === firstKillDay() ? Math.random() < 0.5 : (victimClaimedSeer || Math.random() < 0.45))) {
+    if (canSaveTarget && (victimClaimedSeer || S.day > firstKillDay() || Math.random() < 0.5)) {
       S.pot.save = 0;
       S.savedTarget[S.day] = S.kill;
       say(`🎙️ 女巫 ${nm(witch.id)} 用解藥救了 ${nm(S.kill)}。`, 's', { to: [] });
@@ -2438,7 +2448,7 @@ function castVote(votes, isPk = false) {
       const d = doomedMate(p.id, candidates);
       const hooked = S.hook[p.id] && S.hook[p.id].day === S.day && S.hook[p.id].t;
       const own = d && Math.random() < 0.35 && candidates.filter(good); // 隊友保不住時有時各投各的，免得每次都一起投同一個人而露餡（每次都分開投，好人勝率會多 3%）
-      t = d && hooked === d.id ? d.id : own && own.length ? (own.find(c => c.id === S.said[p.id]) || rnd(own)).id : candidates.some(c => c.id === S.said[p.id] && good(c)) && Math.random() < 0.7 ? S.said[p.id] : wolfGoal; // 說了倒鉤才投隊友（全員倒鉤時好人勝率掉到 36%，太強）
+      t = d && (hooked === d.id || Math.random() < WOLF_BLEND) ? d.id : own && own.length ? (own.find(c => c.id === S.said[p.id]) || rnd(own)).id : candidates.some(c => c.id === S.said[p.id] && good(c)) && Math.random() < 0.7 ? S.said[p.id] : wolfGoal; // 說了倒鉤一定投隊友，沒說的有時也投（全員倒鉤太強，好人勝率曾掉到 36%）
     } else if (p.role === 'mad') {
       t = madPick(p, candidates)?.id ?? null;
     } else {

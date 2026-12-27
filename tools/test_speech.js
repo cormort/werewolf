@@ -318,7 +318,7 @@ for (let i = 0; i < 20; i++) {
 {
   start('mad9', 'mad'); ME = 0;
   assert(me().role === 'mad' && good(me()) && evil(me()) && !S.log.some(e => e.to && e.to.includes(0) && e.t.includes('狼隊友')), '共犯不該知道狼人是誰');
-  S.phase = 'speak'; S.done = []; assert(panel().includes('fakeKill'), '共犯可以冒充預言家');
+  P(0).alive = true; S.phase = 'speak'; S.done = []; assert(panel().includes('fakeKill'), '共犯可以冒充預言家');
   S.ps.forEach((p, i) => { p.role = ['mad', 'vil', 'wolf', 'seer', 'wolf', 'vil', 'vil', 'witch', 'hunter'][i]; p.alive = i < 5; });
   assert(!win(), '2 狼對 3 個不是狼的人還沒結束'); P(1).alive = false; assert(win() && S.winner === 'wolf' && panel().includes('你贏得了勝利') && panel().includes('🎭 共犯'), '共犯跟狼人一起贏');
   const both = mode => { setup(); S.mode = mode; S.voteLog = []; S.suspicion = S.ps.map(() => S.ps.map(() => 0)); addClaim({ by: 1, role: 'seer', t: 5, isWolf: false, day: 1, kind: 'check' }); addClaim({ by: 3, role: 'seer', t: 6, isWolf: false, day: 1, kind: 'check' }); return wolfProb(-1); };
