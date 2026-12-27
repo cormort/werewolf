@@ -1056,6 +1056,7 @@ const AT_RE = new RegExp(`@(你|${NAMES})`, 'g'); // 紀錄裡的 @ 點名標成
 let talkId = null;
 const talksOf = id => (S.log || []).filter(e => e.speaker === id && e.bubble && !e.to);
 const isMobileLayout = () => window.matchMedia('(max-width: 679px)').matches;
+const isTabletPortrait = () => window.matchMedia('(min-width: 680px) and (max-width: 860px)').matches;
 function renderTalk() {
   const el = document.getElementById('talk');
   const bg = document.getElementById('talk-backdrop');
@@ -1190,7 +1191,11 @@ function render(forceLog = false) {
       el.innerHTML = `<span class="sname"><i class="dot" style="background:${ch.cloak}"></i>${p.name}${i === ME ? '（你）' : ''}${p.alive ? '' : ' · 出局'}<em class="talk">💬${talksOf(i).length}</em></span>` + txt(tag(p));
       el.title = '點「💬」看各輪發言與投票';
       el.onclick = e => {
-        if (e.target.closest('.talk')) {
+        if (e.target.closest('.talk') && isTabletPortrait()) { // 直式沒有發言視窗，改切右欄，不動投票目標
+          logWho = logWho === i ? null : i;
+          logWhoAt = phaseKey();
+          renderLog();
+        } else if (e.target.closest('.talk')) {
           talkId = talkId === i ? null : i;
           renderTalk();
         } else clickSeat(i);
