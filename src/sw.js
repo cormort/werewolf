@@ -48,6 +48,6 @@ self.addEventListener('fetch', e => {
   }
   const path = url.href.startsWith(registration.scope) ? url.pathname.slice(new URL(registration.scope).pathname.length) || 'index.html' : '';
   const key = Object.hasOwn(FILES, path) ? keyOf(path) : LIBS.includes(url.href) ? url.href : '';
-  if (!key) return;   // 其他（連線、WebLLM…）照常走網路
+  if (!key) return;   // 其他（連線…）照常走網路
   e.respondWith(caches.open(CACHE).then(c => c.match(key)).then(hit => (hit ? ranged(req, hit) : fetch(req))));
 });

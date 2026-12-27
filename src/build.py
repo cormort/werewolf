@@ -1,4 +1,4 @@
-# 潔淨組裝 index.html：src/head.html + src/words.js + src/game.js + src/llm.js + src/audio.js + src/tts.js + src/net.js + src/three.js + src/pwa.js
+# 潔淨組裝 index.html：src/head.html + src/words.js + src/game.js + src/audio.js + src/tts.js + src/net.js + src/three.js + src/pwa.js
 # 並產生離線用的 sw.js（src/sw.js + 檔案清單）；音檔、模型、圖示有換也要重跑
 import hashlib
 import json
@@ -8,7 +8,6 @@ d = pathlib.Path(__file__).parent
 parts = [
     (d / "words.js").read_text(encoding="utf-8"),
     (d / "game.js").read_text(encoding="utf-8"),
-    (d / "llm.js").read_text(encoding="utf-8"),
     (d / "audio.js").read_text(encoding="utf-8"),
     (d / "tts.js").read_text(encoding="utf-8"),
     (d / "net.js").read_text(encoding="utf-8"),

@@ -577,10 +577,6 @@ function handleEvents() {
     const t = entry.t;
     if (!sees(entry)) continue;
     if (entry.speaker != null && entry.bubble) {
-      if (entry.pendingLlm) {
-        if (NET.role === 'client') break; // 等房主的 WebLLM 生成完、下次同步再播
-        continue; // WebLLM 會串流更新氣泡並觸發 Talk 動作
-      }
       const pid = entry.speaker;
       const pitch = (CHARS[pid] && CHARS[pid].pitch) || 1;
       schedule(delay, () => {
@@ -1036,7 +1032,7 @@ function renderRoleCard() {
   `;
 }
 
-// 紀錄裡有玩家自由發言與 WebLLM 生成的台詞，一律當純文字顯示
+// 紀錄裡有玩家自由發言，一律當純文字顯示
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const NAMES = CHARS.flatMap((c, i) => namesOf(i)).join('|');
@@ -1103,14 +1099,13 @@ function renderLog(force = false) {
         .join('');
       return `<div class="vote-row"><div class="vt">${esc(txt(e.t))}</div><div class="vbars">${bars}</div></div>`;
     }
-    const llmTag = e.llm ? '<span class="ai-tag" title="由本機 WebLLM 生成">AI</span>' : '';
     // 主持人看私密紀錄時標出是誰的
     const who = ME < 0 && Array.isArray(e.to) && e.to.length ? `〔${e.to.map(i => P(i)?.name || '').join('、')}〕` : '';
     const cls = ['n', 'd', 'x', 's', 'k'].includes(e.c) ? e.c : ''; // 多人連線時不接受房主傳來的任意 class
     // 角色發言：名字加粗並配上斗篷顏色，掃一眼就知道是誰在說話
     const line = txt(e.t), spk = Number.isInteger(e.speaker) && CHARS[e.speaker] && S.ps?.[e.speaker] ? S.ps[e.speaker].name + '：' : '';
     const head = spk && line.startsWith(spk) ? `<b class="spk"><i class="dot" style="background:${CHARS[e.speaker].cloak}"></i>${esc(spk)}</b>` : '';
-    return `<div class="${cls}">${llmTag}${esc(who)}${head}${esc(head ? line.slice(spk.length) : line).replace(AT_RE, '<b class="at">$&</b>')}</div>`;
+    return `<div class="${cls}">${esc(who)}${head}${esc(head ? line.slice(spk.length) : line).replace(AT_RE, '<b class="at">$&</b>')}</div>`;
   }).join(''));
   const logWrap = lg.closest('#log-wrap');
   logWrap.scrollTop = logWrap.scrollHeight;
@@ -1326,7 +1321,6 @@ function render(forceLog = false) {
 // ── 工具列與規則視窗綁定 ──
 function bindStageUI() {
   bindAudioControls();
-  if (typeof bindLlmModal === 'function') bindLlmModal();
 
   // 設定按鈕列可收合，記住上次的選擇
   const settings = document.getElementById('settings');
@@ -1351,8 +1345,7 @@ function bindStageUI() {
     const tagName = (document.activeElement && document.activeElement.tagName) || '';
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tagName)) return;
     const rModal = document.getElementById('rules-modal');
-    const lModal = document.getElementById('llm-modal');
-    if ((rModal && !rModal.hidden) || (lModal && !lModal.hidden)) return;
+    if (rModal && !rModal.hidden) return;
     setCamMode(camMode === 'fp' ? 'overview' : 'fp');
   });
 

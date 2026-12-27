@@ -251,7 +251,7 @@ for (let i = 0; i < 20; i++) {
     setup(); S.humans = [0]; S.day = 3; S.ps.forEach((p, j) => { p.role = ['vil', 'wolf', 'vil', r, 'vil', 'wolf', 'vil', 'vil'][j]; p.alive = j < 4; }); S.done = []; S.suspicion = S.ps.map(() => S.ps.map((_, j) => (j === 1 ? 9 : 0)));
     n = S.log.length; try { runAiSpeeches(); } catch (e) { F.push(e.message); break; } if (/我是平民/.test(said(n, 3))) { F.push(r + ' 說自己是平民'); break; }
   }
-  for (let i = 0; i < 30; i++) { setup(); S.why = {}; const l = seerSpeech(4, 3, false, 2); if (!/建議投 ⟦2⟧，/.test(l) || S.why[4]?.t !== 2) { F.push('建議投人沒給理由 ' + l); break; } }
+  for (let i = 0; i < 30; i++) { setup(); S.why = {}; const l = seerSpeech(4, 3, false, 2); if (!/(?:投|選|目標是) ⟦2⟧，他/.test(l) || S.why[4]?.t !== 2) { F.push('建議投人沒給理由 ' + l); break; } }
   setup(); S.voteLog = [{ day: 1, voters: { 0: 3, 1: 2, 3: 1, 2: 1 } }]; for (let i = 0; i < 40; i++) if (/分票/.test(reasonFor(1, 0))) { F.push('自己也一個人投還怪別人分票'); break; }
   assert(!F.length, F.join('；'));
 }
@@ -339,5 +339,11 @@ for (let i = 0; i < 20; i++) {
 }
 // 每種性格的點名台詞都有名字和理由；半信半疑的不能說死要投他
 for (const c of CHARS) for (const k of ['hard', 'mid', 'soft']) for (const l of accuseLines(c.trait, k, nm(1), '他很怪')) assert(l.includes(nm(1)) && l.includes('他很怪') && !(k === 'soft' && l.includes('投他')), c.trait + l);
+// 台詞夠多才不會每局都一樣；不重複，也不用對岸的狼人殺術語
+for (const c of CHARS) {
+  const all = [...TRAIT_LINES[c.trait], ...['hard', 'mid', 'soft'].flatMap(k => TRAIT_ACCUSE[c.trait][k])];
+  assert(TRAIT_LINES[c.trait].length >= 12 && new Set(all).size === all.length, c.trait + ' 台詞太少或重複');
+  for (const l of all) assert(!/表水|過麥|悍跳|對跳|金水|查殺|銀水|奶穿|狼坑|站邊|帶節奏|倒鉤/.test(l), l);
+}
 console.log('ok');`;
 vm.runInNewContext(src + run, { assert, console, NET: {}, document: { getElementById: () => null } });

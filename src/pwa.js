@@ -27,3 +27,14 @@ if ('serviceWorker' in navigator) {
     });
   }).catch(() => {});
 }
+
+// 本機 AI 功能已移除：清掉以前下載到這台裝置的模型（最多約 1 GB）。同網域還有別的網站，只刪這個遊戲用過的那幾款
+if ('caches' in window) (async () => {
+  for (const name of ['webllm/model', 'webllm/config', 'webllm/wasm']) {
+    if (!await caches.has(name)) continue;
+    const c = await caches.open(name);
+    for (const r of await c.keys()) if (/\/(Qwen2\.5-(0\.5|1\.5)B-Instruct|Qwen3-1\.7B|Qwen3\.5-(0\.8|2)B)-q4f/.test(r.url)) await c.delete(r);
+    if (!(await c.keys()).length) await caches.delete(name);
+  }
+  localStorage.removeItem('ww-llm');
+})().catch(() => {});

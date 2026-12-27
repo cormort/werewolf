@@ -47,8 +47,6 @@ function netReset(msg) {
     S = { gameId: Date.now() + Math.random(), phase: 'start', mode: 'classic8', rolePref: 'random', logFilter: 'all' };
     history.replaceState(null, '', location.pathname);
   }
-  const llmBtn = document.getElementById('btn-llm');
-  if (llmBtn) llmBtn.hidden = false;
   render();
 }
 
@@ -189,8 +187,6 @@ async function netJoin(code) {
     NET.conn = conn;
     conn.on('open', () => {
       Object.assign(NET, { busy: false, role: 'client', lastSeen: Date.now() });
-      const llmBtn = document.getElementById('btn-llm');
-      if (llmBtn) llmBtn.hidden = true; // 電腦玩家的台詞由房主生成
       history.replaceState(null, '', `${location.pathname}?room=${code}`);
       conn.send({ k: 'pref', v: S.rolePref });
     });
@@ -218,7 +214,7 @@ function onClientData(m) {
   S.day = Number(S.day) || 0;
   (S.ps || []).forEach((p, i) => { p.id = i; p.name = namesOf(i).includes(p.name) ? p.name : CHARS[i].name; p.title = CHARS[i].title; });
   if (S.sel != null && !(S.ps && S.ps[S.sel] && pickable(S.ps[S.sel]))) S.sel = null;
-  render(true); // 房主的 WebLLM 可能原地改寫了某則紀錄，長度不變也要重畫
+  render();
 }
 
 function fallbackCopy(text, onOk) {

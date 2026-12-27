@@ -1,6 +1,6 @@
 // 離線快取。由 src/build.py 填入檔案清單後輸出成根目錄的 sw.js，請改 src/sw.js 再重新組裝。
 const FILES = {
-  "index.html": "8738d213abbb",
+  "index.html": "13ac076ce24e",
   "manifest.webmanifest": "dc465228d051",
   "models/village.json": "aea03bb6e985",
   "audio/narrator.json": "d983e4ef809d",
@@ -92,6 +92,6 @@ self.addEventListener('fetch', e => {
   }
   const path = url.href.startsWith(registration.scope) ? url.pathname.slice(new URL(registration.scope).pathname.length) || 'index.html' : '';
   const key = Object.hasOwn(FILES, path) ? keyOf(path) : LIBS.includes(url.href) ? url.href : '';
-  if (!key) return;   // 其他（連線、WebLLM…）照常走網路
+  if (!key) return;   // 其他（連線…）照常走網路
   e.respondWith(caches.open(CACHE).then(c => c.match(key)).then(hit => (hit ? ranged(req, hit) : fetch(req))));
 });
