@@ -496,6 +496,148 @@ const TRAIT_ACCUSE = {
     soft: ['先賒個帳，懷疑 {n} 一下，{w}，說得清楚我就銷帳。', '我不敢打包票，不過{w}，{n}，這個價我得再殺一殺。', '{n} 的貨我先不收，{w}，等驗過再說。', '我跟 {n} 沒仇，只是{w}，不問一句對不起自己。'],
   },
 };
+// 發言分段組合：開場（open）＋ 重點 ＋ 收尾（firm 有把握、loose 沒把握）。開場不提誰說過什麼；loose 不能說死要投誰
+// deny：小劇本裡被點名時的第一句，後面接 REBUT 針對理由的反駁
+const TRAIT_PARTS = {
+  calm: {
+    open:  ['我慢慢說。', '我照順序講。', '先說我整理出來的東西。', '我想清楚了才開口。', '簡單講三句。', '我說一下我的判斷。'],
+    firm:  ['我的結論就是這樣。', '有人能推翻這個推論，我願意聽。', '請大家自己再核對一次。', '這是目前最合理的答案。', '投票前請再想一遍這件事。'],
+    loose: ['這只是暫時的想法。', '等線索多一點我再調整。', '我保留改變想法的權利。', '先放在這裡，大家參考。', '還需要更多資訊才能確定。'],
+    deny:  ['我一件一件回答。', '這個問題問得好，我來說明。', '先冷靜，聽我講完。'],
+  },
+  sharp: {
+    open:  ['我直接講重點。', '先看事實。', '我只講看得到的。', '注意聽這一點。', '有件事大家可能漏掉了。', '我翻了一下筆記。'],
+    firm:  ['不服的話請拿出反證。', '這一點沒有第二種解釋。', '記住我今天說的話。', '等一下看誰替他說話，就知道誰有問題。', '線索已經夠清楚了。'],
+    loose: ['這條線索我會繼續追。', '還差一個關鍵，我會找到。', '先記下來，晚點對照投票。', '誰有補充可以直接說。', '我要再多聽一輪才下結論。'],
+    deny:  ['你的推論跳太快了。', '證據呢？', '你漏看了一件事。'],
+  },
+  keen: {
+    open:  ['噓，先聽我說。', '有種感覺壓在我心裡很久了。', '燭光照過來的時候我就在想。', '不知道該不該講……', '我剛才起了雞皮疙瘩。', '你們也感覺到了嗎？'],
+    firm:  ['這種感覺騙不了人。', '今晚的月亮會證明我是對的。', '我從來沒有這麼肯定過。', '請相信我這一次。', '再不處理，今晚會很難熬。'],
+    loose: ['也可能是風聲太大，我聽錯了。', '希望只是我多心。', '我再靜下來感覺一下。', '說出來以後我反而更不確定了。', '讓我再看看他的眼睛。'],
+    deny:  ['你看我的眼睛，我沒有說謊。', '我就知道會輪到我。', '這不是我的感覺，是你想錯了。'],
+  },
+  elder: {
+    open:  ['咳，老夫說兩句。', '讓老人家先講。', '老夫想了一整晚。', '孩子們，聽好了。', '這話老夫本來不想說。', '老夫倚老賣老一次。'],
+    firm:  ['老夫這雙老眼還沒花。', '信老夫一回，不會害你們。', '該下決心的時候就別猶豫。', '這把年紀了，沒必要騙你們。', '村子的安危就看今天了。'],
+    loose: ['老夫也可能看走眼。', '你們年輕人眼睛好，幫老夫多看看。', '事緩則圓，再等等。', '老夫只是先把話放在心上。', '人老了，多疑也是有的。'],
+    deny:  ['年輕人，話不能亂說。', '老夫活了一輩子，頭一次被這樣講。', '你先坐下，聽老夫說。'],
+  },
+  bold: {
+    open:  ['都給我聽好！', '我不拐彎抹角！', '輪到我了是吧！', '好，我來講！', '我忍不住了！', '廢話不多說！'],
+    firm:  ['就這麼決定！', '有意見現在就講！', '錯了我負責！', '別再拖拖拉拉了！', '敢投的跟我來！'],
+    loose: ['好啦，我也不是百分之百確定！', '有更好的人選就講出來！', '反正我先把話講在前面！', '不對的話我再道歉！', '誰要幫他說話，現在說！'],
+    deny:  ['喂，你講什麼！', '找我麻煩是吧？', '好啊，來對質！'],
+  },
+  warm: {
+    open:  ['那個……我可以說一下嗎？', '大家先別緊張。', '我鼓起勇氣說一下。', '我說話比較慢，請聽我說完。', '希望我這樣說不會傷到人。', '我把心裡的話說出來喔。'],
+    firm:  ['說出來我也很難過。', '請大家一起想想看，好嗎？', '我真的很希望是我錯了，但應該不是。', '為了還在的人，我們要勇敢一點。', '拜託大家認真考慮。'],
+    loose: ['如果誤會了，我會好好道歉的。', '大家覺得呢？', '我也很想聽聽不同的意見。', '先不要急著怪他喔。', '我只是有點擔心而已。'],
+    deny:  ['聽到你這樣說，我有點難過。', '沒關係，我願意解釋。', '我知道你也是為了大家好。'],
+  },
+  skeptic: {
+    open:  ['我先潑個冷水。', '等等，沒人覺得奇怪嗎？', '我說點不中聽的。', '你們大概不愛聽這個。', '我有個疑問。', '別急著點頭。'],
+    firm:  ['要我改變想法，請拿證據來。', '這次我難得站得這麼穩。', '不信的話，你們自己去想。', '別等到明天才後悔。', '我找不到替他開脫的理由。'],
+    loose: ['當然，我連自己都懷疑。', '也許這正是狼要我這樣想的。', '別太相信我，自己判斷。', '目前就是懷疑，不多也不少。', '說不定明天我就換人懷疑了。'],
+    deny:  ['你憑什麼這麼有把握？', '有意思，換我被懷疑了。', '你自己信這套說法嗎？'],
+  },
+  witty: {
+    open:  ['來來來，聽我說一段。', '本店今天只賣真話。', '先把瓜子放下。', '各位客官，聽好了。', '我這個人平常愛開玩笑，這句不是。', '借大家一點時間，不收錢。'],
+    firm:  ['這筆買賣穩賺不賠。', '貨真價實，童叟無欺。', '過了這個村就沒這個店了。', '不準的話，下次請大家喝茶。', '帳就算到這裡，請結帳。'],
+    loose: ['以上僅供參考，恕不退換。', '這消息半買半送，信多少隨你。', '要是猜錯了，就當我說了個笑話。', '先試賣一下這個想法。', '誰有更好的貨色，拿出來比比。'],
+    deny:  ['哎喲，這頂帽子我戴不下。', '冤枉啊，大人！', '這價碼開得太離譜了吧。'],
+  },
+};
+
+// 開局先抽策略：狼隊一種（WOLF_PLANS），每個人各一種打法（STYLES）；台詞和行為都跟著走
+// hit／clear：真預言家報狼／報好人時出來假冒的機率；hook：公開踩保不住的隊友；blend：默默跟投隊友；split：保不住隊友時各投各的；tone：第一天／之後的把握程度
+// 四種抽中的機會相同，hit、clear、hook、blend、split 的平均要維持在 SEER.hit、SEER.clear、0.3、WOLF_BLEND、0.35 附近，好人的推理和勝率才不會跑掉
+const WOLF_PLANS = {
+  seer: { name: '搶當預言家', desc: '真預言家一開口就出來搶身分，讓好人分不清誰真誰假', style: 'talk', hit: 1, clear: 0.9, hook: 0.15, blend: 0.4, split: 0.45, tone: [[6, 3.5], [8, 6, 3.5]] },
+  hide: { name: '全員潛伏', desc: '盡量不搶身分、少出鋒頭，跟著大家的意見走', style: 'team', hit: 0.6, clear: 0, hook: 0.15, blend: 0.6, split: 0.45, tone: [[6, 3.5, 3.5], [6, 3.5, 3.5]] },
+  cut:  { name: '切割隊友', desc: '隊友保不住就跟著一起懷疑、一起投，換好人的信任', style: 'vote', hit: 0.9, clear: 0.15, hook: 0.75, blend: 0.7, split: 0.45, tone: [[6, 3.5], [8, 6, 3.5]] },
+  push: { name: '集中推人', desc: '挑一個好人，全隊口徑一致把他推出去', style: 'lead', hit: 0.9, clear: 0.15, hook: 0.15, blend: 0.3, split: 0, tone: [[6], [8, 8, 6]] },
+};
+const wolfPlan = () => WOLF_PLANS[S.plan] || WOLF_PLANS.seer;
+// 打法：fit 是跟這種打法對得上的理由種類（見 rebutKind，null = 都行）；open 接在點名前，idle 是沒點名時說的。狼人也用同一套，光看台詞分不出來
+const STYLES = {
+  vote:  { name: '對票', fit: ['vote'],
+    open: ['我是看票的。', '票不會說謊，我從票開始講。', '我把每個人的票排了一遍。', '話可以編，票改不了。', '我昨晚一直在對票。'],
+    idle: ['我只看票，等一下誰投誰我都會記下來。', '發言我先聽，真正要看的是等一下的票。', '想知道誰是狼，把每天的票攤開來對就有答案。', '請大家投票時想清楚，我會一張一張對。'] },
+  talk:  { name: '聽發言', fit: ['talk'],
+    open: ['我專心聽了每個人講的話。', '我比較在意大家怎麼說話。', '話裡有沒有破綻，仔細聽就知道。', '我把聽到的話又想了一遍。', '光聽語氣就能聽出不少東西。'],
+    idle: ['我習慣從說話的方式找線索，請大家多講一點。', '話說得多自然就會露餡，我不急。', '我在聽誰的說法前後對不上。', '每個人把理由說完整，狼人就難混了。'] },
+  press: { name: '逼問沉默的人', fit: ['quiet'],
+    open: ['我要點沒講話的人。', '不說話的人也要負責任。', '今天不能再讓人躲過去。', '狼人最愛躲在安靜的地方。', '有人一直沒出聲，我不放心。'],
+    idle: ['還沒講話的人，請至少說一下你懷疑誰。', '不要讓安靜的人躲到最後，那對好人很不利。', '每個人都講一句，不講的我就先記下來。', '我不怕說錯話的人，我怕不說話的人。'] },
+  team:  { name: '跟著神職', fit: ['called'],
+    open: ['有查驗就先看查驗。', '有人拿出查驗結果，我就先參考。', '好人要跟著有資訊的人走。', '我自己沒把握，所以先看查驗。', '查驗比我的感覺可靠。'],
+    idle: ['我沒什麼資訊，會跟著信得過的神職投票。', '好人的票要集中，我不會自己亂投。', '有查驗結果的人請說清楚，我會照著走。', '與其各猜各的，不如跟著有線索的人。'] },
+  lead:  { name: '帶頭', fit: null,
+    open: ['我來帶個方向。', '總要有人先開頭，那就我來。', '大家先聽我的提議。', '今天的目標我來提。', '我先表態，免得大家亂投。'],
+    idle: ['今天我們要有共識，不要一人一個答案。', '等一下請大家把票集中，分散了只有狼開心。', '我希望每個人都講出一個名字，再一起決定。', '沒有人帶頭就會亂，大家把想法拿出來整理。'] },
+};
+const styleOf = id => STYLES[(S.styles || [])[id]] || STYLES.talk;
+const styleFits = (id, why) => { const f = styleOf(id).fit; return !f || f.includes(/驗出/.test(why) ? 'called' : rebutKind(why)); };
+// 好人依打法多注意某類人（只用公開資訊，分量很小，不會蓋過真正的線索）
+const styleBias = (id, t) => {
+  const s = (S.styles || [])[id];
+  if (s === 'press') return S.day > 1 && !S.log.some(e => e.speaker === t) ? 0.6 : 0;
+  if (s === 'vote') return S.voteLog.some(v => (v.flip || []).includes(t) || (v.voters[t] != null && Object.values(v.voters).filter(x => x === v.voters[t]).length === 1)) ? 0.6 : 0;
+  return s === 'team' ? leadBonus(id, t) / 2 : 0;
+};
+
+// 被懷疑就換策略：每天發言前檢查一次，只看公開資訊（昨天的票、大家眼中誰最像狼）
+// 個人：昨天被兩票以上，就換一種打法（好人和狼人一樣會換，換了不代表是狼）
+// 狼隊：隊友快保不住改切割；自己人被盯上就集中推人反擊，或先潛伏避風頭
+const SHIFT = { style: 0.7, cut: 0.35, wolf: 0.5 };
+const SHIFT_LINES = {
+  vote:  ['昨天大家懷疑我，那我今天換個方式，直接拿票來對。', '光靠嘴巴講你們不信，今天我改用票說話。'],
+  talk:  ['昨天被懷疑之後我想了一下，今天我先好好聽大家講。', '昨天是我太急了，今天我一句一句聽清楚再說。'],
+  press: ['昨天票都往我這裡來，今天我要換個方向，問問都沒出聲的人。', '大家只顧著看我，反而沒人去問安靜的那幾位。'],
+  team:  ['昨天我自己判斷，反而惹人懷疑，今天我先看有沒有查驗可以參考。', '既然你們不信我，那我改成跟著有資訊的人走。'],
+  lead:  ['昨天我沒把話說清楚才被懷疑，今天我先站出來講。', '被懷疑了還躲就太沒用了，今天換我帶頭。'],
+};
+const underFire = id => {
+  const v = S.voteLog[S.voteLog.length - 1];
+  return !!v && v.day === S.day - 1 && Object.values(v.voters).filter(t => t === id).length >= 2;
+};
+const shiftLine = id => (S.shifted[id] && Math.random() < 0.7 ? fresh(SHIFT_LINES[S.styles[id]]) : '');
+function shiftPlans() {
+  S.shifted = {};
+  alive().filter(p => !isHuman(p.id) && underFire(p.id) && Math.random() < SHIFT.style).forEach(p => {
+    S.styles[p.id] = rnd(Object.keys(STYLES).filter(k => k !== S.styles[p.id]));
+    S.shifted[p.id] = true;
+  });
+  const wolves = alive().filter(p => p.role === 'wolf'), ai = wolves.filter(p => !isHuman(p.id));
+  if (!ai.length) return;
+  const next = wolves.length > 1 && doomedMate(-1) ? (Math.random() < SHIFT.cut ? 'cut' : null)
+    : wolves.some(p => underFire(p.id)) && Math.random() < SHIFT.wolf ? rnd(['push', 'hide']) : null;
+  if (!next || next === S.plan) return;
+  S.plan = next;
+  S.planLog.push({ day: S.day, plan: next });
+  wolves.filter(p => isHuman(p.id)).forEach(p => say(`電腦隊友改變策略：${wolfPlan().name}（${wolfPlan().desc}）`, 's', { key: true, to: [p.id] }));
+}
+
+// 小劇本：A 點名 B → B 針對理由反駁 → A 回應 → 旁人插話。所有身分用同一套說法，只用公開資訊，也不留下立場（不影響投票判斷）
+const REBUT = {
+  vote:  ['那一票是我當時的判斷，投錯和當狼是兩回事。', '拿一張票就定我的罪，那這桌沒幾個人是清白的。', '我投的每一票都攤在桌上，要藏的話我就不會那樣投了。', '那天線索就那麼多，我只能投我最懷疑的人。', '你只看那一票，怎麼不看看其他人投了誰？'],
+  quiet: ['我話少是因為還在聽，不是在躲。', '安靜也有錯？我不想沒把握就亂說。', '我現在開口了，有什麼想問的就問。', '還沒講話就要被定罪，這也太快了。', '狼人才怕冷場，我只是在想事情。'],
+  gut:   ['直覺也能拿來定罪嗎？', '你自己都說是直覺了，那我也沒辦法反駁。', '憑感覺點名，下一個可能就輪到你。', '第一印象不準的，你再多看我一會兒。', '沒有根據的話，聽聽就好。'],
+  seer:  ['預言家太早站出來會先沒命，太晚又被說可疑，你要我怎麼做？', '查驗結果我已經報了，信不信由你，但請你記住。', '懷疑我之前，先想想是誰最希望預言家消失。', '你可以不信我，等後面的查驗出來再回頭看。'],
+  talk:  ['我哪一句話有問題，你直接指出來。', '我講得不夠清楚是我的錯，但這不代表我是狼。', '你聽到的跟我說的好像不是同一段話。', '不會講話的好人多的是，我就是其中一個。', '要挑毛病，誰的話都挑得出來。'],
+};
+const rebutKind = why => (/驗出|假冒|冒充/.test(why) ? null : /直覺|線索還少|說不準/.test(why) ? 'gut' : /預言家/.test(why) ? 'seer' : /第 \d+ 天|把票投給/.test(why) ? 'vote' : /安靜|還沒表態|沒說過|旁邊看|坐在這裡/.test(why) ? 'quiet' : 'talk');
+const SCENE = {
+  press:  b => [`${b}，你還是沒有回答到我的問題。`, `我聽完了，但我的想法沒有變。`, `這個解釋我聽過很多次了，${b}，換一個吧。`, `話說得漂亮，可是疑點還在。`, `我不是針對你，${b}，我是針對那件事。`, `那你說說看，如果不是你，會是誰？`, `越解釋我越覺得不對。`, `好，你說的我記下了，等一下看投票。`],
+  ease:   b => [`好吧，${b}，這樣說我比較能理解。`, `我只是提出來問問，你有回應就好。`, `嗯，我先把這個問號放小一點。`, `${b} 肯正面回答，我給一點分數。`, `我沒有要逼你，${b}，只是想弄清楚。`, `行，那我再多觀察一下。`, `聽起來說得通，不過我還是會留意。`, `謝謝你願意說明，我再想想。`],
+  aside:  (a, b) => [`${a} 跟 ${b} 先各退一步，讓其他人也講講。`, `你們吵得越兇，躲在旁邊的狼越開心。`, `兩邊我都聽到了，投票的時候我會自己判斷。`, `我插一句，光吵架是吵不出狼的。`, `${b} 的回答大家都聽到了，自己評評看吧。`, `${a} 敢問，${b} 敢答，至少比不說話的人好。`, `好了好了，天黑之前還有正事要做。`, `我在旁邊聽，兩個人都不像在演，真傷腦筋。`],
+  join:   (a, b) => [`${a} 問的也是我想問的，${b} 的回答我不太滿意。`, `不只 ${a} 這樣想，${b}，我也在等你說清楚。`, `${b}，兩個人都問你了，總有個原因吧。`],
+  detour: (a, b, x) => [`你們兩個慢慢吵，我還是比較在意 ${x}。`, `${a} 和 ${b} 吵成這樣，${x} 倒是很輕鬆嘛。`, `先別只看他們兩個，別忘了還有 ${x}。`],
+  duelAsk: b => [`${b}，你既然說自己是預言家，敢不敢說今晚要驗誰？`, `我當面問你，${b}，你今晚打算驗誰？`, `真的預言家不怕被問。${b}，下一個要驗誰，說來聽聽。`, `${b}，大家都在聽，今晚的查驗對象是誰？`],
+  duelEnd: b => [`好，大家都聽到了，明天看誰的說法先破功。`, `我記住了，${b}，明天我們再對一次。`, `隨你說，假的查驗遲早會對不起來。`, `你演得很好，可惜遇到真的預言家。`],
+  duelAside: (a, b) => [`${a} 和 ${b}，你們一定有一個在說謊。`, `兩個預言家面對面，今晚狼人大概也很緊張。`, `請大家記住 ${a} 和 ${b} 今天說的每一句話。`, `真的只有一個，我寧可多聽幾句再選。`],
+};
 const accuseLines = (trait, tier, n, w) => (TRAIT_ACCUSE[trait] || TRAIT_ACCUSE.calm)[tier].map(x => x.replace('{n}', n).replace('{w}', w));
 
 const rnd = a => a[Math.floor(Math.random() * a.length)];
@@ -804,7 +946,8 @@ function reasonFor(id, speaker = -1, own = true) { // own=false：在講昨晚�
   });
   // 今天已經有人拿同一件事講過他，就換個說法，免得三個人照念同一句（被驗出是狼不在此限）
   const left = r.filter(x => x.includes('驗出是狼') || !S.log.some(e => e.day === S.day && (e.bubble || '').includes(nm(id)) && e.bubble.includes(x.split('⟦')[0])));
-  if (left.length) return rnd(left);
+  const fit = left.filter(x => styleFits(speaker, x)); // 理由先挑跟自己打法對得上的
+  if (left.length) return rnd(fit.length ? fit : left);
   // 沒有具體線索時只講說得通的：他講過話才能挑他的發言，沒講過才說他安靜
   // 只講過一次就不能說他「一直」怎樣；第一天還沒輪到他，不能怪他安靜
   const lines = S.log.filter(e => e.speaker === id), said = lines.length;
@@ -974,6 +1117,10 @@ function start(modeOverride, prefOverride, humans, prefs) {
     lastGuard: null,
     guardHistory: {},
     seerPlan: {},
+    plan: null,
+    styles: [],
+    planLog: [],
+    shifted: {},
     knightWarn: null,
     hook: {},
     doubleSaveDays: {},
@@ -985,6 +1132,9 @@ function start(modeOverride, prefOverride, humans, prefs) {
     winner: null,
     nightDeaths: [],
   };
+  S.plan = rnd(Object.keys(WOLF_PLANS));
+  S.planLog = [{ day: 1, plan: S.plan }];
+  S.styles = S.ps.map(p => (p.role === 'wolf' && Math.random() < 0.6 ? wolfPlan().style : rnd(Object.keys(STYLES))));
   if (S.ps.some(p => p.name === '小雨')) S.ps.forEach(p => { if (p.name === '小宇') p.name = CHARS[p.id].name; }); // 同音，旁白聽不出是誰
 
   say(`新局開始：${mode.label}（${mode.summary}）`, 'k', { key: true });
@@ -994,6 +1144,7 @@ function start(modeOverride, prefOverride, humans, prefs) {
     if (P(h).role === 'wolf') {
       const mates = S.ps.filter(p => p.id !== h && p.role === 'wolf').map(p => nm(p.id));
       say(`你的狼隊友是：${mates.join('、')}${hasMad() ? '。場上還有一名共犯會幫你們，但你們和他互不相識' : ''}`, 's', { key: true, to: [h] });
+      if (mates.length > humans.filter(x => x !== h && P(x).role === 'wolf').length) say(`電腦隊友這局的策略：${wolfPlan().name}（${wolfPlan().desc}）`, 's', { key: true, to: [h] });
     }
   });
   night();
@@ -1120,7 +1271,12 @@ function madPick(p, candidates) {
   return list.map(x => [score(x), x]).sort((a, b) => b[0] - a[0])[0]?.[1] || null;
 }
 // 這位電腦今天想推誰出局（各依自己的立場與所知）
-const foePick = (p, candidates) => (p.role === 'wolf' ? wolfPick(candidates.filter(x => x.id !== p.id)) : p.role === 'mad' ? madPick(p, candidates) : topSuspectFor(p.id, candidates));
+const foePick = (p, candidates) => (p.role === 'wolf' ? pushTarget(p, candidates) || wolfPick(candidates.filter(x => x.id !== p.id)) : p.role === 'mad' ? madPick(p, candidates) : topSuspectFor(p.id, candidates, styleBias));
+// 「集中推人」：隊友今天點過哪個好人，就跟著點同一個
+function pushTarget(p, candidates) {
+  if (S.plan !== 'push') return null;
+  return candidates.find(c => good(c) && S.ps.some(m => m.role === 'wolf' && m.id !== p.id && m.alive && S.why[m.id]?.day === S.day && S.why[m.id].t === c.id)) || null;
+}
 
 // 保不住的隊友：從公開資訊看，大家最該懷疑的就是他，而且已經過半像狼。狼人這時會倒鉤踩他、投他，換取好人信任
 function doomedMate(exclude, cands = alive()) {
@@ -1452,8 +1608,37 @@ function echo(id, t = null) {
 }
 
 // ── 白天 AI 發言（動態上下文推理）──
+// 發言輪完後演一段小劇本：兩位預言家當面質問，或被點名的人和點名的人一來一往，旁人插話。只有電腦玩家會被安排台詞
+function playScene() {
+  const ai = id => P(id).alive && !isHuman(id);
+  const others = (...ids) => shuffle(alive().filter(p => !isHuman(p.id) && !ids.includes(p.id)));
+  const seers = [...new Set(S.claims.filter(c => c.role === 'seer').map(c => c.by))].filter(id => P(id).alive);
+  if (seers.length === 2 && seers.every(ai) && Math.random() < 0.6) {
+    const [a, b] = shuffle(seers), plan = (S.seerPlan[b] || []).find(id => P(id).alive && id !== b);
+    speakLine(a, fresh(SCENE.duelAsk(nm(b))));
+    speakLine(b, (plan != null ? fresh(['問得好。', '這有什麼好怕的。', '好，我當著大家的面說。', '當然敢。']) + fresh([`我今晚打算驗 ${nm(plan)}。`, `今晚就驗 ${nm(plan)}，說出來也不怕。`]) : fresh(['我還沒決定，聽完大家今天的發言再選。', '我不會現在說，免得狼先有準備。'])));
+    speakLine(a, fresh(SCENE.duelEnd(nm(b))));
+    const c = others(a, b)[0];
+    if (c && Math.random() < 0.6) speakLine(c.id, fresh(SCENE.duelAside(nm(a), nm(b))));
+    return;
+  }
+  // 今天點過名、理由說得出口，而且對方還沒回應的
+  const last = id => S.log.map(e => e.speaker).lastIndexOf(id);
+  const pairs = Object.entries(S.why).map(([a, w]) => ({ a: +a, b: w.t, kind: w.day === S.day && rebutKind(w.why) }))
+    .filter(x => x.kind && x.a !== x.b && ai(x.a) && ai(x.b) && last(x.a) >= 0 && last(x.b) < last(x.a) && (x.kind !== 'seer' || proClaim(x.b)));
+  if (!pairs.length || Math.random() > 0.8) return;
+  const { a, b, kind } = rnd(pairs);
+  speakLine(b, `${nm(a)}，${fresh(TRAIT_PARTS[P(b).trait].deny)}${fresh(REBUT[kind])}`);
+  speakLine(a, fresh(S.said[a] === b ? SCENE.press(nm(b)) : SCENE.ease(nm(b))));
+  const c = others(a, b)[0];
+  if (!c || Math.random() > 0.65) return;
+  const w = S.why[c.id]?.day === S.day ? S.why[c.id].t : null; // 插話的人今天懷疑誰，說法要一致
+  speakLine(c.id, fresh(w === b ? SCENE.join(nm(a), nm(b)) : w != null && w !== a && P(w).alive ? SCENE.detour(nm(a), nm(b), nm(w)) : SCENE.aside(nm(a), nm(b))));
+}
+
 function runAiSpeeches() {
   const spoken = new Set();
+  shiftPlans();
 
   // 1. 存活 AI 預言家報查驗（優先報存活查殺 → 存活金水 → 昨晚已倒下的查驗）
   const seer = S.ps.find(p => p.role === 'seer');
@@ -1473,7 +1658,7 @@ function runAiSpeeches() {
       // AI 狼人視情況悍跳對跳（若場上還沒有狼悍跳過）
       const wolfAlreadyClaimed = S.claims.some(c => c.role === 'seer' && evil(P(c.by)));
       const fakeWolves = alive().filter(p => p.role === 'wolf' && !isHuman(p.id) && !spoken.has(p.id));
-      if (!wolfAlreadyClaimed && fakeWolves.length && Math.random() < (isWolf ? SEER.hit : SEER.clear)) {
+      if (!wolfAlreadyClaimed && fakeWolves.length && Math.random() < (isWolf ? wolfPlan().hit : wolfPlan().clear)) {
         // 被查殺的狼自己起跳最自然；假查驗多半發金水，亂報查殺容易被拆穿
         const fw = fakeWolves.find(p => isWolf && p.id === targetId) || rnd(fakeWolves);
         const fakeTargets = alive().filter(p => good(p) && p.id !== seer.id && !S.claims.some(c => c.t === p.id || c.by === p.id));
@@ -1701,7 +1886,7 @@ function runAiSpeeches() {
     }
     // 狼人棄保隊友：隊友已經保不住，乾脆跟著好人一起懷疑他，換取好人信任
     const doomed = wolf && doomedMate(p.id);
-    if (doomed && Math.random() < 0.3) {
+    if (doomed && Math.random() < wolfPlan().hook) {
       S.hook[p.id] = { day: S.day, t: doomed.id };
       S.said[p.id] = doomed.id;
       const crowd = new Set(S.stances.filter(x => x.t === doomed.id && x.dir > 0 && x.day === S.day).map(x => x.by)).size > 1; // 真的有好幾個人點過他，才說「大家」
@@ -1824,7 +2009,7 @@ function runAiSpeeches() {
     const t = liar && Math.random() >= 0.75 ? null : foePick(p, alive());
     // 第一天對方還沒講過話時只有直覺，語氣不能太篤定
     const blind = t != null && S.day === 1 && !S.claims.some(c => c.t === t.id || c.by === t.id) && !S.log.some(e => e.speaker === t.id);
-    const sure = t == null ? 0 : Math.min(blind ? 4 : 10, liar ? rnd(S.day === 1 ? [6, 3.5] : [8, 6, 3.5]) : getAiSus(p.id, t.id));
+    const sure = t == null ? 0 : Math.min(blind ? 4 : 10, liar ? rnd((wolf ? wolfPlan() : WOLF_PLANS.seer).tone[S.day === 1 ? 0 : 1]) : getAiSus(p.id, t.id));
     if (t != null && sure > 3) {
       const why = reasonFor(t.id, p.id);
       // 沒把握又沒有夜裡的資訊：請預言家幫忙驗
@@ -1853,14 +2038,17 @@ function runAiSpeeches() {
       if (sure >= 5 || line.includes('投他')) S.said[p.id] = t.id;
       const extra = asVil && sure < 7.5 && Math.random() < 0.4 ? trustLine(p, t.id) : '';
       const call = extra && !S.claims.some(c => c.day === S.day && PRO_ROLES.includes(c.role)) ? fresh(['有線索的神職可以出來帶大家。', '手上有資訊的人，現在可以說了。', '如果有神職在聽，請考慮站出來。', '誰有確定的消息，請告訴大家。']) : '';
-      speakLine(p.id, (line === ASK || Math.random() < 0.3 ? '' : echo(p.id, t.id)) + line + extra + call);
+      const plain = line !== ASK && !line.startsWith('剩 '), parts = TRAIT_PARTS[p.trait];
+      const head = shiftLine(p.id) || (line === ASK || Math.random() < 0.3 ? '' : echo(p.id, t.id));
+      speakLine(p.id, (head || (plain && Math.random() < 0.7 ? fresh(styleFits(p.id, why) ? styleOf(p.id).open : parts.open) : '')) + line + (extra + call || (plain && Math.random() < 0.6 ? fresh(sure >= 7.5 ? parts.firm : parts.loose) : '')));
       addStance(p.id, t.id, 1);
       S.why[p.id] = { day: S.day, t: t.id, why };
       return;
     }
     const pool = TRAIT_LINES[p.trait] || TRAIT_LINES.calm;
-    speakLine(p.id, echo(p.id) + fresh(pool));
+    speakLine(p.id, (shiftLine(p.id) || echo(p.id) || (Math.random() < 0.6 ? fresh(TRAIT_PARTS[p.trait].open) : '')) + fresh(Math.random() < 0.5 ? styleOf(p.id).idle : pool));
   });
+  playScene();
   return false;
 }
 
@@ -1884,7 +2072,7 @@ function playerSpeakSeer(targetId) {
 function counterSeer(targetId, isWolf) {
   const wolfAlreadyClaimed = S.claims.some(c => c.role === 'seer' && evil(P(c.by)));
   const fakeWolves = alive().filter(p => p.role === 'wolf' && !isHuman(p.id));
-  if (!wolfAlreadyClaimed && fakeWolves.length && Math.random() < (isWolf ? SEER.hit : SEER.clear)) {
+  if (!wolfAlreadyClaimed && fakeWolves.length && Math.random() < (isWolf ? wolfPlan().hit : wolfPlan().clear)) {
     const fw = fakeWolves.find(p => isWolf && p.id === targetId) || rnd(fakeWolves);
     const fakeTargets = alive().filter(p => good(p) && p.id !== ME && !S.claims.some(c => c.t === p.id || c.by === p.id));
     const fakeIsWolf = !fakeTargets.length || Math.random() < 0.5;
@@ -2409,8 +2597,8 @@ function castVote(votes, isPk = false) {
     } else if (p.role === 'wolf') {
       const d = doomedMate(p.id, candidates);
       const hooked = S.hook[p.id] && S.hook[p.id].day === S.day && S.hook[p.id].t;
-      const own = d && Math.random() < 0.35 && candidates.filter(good); // 隊友保不住時有時各投各的，免得每次都一起投同一個人而露餡（每次都分開投，好人勝率會多 3%）
-      t = d && (hooked === d.id || Math.random() < WOLF_BLEND) ? d.id : own && own.length ? (own.find(c => c.id === S.said[p.id]) || rnd(own)).id : candidates.some(c => c.id === S.said[p.id] && good(c)) && Math.random() < 0.7 ? S.said[p.id] : wolfGoal; // 說了倒鉤一定投隊友，沒說的有時也投（全員倒鉤太強，好人勝率曾掉到 36%）
+      const own = d && Math.random() < wolfPlan().split && candidates.filter(good); // 隊友保不住時有時各投各的，免得每次都一起投同一個人而露餡（每次都分開投，好人勝率會多 3%）
+      t = d && (hooked === d.id || Math.random() < wolfPlan().blend) ? d.id : own && own.length ? (own.find(c => c.id === S.said[p.id]) || rnd(own)).id : candidates.some(c => c.id === S.said[p.id] && good(c)) && Math.random() < 0.7 ? S.said[p.id] : wolfGoal; // 說了倒鉤一定投隊友，沒說的有時也投（全員倒鉤太強，好人勝率曾掉到 36%）
     } else if (p.role === 'mad') {
       t = madPick(p, candidates)?.id ?? null;
     } else {
@@ -2517,6 +2705,9 @@ function win() {
     'x',
     { key: true }
   );
+  const ais = S.ps.filter(p => !isHuman(p.id));
+  if (ais.some(p => p.role === 'wolf')) say(`🎭 狼隊這局的策略：${S.planLog.map((x, i) => (i ? `第 ${x.day} 天改成「${WOLF_PLANS[x.plan].name}」` : `一開始「${WOLF_PLANS[x.plan].name}」`)).join('，')}。`, 'k', { key: true });
+  say(`🎭 好人的打法：${ais.filter(p => !evil(p)).map(p => `${nm(p.id)} ${styleOf(p.id).name}`).join('、')}。`, 'k', { key: true });
   return true;
 }
 
@@ -3880,7 +4071,7 @@ function netPrefs() {
 
 // 只留這個座位看得到的資訊：別人的身分、預言家查驗、女巫藥水、狼刀、守衛、AI 內部計畫與未公開的票都拿掉
 function viewFor(k) {
-  const v = JSON.parse(JSON.stringify({ ...S, suspicion: null, rolePref: null, sel: null, hook: {}, knightWarn: null, seerPlan: {}, marks: {} }));
+  const v = JSON.parse(JSON.stringify({ ...S, suspicion: null, rolePref: null, sel: null, hook: {}, knightWarn: null, seerPlan: {}, plan: null, styles: [], planLog: [], shifted: {}, marks: {} }));
   if (!v.ps) return v;
   const mine = S.ps[k], end = S.phase === 'end';
   v.ps.forEach(p => {

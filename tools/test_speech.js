@@ -345,5 +345,19 @@ for (const c of CHARS) {
   assert(TRAIT_LINES[c.trait].length >= 12 && new Set(all).size === all.length, c.trait + ' 台詞太少或重複');
   for (const l of all) assert(!/表水|過麥|悍跳|對跳|金水|查殺|銀水|奶穿|狼坑|站邊|帶節奏|倒鉤/.test(l), l);
 }
+// 策略：四種狼隊策略的平均要貼近原本的機率（不然勝率會跑掉）；被投票的人會換打法；隊友保不住會改切割
+{
+  const avg = k => Object.values(WOLF_PLANS).reduce((a, x) => a + x[k], 0) / Object.keys(WOLF_PLANS).length;
+  for (const [k, v] of [['hit', SEER.hit], ['clear', SEER.clear], ['hook', 0.3], ['blend', WOLF_BLEND], ['split', 0.35]]) assert(Math.abs(avg(k) - v) < 0.03, k + ' 平均 ' + avg(k));
+  let moved = 0, kept = 0, plans = 0;
+  for (let i = 0; i < 200; i++) {
+    start('std9', 'random', []); let k = 0; while (S.phase !== 'end' && k++ < 60) advanceDay();
+    assert(S.log.some(e => e.t.includes('狼隊這局的策略')) && S.log.some(e => e.t.includes('好人的打法')), '結束沒公布策略');
+    if (S.planLog.length > 1) plans++;
+    start('std9', 'random', []); S.day = 2; S.ps.forEach(p => { p.alive = true; }); S.voteLog = [{ day: 1, voters: { 1: 3, 2: 3, 4: 5 }, flip: [], skip: [], said: {} }];
+    const was = [...S.styles]; shiftPlans(); if (S.styles[3] !== was[3]) moved++; if (S.styles[5] === was[5]) kept++;
+  }
+  assert(moved > 100 && moved < 180 && kept === 200 && plans > 10, '換策略 ' + [moved, kept, plans]);
+}
 console.log('ok');`;
 vm.runInNewContext(src + run, { assert, console, NET: {}, document: { getElementById: () => null } });

@@ -1,6 +1,6 @@
 // 離線快取。由 src/build.py 填入檔案清單後輸出成根目錄的 sw.js，請改 src/sw.js 再重新組裝。
 const FILES = {
-  "index.html": "13ac076ce24e",
+  "index.html": "b70e62d468c7",
   "manifest.webmanifest": "dc465228d051",
   "models/village.json": "aea03bb6e985",
   "audio/narrator.json": "d983e4ef809d",
